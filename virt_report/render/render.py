@@ -365,7 +365,8 @@ def render_industry_html(config: Config, page: str = "index", *, editions: list 
     version = hashlib.sha256((ASSETS_DIR / "industry.css").read_bytes()).hexdigest()[:12]
     return _env().get_template("industry.html").render(
         root="../", site_name=config.name, style_version=version, archive=page == "archive",
-        issue=issue, editions=editions, previous=previous, following=following, week_label=week_label)
+        publication_title=industry.TITLE, issue=issue, editions=editions, previous=previous,
+        following=following, week_label=week_label)
 
 
 def render_industry(config: Config) -> list[Path]:

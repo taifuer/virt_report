@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if archive %}往期产业周报{% elif issue %}产业周报 · {{ week_label(issue.week) }}{% else %}产业周报{% endif %} - virt-report{% endblock %}
+{% block title %}{{ publication_title }}{% if archive %} · 往期{% elif issue %} · {{ week_label(issue.week) }}{% endif %} - virt-report{% endblock %}
 {% block description %}按周整理虚拟化产品与技术动态，附发布说明和原始资料。{% endblock %}
 {% block nav_home %}{% endblock %}
 {% block nav_industry %}on{% endblock %}
@@ -13,13 +13,13 @@
 <article class="industry-brief">
   <header class="industry-heading">
     <div class="industry-title-row">
-      <h1>{% if archive %}往期产业周报{% else %}产业周报{% endif %}</h1>
+      <h1>{{ "往期业界周报" if archive else publication_title }}</h1>
       {% if archive %}<a href="index.html">最新一期</a>{% else %}<a href="archive.html">往期报告</a>{% endif %}
     </div>
     {% if issue %}<div class="industry-period"><time datetime="{{ issue.week }}">{{ week_label(issue.week) }}</time></div>{% endif %}
   </header>
   {% if archive %}
-    <ul class="industry-archive">{% for ed in editions %}<li><a href="{{ ed.week }}.html"><time datetime="{{ ed.week }}">{{ week_label(ed.week) }}</time></a><span>{{ ed.points|length }} 条</span><p>{{ prose(ed.lead) }}</p></li>{% else %}<li>尚无已发布的产业周报。</li>{% endfor %}</ul>
+    <ul class="industry-archive">{% for ed in editions %}<li><a href="{{ ed.week }}.html"><time datetime="{{ ed.week }}">{{ week_label(ed.week) }}</time></a><span>{{ ed.points|length }} 条</span><p>{{ prose(ed.lead) }}</p></li>{% else %}<li>暂无已发布的业界周报。</li>{% endfor %}</ul>
   {% elif issue %}
     <p class="industry-lead">{{ prose(issue.lead) }}</p>
     {% if issue.points %}<ol class="industry-points">{% for p in issue.points %}
@@ -27,12 +27,12 @@
         <time datetime="{{ p.date }}">{{ p.date }}</time>
         {% for part in p.paragraphs %}<p>{{ prose(part.text) }}{% if part.refs %}&nbsp;{{ refs(part.refs) }}{% endif %}</p>{% endfor %}
       </li>{% endfor %}</ol>{% endif %}
-    {% if previous or following %}<nav class="industry-issue-nav" aria-label="产业周报翻页">
+    {% if previous or following %}<nav class="industry-issue-nav" aria-label="业界周报翻页">
       {% if previous %}<a rel="prev" href="{{ previous }}.html" aria-label="上一期：{{ week_label(previous) }}">← 上一期</a>{% endif %}
       {% if following %}<a rel="next" href="{{ following }}.html" aria-label="下一期：{{ week_label(following) }}">下一期 →</a>{% endif %}
     </nav>{% endif %}
     {% if issue.sources %}<section class="industry-sources"><h2>来源</h2><ol>{% for s in issue.sources %}
       <li><span>[{{ s.number }}]</span> {{ source_link(s) }} · {{ s.publisher }} · <time datetime="{{ s.date }}">{{ s.date }}</time></li>{% endfor %}</ol></section>{% endif %}
-  {% else %}<p>尚无已发布的产业周报。</p>{% endif %}
+  {% else %}<p>暂无已发布的业界周报。</p>{% endif %}
 </article>
 {% endblock %}

@@ -118,11 +118,13 @@ def test_issue_navigation_and_legacy_editorial_fields(config):
                                      (raw["week"], "archive.html", "往期报告"),
                                      ("archive", "index.html", "最新一期")]:
         html = render.render_industry_html(config, page)
-        article, = Document(html).root.find("article")
+        doc = Document(html).root
+        article, = doc.find("article")
         header, = article.find("header")
         row, = [div for div in header.find("div") if div.attrs.get("class") == "industry-title-row"]
         title, = row.find("h1")
-        assert title.text() == ("往期产业周报" if page == "archive" else "产业周报")
+        assert title.text() == ("往期业界周报" if page == "archive" else "虚拟化业界周报")
+        tab, = doc.find("title")
         link, = row.find("a")
         assert (link.attrs["href"], link.text()) == (destination, label)
         assert "target" not in link.attrs
@@ -131,13 +133,14 @@ def test_issue_navigation_and_legacy_editorial_fields(config):
         assert not article.find("nav")  # One published issue has no neighbours.
         assert all(removed not in html for removed in ("北京时间", "值得跟进", "旧稿的编辑建议", "本期固定链接"))
         if page == "archive":
+            assert tab.text() == "虚拟化业界周报 · 往期 - virt-report"
             editions, = article.find("ul")
             edition, = editions.find("a")
             assert edition.attrs["href"] == f"{raw['week']}.html" and "target" not in edition.attrs
             stamp, = edition.find("time")
         else:
             stamp, = header.find("time")
-            assert stamp.text() in Document(html).root.find("title")[0].text()
+            assert tab.text() == f"虚拟化业界周报 · {stamp.text()} - virt-report"
             assert 'class="industry-sources"' in html
         assert (stamp.attrs["datetime"], stamp.text()) == ("2025-W01", "2025 年第 1 周（12.30–1.5）")
 
@@ -182,13 +185,15 @@ def test_web_routes_use_only_the_published_store(config):
 
 def test_public_navigation_keeps_the_mechanism_directory_in_about():
     cfg = Config()
-    for page, current in [(render.render_industry_html(cfg), "产业"), (render.render_about_html(cfg), "关于"),
+    for page, current in [(render.render_industry_html(cfg), "业界"), (render.render_about_html(cfg), "关于"),
                           (render.render_mechanisms_html(cfg), None)]:
         nav = next(n for n in Document(page).root.find("nav") if n.attrs.get("class") == "main-nav")
-        assert "产业" in [a.text() for a in nav.find("a")]
+        industry_link, = [a for a in nav.find("a") if a.text() == "业界"]
+        assert industry_link.attrs["href"] == ("../" if current == "业界" else "") + "industry/index.html"
         assert "原理" not in [a.text() for a in nav.find("a")]
         assert [a.text() for a in nav.find("a") if a.attrs.get("aria-current")] == ([current] if current else [])
     assert 'href="mechanisms.html">虚拟化原理文章</a>' in render.render_about_html(cfg)
+    assert "《虚拟化业界周报》" in render.render_about_html(cfg)
 
 
 def test_feed_filter_respects_midnight_and_records_a_short_feed_or_failure():

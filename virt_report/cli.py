@@ -377,7 +377,7 @@ def cmd_industry_publish(args, config: Config) -> None:
 
     key = industry.publish(config, json.loads(args.path.read_text(encoding="utf-8")))
     render.render_industry(config)
-    print(f"已发布产业周报 {key}")
+    print(f"已发布《{industry.TITLE}》{key}")
 
 
 def cmd_versions_refresh(args, config: Config) -> None:
@@ -667,10 +667,10 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("index", help="导出完整静态站点快照")
     sub.add_parser("topics-refresh", help="离线重建专题数据快照")
-    p_draft = sub.add_parser("industry-draft", help="联网采编上周产业资料，仅写入待审目录")
+    p_draft = sub.add_parser("industry-draft", help="联网采编上周业界动态，仅写入待审目录")
     p_draft.add_argument("week", nargs="?", help="北京时间自然周，如 2026-W47")
     p_draft.add_argument("--ai", action="store_true", help="使用已配置的模型整理待审草稿")
-    p_publish = sub.add_parser("industry-publish", help="核验后发布一期产业周报并导出产业页")
+    p_publish = sub.add_parser("industry-publish", help="核验后发布一期业界周报并更新栏目页面")
     p_publish.add_argument("path", type=Path, help="已编辑的周报 JSON")
     p_publish.add_argument("--reviewed", required=True, action="store_true", help="确认已核实事件、日期与原始来源")
     p_versions = sub.add_parser("versions-refresh", help="更新官方版本记录与时间线快照")

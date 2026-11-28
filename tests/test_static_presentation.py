@@ -160,7 +160,7 @@ def test_topic_and_conference_snapshots_use_current_shared_header():
         assert refresh_page_chrome(html, relative, "virt-report") == html, relative
 
 
-def test_all_static_footers_group_copyright_and_note_with_relative_status_link():
+def test_static_pages_share_the_industry_link_and_footer():
     from virt_report import mechanisms
 
     site = Path(__file__).resolve().parents[1] / "site"
@@ -183,8 +183,11 @@ def test_all_static_footers_group_copyright_and_note_with_relative_status_link()
             assert f'<link rel="canonical" href="{target}.html">' in html
             assert 'src="../assets/mechanism-redirect.js"' in html
             continue
-        footer = html.split('<footer class="site-foot">', 1)[1].split("</footer>", 1)[0]
         root = "../" * len(path.relative_to(site).parts[:-1])
+        nav = html.split('<nav class="main-nav"', 1)[1].split("</nav>", 1)[0]
+        state = 'class="on" aria-current="page"' if relative.startswith("industry/") else 'class=""'
+        assert f'<a href="{root}industry/index.html" {state}>业界</a>' in nav, path
+        footer = html.split('<footer class="site-foot">', 1)[1].split("</footer>", 1)[0]
         assert '<span class="foot-copyright">© 2026 ' in footer, path
         assert '虚拟化社区动态</span><span class="foot-note">' in footer, path
         assert "数据来源：上游社区" not in footer, path

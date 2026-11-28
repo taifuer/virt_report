@@ -13,6 +13,7 @@ from virt_report.config import Config
 from virt_report.locking import process_lock
 
 BUNDLED = Path(__file__).parent / "content" / "industry"
+TITLE = "虚拟化业界周报"
 BEIJING = ZoneInfo("Asia/Shanghai")
 WEEK = re.compile(r"([0-9]{4})-W([0-9]{2})")
 KEY = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -81,7 +82,7 @@ def source_url(value: object) -> str:
 def prepare(issue: dict) -> dict:
     """Validate dates, per-claim citations and event identity; number in reading order."""
     if not isinstance(issue, dict):
-        raise ValueError("产业周报须为对象")
+        raise ValueError("业界周报须为对象")
     week = _text(issue.get("week"), "期号")
     start, end = week_dates(week)
     published = _date(issue.get("published_on"))
