@@ -28,6 +28,15 @@ class _TitleListParser(HTMLParser):
         self.in_accepted = False
         self.heading: list[str] | None = None
 
+    def _socc_program_paper(self) -> str:
+        """Return a final-program paper anchor, excluding sponsored sessions."""
+        if not any(t == "ol" and "papers" in a.get("class", "").split()
+                   for t, a in self.stack):
+            return ""
+        item_id = next((a.get("id", "") for t, a in reversed(self.stack)
+                        if t == "li"), "")
+        return item_id if item_id.startswith("paper-") and item_id[6:].isdigit() else ""
+
     def handle_starttag(self, tag: str, attrs) -> None:
         attrs = dict(attrs)
         # HTML void elements never enter the stack.
@@ -35,6 +44,10 @@ class _TitleListParser(HTMLParser):
                    "link", "meta", "param", "source", "track", "wbr"}:
             return
         self.stack.append((tag, attrs))
+        program_paper = (
+            self._socc_program_paper() if self.parser == "socc-program"
+            and tag == "div" and "ptitle" in attrs.get("class", "").split() else ""
+        )
         if self.parser == "socc" and tag == "h2":
             self.heading = []
         capture = (
@@ -56,17 +69,22 @@ class _TitleListParser(HTMLParser):
             and any(t == "a" and "/talk/" in a.get("href", "")
                     for t, a in self.stack)
         )
-        if capture and not self.capture_depth:
+        if (capture or program_paper) and not self.capture_depth:
             self.capture_depth = len(self.stack)
             self.parts = []
-            self.href = attrs.get("href", "")
+            self.href = "#" + program_paper if program_paper else attrs.get("href", "")
             if self.parser == "pretalx":
                 self.href = next(a["href"] for t, a in reversed(self.stack)
                                  if t == "a" and "/talk/" in a.get("href", ""))
 
     def handle_data(self, data: str) -> None:
         if self.capture_depth:
-            self.parts.append(data)
+            # Short / Industry / Vision are badges inside the title.
+            if self.parser != "socc-program" or not any(
+                "badge" in a.get("class", "").split()
+                for _, a in self.stack[self.capture_depth:]
+            ):
+                self.parts.append(data)
         if self.heading is not None:
             self.heading.append(data)
 
@@ -91,7 +109,7 @@ class _TitleListParser(HTMLParser):
 
 def parse_title_list(body: str, source: dict) -> list[dict]:
     """Parse known HTML lists; reject empty/challenge pages instead of clearing data."""
-    if source["parser"] not in {"usenix", "sosp", "socc", "pretalx", "atc"}:
+    if source["parser"] not in {"usenix", "sosp", "socc", "socc-program", "pretalx", "atc"}:
         raise ValueError(f"未知会议列表解析器: {source['parser']}")
     parser = _TitleListParser(source["parser"], source["source_url"])
     parser.feed(body)

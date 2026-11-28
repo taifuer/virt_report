@@ -174,7 +174,7 @@ def test_cpu_review_separates_deployment_scenarios_and_evidence():
     for explanation in (
         '宿主可调度的逻辑 CPU', '没有配置 vCPU 数量超分也会遇到',
         '标志', '4 KiB', '64 字节', 'Linux 调度器仍负责承载线程',
-        '函数调用式分派', '改用 sched_ext 策略前', '最长约 13 ms', '未给出同负载下启用新策略后的延迟',
+        '函数调用式分派', '在改用 sched_ext 之前的调度基线中', '最长等了约 13 ms',
     ):
         assert explanation in unescape(section)
     assert section.index('</table>') < section.index('实现挑战')

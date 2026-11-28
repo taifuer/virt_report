@@ -88,6 +88,23 @@ def test_atc_titles_link_to_the_verified_list_without_invented_fragments():
     assert records == [{"title": "Example VM & I/O Study", "url": source["source_url"]}]
 
 
+def test_socc_final_program_keeps_paper_anchors_not_badges_or_sponsored_talks():
+    source = {"parser": "socc-program", "source_url": "https://acmsocc.org/2026/socc26-program-papers.html"}
+    body = (
+        '<div class="ptitle">Session chair</div><ol class="papers">'
+        '<li id="paper-316"><div class="ptime">16:20</div><div>'
+        '<div class="ptitle">Guest <em>huge</em> pages<span class="badge Short">Short</span></div>'
+        '<div class="authors">Someone</div></div></li>'
+        '<li id="sponsored-S1"><div class="ptitle">A sponsored talk</div></li>'
+        '<li id="paper-42"><div class="ptitle">VM I/O<span class="badge Industry">Industry</span>'
+        '</div></li></ol><ol><li id="paper-999"><div class="ptitle">Footer</div></li></ol>'
+    )
+    assert conference_watch.parse_title_list(body, source) == [
+        {"title": "Guest huge pages", "url": source["source_url"] + "#paper-316"},
+        {"title": "VM I/O", "url": source["source_url"] + "#paper-42"},
+    ]
+
+
 def test_about_atc_entry_points_to_current_organizer():
     page = render.render_about_html(Config())
     assert 'href="https://atc.sigops.org/2026/"' in page

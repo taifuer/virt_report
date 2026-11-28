@@ -31,7 +31,7 @@ def test_retained_additions_have_unique_ids_and_verified_institutions():
         assert paper["year"] == 2026
         assert paper["institutions"]
         assert len(paper["institutions"]) == len(set(paper["institutions"]))
-        assert paper["affiliation_verified_at"] == "2026-11-02"
+        assert paper["affiliation_verified_at"] >= "2026-11-02"
         assert paper["affiliation_source_url"].startswith("https://")
         assert paper["evidence_source_url"].startswith("https://")
         assert paper["introduction"] and paper["commentary"]
@@ -59,8 +59,6 @@ def test_atc_restores_existing_ids_after_publication_and_substantive_review():
         assert paper["published_on"] == "2026-11-14" and paper["publication_status"] == "published"
         assert paper["url"] == f'https://doi.org/{paper["doi"]}'
         assert not paper["curated"] and page.count(f'id="paper-{pid}"') == 1
-    assert audit["atc26-deltasandbox"]["decision"] == "exclude"
-    assert 'id="paper-atc26-deltasandbox"' not in page
 
 
 def test_abstracts_and_author_project_are_distinct_review_sources():
@@ -94,8 +92,9 @@ def test_year_review_and_check_notes_reflect_scope_of_the_update():
     assert year["paper_count"] == content["year_counts"][2026]
     assert set(year["representative_ids"]) <= {p["id"] for p in content["papers"]}
     checks = {item["venue"]: item for item in content["edition_checks"]}
-    assert "Round 1" in checks["socc"]["note"]
-    assert "未完成总议程" in checks["usenix-security"]["note"]
+    assert checks["socc"]["source_url"] == "https://acmsocc.org/2026/socc26-program-papers.html"
+    assert "vHuge" in checks["socc"]["note"] and "待公布" not in checks["socc"]["note"]
+    assert "HyperAudit" in checks["usenix-security"]["note"] and "作者摘要" in checks["usenix-security"]["note"]
 
 
 @pytest.mark.parametrize("source", ["javascript:alert(1)", "http://example.org", None])

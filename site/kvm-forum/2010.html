@@ -10,9 +10,9 @@
   <link rel="shortcut icon" href="../favicon.ico?v=61edf5bbcdc7">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=61edf5bbcdc7">
   <link rel="stylesheet" href="../assets/site.css?v=61edf5bbcdc7">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/forum.css?v=e7d4bbc16c93">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/forum.css?v=b0b88be365a6">
 </head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
@@ -92,7 +92,7 @@
 <h3 id="transparent-hugepages-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
 <p>编译实验使用双路、12 个物理核和 24 个硬件线程，宿主 16 GB 内存，客户机 24 vCPU、15 GB 内存；GCC 还做了 2 MiB 对齐分配改造。相对启用透明大页的裸机，EPT 虚拟机在两层均关闭透明大页时慢 24.81%，仅宿主启用时慢 12.71%，两层都启用时慢 5.67%。这些数值来自同一特定基线与定制负载。</p>
 <h3 id="transparent-hugepages-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
-<p>当时透明大页仍处于上游推进阶段。吞吐提高的同时，大块清零、复制和内存整理也可能增加延迟或内存占用。后续评估应同时检查大页命中率、内存压力、NUMA 放置与长尾延迟，并使用未修改的实际应用验证，而非只复用这组编译结果。</p>
+<p>当时透明大页仍处于上游推进阶段。吞吐提高的同时，大块清零、复制和内存整理也可能增加延迟或内存占用。大页命中率反映地址翻译节省了多少工作；内存压力、NUMA 放置和尾延迟则反映应用为大页付出的成本。</p>
 </section>
 <section id="vmstate" class="mechanism-section">
 <h2><span class="mechanism-heading-number">四、</span>VMState：描述可迁移的设备状态</h2>
@@ -108,7 +108,7 @@
 <p>VMStateDescription 描述状态名称、版本、最低兼容版本与字段表，字段可以是标量、数组或嵌套结构。公共代码据此处理传输格式，设备通过版本条件和测试函数表达布局变化。加载后的回调负责恢复派生状态；讲稿中的触摸屏设备就需要重新计算相关状态并更新中断。</p>
 <p>可选子节用于组织仅在特定条件下出现的扩展状态，例如 IDE 尚未结束的 PIO 操作。发送方根据条件决定是否包含子节；这可以减少新功能对旧接收端的影响，但需要该状态确实可以省略。接收端必须能解释运行所需的全部状态，才能恢复执行。</p>
 <h3 id="vmstate-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
-<p>原稿通过设备字段与回调示例说明转换方法，并列出尚未完成改造的 Virtio、网络和 CPU 等状态路径，没有迁移吞吐或停机时间基准。声明式结构提高了格式的可检查性，正确性仍需要保存与恢复后的行为比较，特别是中断、定时器和在途 I/O，而非只确认加载函数返回成功。</p>
+<p>原稿通过设备字段与回调示例说明转换方法，并列出尚未完成改造的 Virtio、网络和 CPU 等状态路径。声明式结构提高了格式的可检查性，正确性仍需要保存与恢复后的行为比较，特别是中断、定时器和在途 I/O。</p>
 <h3 id="vmstate-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
 <p>设备描述保存设备状态，RAM 修改由脏页跟踪处理，外部共享存储在两端单独配置。新旧版本之间的兼容还受机器配置和设备行为影响。讲稿把格式清理、校验与更强的自描述能力列为改进方向；工程验证应覆盖多版本组合、缺失子节、损坏数据和恢复后的持续运行。</p>
 </section>
@@ -156,5 +156,5 @@
   <footer class="site-foot"><div class="wrap foot-row"><span class="foot-copyright">© 2026 <a href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span><span class="foot-note"><a href="../metrics.html">运行状态</a></span></div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
   <script src="../assets/site.js?v=61edf5bbcdc7"></script>
-<script src="../assets/mechanism-viewer.js?v=e7d4bbc16c93" defer></script></body>
+<script src="../assets/mechanism-viewer.js?v=b0b88be365a6" defer></script></body>
 </html>

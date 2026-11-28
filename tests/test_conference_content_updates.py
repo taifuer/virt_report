@@ -8,6 +8,48 @@ from virt_report.config import Config
 from virt_report.render import render as html_render
 
 
+def test_late_november_papers_reach_search_and_the_right_archive_filters():
+    content = conferences.load_content()
+    papers = {p["id"]: p for p in content["papers"]}
+    decisions = {p["id"]: p for p in content["screening"]["papers"]}
+    documents = {d["slug"]: d for d in editorial_search.catalogue()["documents"]}
+    page = html_render.render_conference_papers_html(Config(), content)
+    for pid, venue, kind in [
+        ("socc26-vhuge", "socc", "research"),
+        ("sc26-no-disk-left-behind", "sc", "research"),
+        ("jcc26-live-migration-survey", "jcc", "survey"),
+    ]:
+        paper = papers[pid]
+        assert (paper["year"], paper["venue"], paper["publication_type"]) == (2026, venue, kind)
+        assert paper["publication_status"] == "published" and not paper["curated"]
+        assert decisions[pid]["decision"] == "keep"
+        assert decisions[pid]["source_url"] == paper["evidence_source_url"]
+        assert documents[pid]["href"] == f"conference-papers.html#paper-{pid}"
+        assert page.count(f'id="paper-{pid}"') == 1
+        assert f'data-venue="{venue}" data-year="2026" data-publication-type="{kind}"' in page
+    assert papers["socc26-vhuge"]["url"].endswith("#paper-316")
+    assert papers["socc26-vhuge"]["pdf_url"].endswith("/vhuge.pdf")
+    assert papers["sc26-no-disk-left-behind"]["code_url"].startswith("https://zenodo.org/")
+    assert "综述" in papers["jcc26-live-migration-survey"]["topics"]
+
+
+def test_asplos_publications_keep_stable_links_and_use_the_proceedings_year():
+    content = conferences.load_content()
+    papers = {p["id"]: p for p in content["papers"]}
+    for pid, doi, date in [
+        ("asplos26-cemu", "10.1145/3779212.3790137", "2026-03-22"),
+        ("asplos26-vm-recovery", "10.1145/3676642.3736124", "2025-08-06"),
+    ]:
+        paper = papers[pid]
+        assert paper["year"] == int(date[:4]) and paper["published_on"] == date
+        assert paper["publication_status"] == "published" and paper["url"] == f"https://doi.org/{doi}"
+        assert sum(p.get("doi") == doi for p in papers.values()) == 1
+    assert papers["asplos26-cemu"]["code_url"] == "https://github.com/cs-qyzhang/CEMU"
+    assert "2026 年会议" in papers["asplos26-vm-recovery"]["commentary"]
+    award = papers["sosp26-bpf-fault"]
+    assert not award["curated"] and "最佳论文奖和杰出研究工件奖" in award["commentary"]
+
+
 def test_conference_directory_omits_maintenance_notes_without_changing_records():
     content = conferences.load_content()
     before = deepcopy(content)

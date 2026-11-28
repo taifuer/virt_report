@@ -10,9 +10,9 @@
   <link rel="shortcut icon" href="../favicon.ico?v=61edf5bbcdc7">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=61edf5bbcdc7">
   <link rel="stylesheet" href="../assets/site.css?v=61edf5bbcdc7">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/forum.css?v=e7d4bbc16c93">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/forum.css?v=b0b88be365a6">
 </head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
@@ -92,7 +92,7 @@
 <h3 id="shadow-virtqueue-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
 <p>演示环境把客户机从使用 AMD Xilinx SN1022 的宿主迁移到 Mellanox ConnectX-6 所在宿主，客户机保留 virtio-net 驱动，并运行网络业务验证连通。两端网口通过交换机处于相同 VLAN。这次跨厂商演示验证了相同 VLAN 上的业务连通性；切换期间的丢包和停机时间还需分别测量。</p>
 <h3 id="shadow-virtqueue-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
-<p>功能协商、设备暂停和队列状态接口必须得到两端实现支持；“接口是 Virtio”并不自动保证任意设备组合可迁移。增加新的控制功能，也需要设备模型理解并恢复对应状态。后续评估应分别测正常硬件路径、影子队列路径和迁移切换窗口，观察 CPU 使用、网络延迟与脏页速率。硬件脏页跟踪可以减少软件开销，但会引入新的设备能力与兼容要求。</p>
+<p>源端和目标端须协商兼容的特性，并支持暂停设备、导出和恢复队列状态。增加新的控制功能，也需要设备模型理解并恢复对应状态。后续评估应分别测正常硬件路径、影子队列路径和迁移切换窗口，观察 CPU 使用、网络延迟与脏页速率。硬件脏页跟踪可以减少软件开销，但会引入新的设备能力与兼容要求。</p>
 </section>
 <section id="private-memory" class="mechanism-section">
 <h2><span class="mechanism-heading-number">四、</span>私有内存：补上页面迁移与资源记账</h2>
@@ -108,7 +108,7 @@
 <p>讲稿提出让私有内存对象与 KVM 建立更直接的关系，通过专用迁移回调完成二级映射撤销和页面移动；SNP 页面搬迁还需要平台支持，例如固件提供的受保护页面移动操作。共享页和私有页由不同后端承载，状态转换需要客户机、KVM 与 VMM 协调。</p>
 <p>记账和策略方面，作者比较了影子 VMA、专用统计接口，以及把内存策略传给文件对象的方案。部分进程计数在普通缺页路径上更新；新增 VMA 后还需要接入这些计数点。按内存后端绑定 NUMA 的接口也需要重新设计，传统 mbind() 只能操作有地址范围的映射。</p>
 <h3 id="private-memory-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
-<p>讲稿展示 40 GB SNP 客户机的实际观察：通过进程策略可以把内存分配到指定 NUMA 节点，但这些私有页没有按预期出现在 QEMU 的 smaps、numa_maps 等统计中。这个实验揭示“分配策略生效”和“进程统计可见”是两个问题。它属于功能与可观测性诊断，讲稿没有把尚未完成的页面迁移方案包装成性能结果。</p>
+<p>讲稿展示 40 GB SNP 客户机的实际观察：通过进程策略可以把内存分配到指定 NUMA 节点，但这些私有页没有按预期出现在 QEMU 的 smaps、numa_maps 等统计中。因此，内存实际放在哪个节点，以及 QEMU 的进程统计能看到哪些页，要分别观察。</p>
 <h3 id="private-memory-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
 <p>当时私有页迁移与完整记账仍是开放问题，候选接口需要同时考虑安全、内核资源模型和用户态兼容性。后续验收应覆盖 NUMA 迁移、内存压缩整理、进程退出和共享属性切换，确认映射失效与页生命周期同步。监控应分别记录客户机容量、宿主实际占用和共享文件缓存，各项数据有各自的统计口径。</p>
 </section>
@@ -174,5 +174,5 @@
   <footer class="site-foot"><div class="wrap foot-row"><span class="foot-copyright">© 2026 <a href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span><span class="foot-note"><a href="../metrics.html">运行状态</a></span></div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
   <script src="../assets/site.js?v=61edf5bbcdc7"></script>
-<script src="../assets/mechanism-viewer.js?v=e7d4bbc16c93" defer></script></body>
+<script src="../assets/mechanism-viewer.js?v=b0b88be365a6" defer></script></body>
 </html>

@@ -10,9 +10,9 @@
   <link rel="shortcut icon" href="../favicon.ico?v=61edf5bbcdc7">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=61edf5bbcdc7">
   <link rel="stylesheet" href="../assets/site.css?v=61edf5bbcdc7">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/forum.css?v=e7d4bbc16c93">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/forum.css?v=b0b88be365a6">
 </head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
@@ -126,9 +126,9 @@
 <p>公共接口必须兼容已有的 AioContext、IOThread 与文件描述符监控方式。程序运行时还要检查 io_uring 是否可用：宿主安全策略和容器配置都可以禁用它。请求完成与取消还涉及对象寿命：回调处理结束前，请求数据不能被提前释放。</p>
 <h3 id="io-uring-part-3"><span class="mechanism-heading-number">3. </span>解决方案</h3>
 <p><code>aio_add_sqe()</code> 让调用方提供请求数据、SQE 构建函数和 CQE 完成处理器，由公共层负责提交与调度。新的 fdmon 实现同时承接旧的文件描述符监控和自定义 SQE；AioContext 自适应轮询时检查完成环，有完成项即可进入处理。调用方通过运行时检查决定使用 io_uring 或原有路径。</p>
-<p>一个具体应用是直接提交 eventfd 的 READ 操作。旧路径在可读通知后还要执行 <code>read()</code>；新路径把读取交给 io_uring，再由完成项触发处理。完成中断通知则继续谨慎处理：irqfd 写入的响应时间很重要，盲目等待批次凑齐可能增加客户机延迟。讲稿没有采用 SQPOLL 和 IOPOLL，避免把其适用限制带入这套事件循环。</p>
+<p>一个具体应用是直接提交 eventfd 的 READ 操作。旧路径在可读通知后还要执行 <code>read()</code>；新路径把读取交给 io_uring，再由完成项触发处理。完成中断通知则继续谨慎处理：irqfd 写入的响应时间很重要，盲目等待批次凑齐可能增加客户机延迟。这套事件循环按需检查完成环，保留原有的自适应轮询方式。</p>
 <h3 id="io-uring-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
-<p>重写磁盘 io_uring 后端的示例减少了重复代码：十个文件合计增加 140 行、删除 493 行。eventfd 微基准让另一线程持续写入，IOThread 统计完成读取次数，结果从约 96.6 万次/秒增至 126.2 万次/秒，约提升 30%。这是通知路径的测试；作者明确表示 virtio-blk 的宏观性能结果当时尚不确定。</p>
+<p>重写磁盘 io_uring 后端的示例减少了重复代码：十个文件合计增加 140 行、删除 493 行。eventfd 微基准让另一线程持续写入，IOThread 统计完成读取次数，结果从约 96.6 万次/秒增至 126.2 万次/秒，约提升 30%。这里统计的是 eventfd 通知的处理速率，virtio-blk 请求还要经过队列和块设备后端。</p>
 <h3 id="io-uring-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
 <p>演讲时公共 API 补丁仍在邮件列表评审，目标为 QEMU 10.2。统一取消接口、FUSE-over-io_uring 和迁移网络路径都是后续方向。工程价值在于公共异步机制可复用；实际是否提速，要看系统调用在总开销中的比例，以及批处理对尾延迟的影响。应以完整虚机负载验证收益，并检查禁用 io_uring 时的回退行为。</p>
 </section>
@@ -178,5 +178,5 @@
   <footer class="site-foot"><div class="wrap foot-row"><span class="foot-copyright">© 2026 <a href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span><span class="foot-note"><a href="../metrics.html">运行状态</a></span></div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
   <script src="../assets/site.js?v=61edf5bbcdc7"></script>
-<script src="../assets/mechanism-viewer.js?v=e7d4bbc16c93" defer></script></body>
+<script src="../assets/mechanism-viewer.js?v=b0b88be365a6" defer></script></body>
 </html>

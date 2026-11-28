@@ -86,8 +86,9 @@ def test_surveys_keep_edition_years_and_technical_boundaries_explicit():
     assert book["edition"] == 2
     assert book["original_doi"] == "10.2200/S00962ED2V01Y201910CAC049"
     assert "2020 年第二版" in book["commentary"] and "2022 年" in book["commentary"]
-    assert "DMA、MMIO" in book["commentary"]
-    assert "硬件、负载和测试条件" in papers["comst24-network-acceleration"]["commentary"]
+    assert all(term in book["commentary"] for term in ("DMA", "MMIO", "顺序"))
+    comparison = papers["comst24-network-acceleration"]["commentary"]
+    assert all(term in comparison for term in ("队列", "吞吐", "CPU 开销", "租户"))
     assert "采样开销" in papers["csur23-vm-interference"]["commentary"]
 
 

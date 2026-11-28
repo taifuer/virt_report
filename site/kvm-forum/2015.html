@@ -10,9 +10,9 @@
   <link rel="shortcut icon" href="../favicon.ico?v=61edf5bbcdc7">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=61edf5bbcdc7">
   <link rel="stylesheet" href="../assets/site.css?v=61edf5bbcdc7">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/forum.css?v=e7d4bbc16c93">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/forum.css?v=b0b88be365a6">
 </head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
@@ -92,7 +92,7 @@
 <h3 id="migratable-nic-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
 <p>图表中，大报文场景的迁移跟踪路径可以接近普通 VFIO 的吞吐；1024 字节报文的测试则出现了明显下降。延迟图里，跟踪模式约为 0.3 ms，高于对应普通 VFIO 示例。作者报告热迁移可工作、正常运行性能接近直通，但同时注明不支持内存超分。测试平台细节有限，这些结果属于特定原型。</p>
 <h3 id="migratable-nic-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
-<p>方案依赖对网卡协议的了解，硬件与固件版本变化可能扩大兼容成本。完整评价还需要丢包、停机时间、错误恢复与多队列压力测试。它的工程价值是揭示迁移所需的控制面可观测性和 DMA 跟踪，而非给出可泛化的“直通设备都能迁移”结论。</p>
+<p>方案依赖对网卡协议的了解，硬件与固件版本变化可能扩大兼容成本。完整评价还需要丢包、停机时间、错误恢复与多队列压力测试。这款网卡的迁移依赖两项能力：读出控制状态，以及跟踪 DMA 改写的客户机内存。</p>
 </section>
 <section id="virtio-one" class="mechanism-section">
 <h2><span class="mechanism-heading-number">四、</span>Virtio 1.0：把隐含约定变成明确协议</h2>
@@ -110,7 +110,7 @@
 <h3 id="virtio-one-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
 <p>材料通过状态机、布局及访问开销图表说明设计效果，并展示驱动与后端生态的实现进展。图表的测试条件并不完整，无法给出可复用的整体性能提升比例。更直接可检验的收益是错误协商能够被识别、配置变化能够被检测、接口可以通过能力发现扩展，适合写成兼容性与异常路径测试。</p>
 <h3 id="virtio-one-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
-<p>前后端协商决定实际启用的特性。实际部署仍需检查前后端协商结果及过渡模式，尤其是固件、引导驱动与内核运行时驱动的组合。后续优化也不能破坏旧默认值。评估 Virtio 升级时，应同时关注协议正确性、启动兼容和特定队列路径的性能，避免仅凭版本号判断能力。</p>
+<p>前后端协商决定实际启用的特性。固件、引导驱动和内核运行时驱动可能使用不同接口；过渡设备要保留旧驱动依赖的默认行为。升级测试要分别覆盖引导、运行时协商和协商后的队列路径。</p>
 </section>
 <section id="mttcg" class="mechanism-section">
 <h2><span class="mechanism-heading-number">五、</span>多线程 TCG：并行执行与客户机内存语义</h2>
@@ -126,7 +126,7 @@
 <p>讲稿中的原型将可拆分状态移到每 CPU 或线程对象，使用锁保护翻译生成与相关缓存修改，让翻译代码的常见执行路径能够并行。修改多个 vCPU 状态的操作可以通过延迟工作机制，在相关 CPU 到达安全点后执行，避免复杂的交叉加锁。</p>
 <p>LL/SC 原型利用新的 TCG 操作与 SoftMMU 慢路径记录排他访问状态；设备 MMIO 继续通过内存 API，按设备能力选择无锁处理或 BQL。这些操作名来自演讲时的原型。</p>
 <h3 id="mttcg-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
-<p>演示采用 ARM32 客户机和 x86 宿主，重点验证这组前后端能否协同执行。能够确认的是全局状态整理、并行执行路径和原子语义方案已经有补丁与测试工作；当时仍需补齐内存屏障，并验证各前后端组合的内存访问顺序。</p>
+<p>演示采用 ARM32 客户机和 x86 宿主，重点验证这组前后端能否协同执行。当时的补丁和测试覆盖了全局状态、并行执行路径和原子操作；当时仍需补齐内存屏障，并验证各前后端组合的内存访问顺序。</p>
 <h3 id="mttcg-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
 <p>弱内存宿主可能暴露 x86 测试中难以出现的问题，跨页访问、自修改代码和翻译失效也需要并发压力验证。后续工作包括内存屏障操作、架构覆盖、文档和专门测试。验证多核模拟要同时看执行结果是否正确，以及增加线程后性能如何变化。</p>
 </section>
@@ -162,7 +162,7 @@
 <p>GICv2 路径由软件模拟 Distributor，把待处理中断装入 List Registers；客户机通过虚拟 CPU 接口执行部分确认与 EOI，无需每次退出，运行后再同步相关状态。对可以关联的物理和虚拟中断，硬件还能协助结束物理中断，减少额外监视。</p>
 <p>面向 GICv3，讲稿提出按实际使用的中断组织状态，分离不同 IRQ 类型与模拟模型。ITS 用设备 ID、门铃地址和消息内容共同识别中断；KVM 路由接口需要表达这些信息。</p>
 <h3 id="arm-irq-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
-<p>讲稿区分已完成的初始化与多模型重构，以及正在处理的物理/虚拟中断关联和后续结构调整。材料没有吞吐或延迟基准，能够确认的是硬件快速路径的职责和软件扩展性问题。GICv4 直接注入虚拟 LPI 是当年列出的后续方向。</p>
+<p>讲稿区分已完成的初始化与多模型重构，以及正在处理的物理/虚拟中断关联和后续结构调整。GICv4 直接注入虚拟 LPI 是当年列出的后续方向。</p>
 <h3 id="arm-irq-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
 <p>状态缓存、失效与迁移会影响中断是否丢失、重复或发给错误 vCPU。稀疏分配结构也需要兼顾常见路径成本。后续验证应覆盖电平与边沿触发、不同中断类别、vCPU 调度和迁移同步，既检查快速注入，也检查不满足硬件直达条件时的软件回退。</p>
 </section>
@@ -174,5 +174,5 @@
   <footer class="site-foot"><div class="wrap foot-row"><span class="foot-copyright">© 2026 <a href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span><span class="foot-note"><a href="../metrics.html">运行状态</a></span></div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
   <script src="../assets/site.js?v=61edf5bbcdc7"></script>
-<script src="../assets/mechanism-viewer.js?v=e7d4bbc16c93" defer></script></body>
+<script src="../assets/mechanism-viewer.js?v=b0b88be365a6" defer></script></body>
 </html>

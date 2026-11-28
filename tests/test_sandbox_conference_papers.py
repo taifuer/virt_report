@@ -2,7 +2,7 @@
 
 import pytest
 
-from virt_report import conferences
+from virt_report import conferences, editorial_search
 from virt_report.config import Config
 from virt_report.render import render
 
@@ -46,17 +46,27 @@ def test_sandbox_additions_have_unique_verified_institutions(paper_id):
     assert not paper["institution_hidden"]
 
 
-def test_process_checkpoint_work_is_screened_out_not_hidden_in_ordinary_list():
+def test_deltabox_is_an_atc_sandbox_paper_with_the_original_stable_id():
     content = conferences.load_content()
-    assert not any(p["id"] == "atc26-deltasandbox" for p in content["papers"])
-    audit = next(p for p in content["screening"]["papers"] if p["id"] == "atc26-deltasandbox")
-    assert audit["decision"] == "exclude"
-    assert audit["review_basis"] == "author_project"
-    assert "OverlayFS" in audit["reason"] and "CRIU" in audit["reason"]
-    assert audit["source_url"] == "https://dongyunpeng-sjtu.github.io/deltabox/"
+    pid = "atc26-deltasandbox"
+    [paper] = [p for p in content["papers"] if p.get("doi") == "10.1145/3828523.3857015"]
+    assert (paper["id"], paper["venue"], paper["published_on"]) == (pid, "atc", "2026-11-14")
+    assert not paper["curated"] and paper["relation"] == "相关机制"
+    audit = next(p for p in content["screening"]["papers"] if p["id"] == pid)
+    assert (audit["decision"], audit["review_basis"]) == ("keep", "pdf_sections")
+    assert audit["source_url"] == paper["evidence_source_url"] and paper["evidence_level"] == "full_text"
+    assert all(word in paper["introduction"] for word in ("Firecracker", "OverlayFS", "进程模板", "CRIU"))
     page = render.render_conference_papers_html(Config(), content)
-    assert 'id="paper-atc26-deltasandbox"' not in page
-    assert 'data-paper-topic="Agent 沙箱"' not in page
+    assert page.count(f'id="paper-{pid}"') == 1
+    block = paper_block(page, pid)
+    for value in (paper["url"], paper["pdf_url"], paper["code_url"], "SWE-bench",
+                  "1.86 ms", "9.29 ms", "最佳论文"):
+        assert value in block
+    index = editorial_search.catalogue({"releases": []})
+    for term in ("DeltaBox", "sandbox", "沙箱"):
+        assert pid in {p["slug"] for p in editorial_search.find(term, index)["papers"]}
+    for related in ("atc22-rund", "asplos20-catalyzer", pid):
+        assert 'data-paper-topic="沙箱"' in paper_block(page, related)
 
 
 @pytest.mark.parametrize("paper_id", ["asplos21-reap", "atc22-rund"])
@@ -89,7 +99,7 @@ def test_reap_records_publisher_affiliations_and_primary_abstract():
     assert "工作集" in paper["introduction"] and "预取" in paper["introduction"]
 
 
-@pytest.mark.parametrize("year, name", [(2021, "REAP"), (2022, "RunD")])
+@pytest.mark.parametrize("year, name", [(2021, "REAP"), (2022, "RunD"), (2026, "DeltaBox")])
 def test_sandbox_additions_are_reflected_in_annual_reviews_and_counts(year, name):
     content = conferences.load_content()
     review = next(item for item in content["analysis"]["years"] if item["year"] == year)

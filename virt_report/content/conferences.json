@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "updated_at": "2026-11-19",
+  "updated_at": "2026-11-28",
   "coverage": "选录 1974—2026 年的虚拟化研究，按年份从新到旧排列；教程型专著另计",
   "method": "按论文实际研究的问题收录：虚机如何执行和管理资源，设备如何模拟或共享，运行状态如何迁移，隔离是否有效。综述也要具体比较这些机制。关键词只用于发现候选；只有标题的条目暂不公开。年份取正式出版年份，作者单位以出版方或作者机构的记录为准。不转载全文，不调用 DeepSeek 自动生成。",
   "edition_checks": [
     {
-      "venue": "atc", "year": 2026, "checked_at": "2026-11-19",
-      "status": "五篇待核论文已复核",
-      "note": "对照正式议程、DOI 与作者摘要，恢复 FM2、PAVE、Joseph、Chameleon、Courier。δSandbox 研究进程回滚，仍不收录。本次复核的是原有待选条目，不是 ATC 全届普查。",
+      "venue": "atc", "year": 2026, "checked_at": "2026-11-28",
+      "status": "已核对 DeltaBox 全文与最佳论文名单",
+      "note": "本届已收录 FM2、PAVE、Joseph、Chameleon、Courier 和 DeltaBox。DeltaBox 在 Firecracker 客户机内按分支保存文件和进程状态，获 ATC 2026 最佳论文奖。",
       "source_url": "https://atc.sigops.org/2026/accepted.html",
       "program_url": "https://atc.sigops.org/2026/schedule.html",
       "parser": "atc"
@@ -45,16 +45,16 @@
     {
       "venue": "usenix-security", "year": 2026, "checked_at": "2026-11-02",
       "status": "相关摘要已补核",
-      "note": "补录 HyperAudit 的 Hypervisor 辅助审计研究；本次未完成总议程的全量差异核验。",
+      "note": "核对 HyperAudit 的作者摘要，收录其 Hypervisor 辅助审计研究。",
       "source_url": "https://www.usenix.org/conference/usenixsecurity26/technical-sessions",
       "parser": "usenix"
     },
     {
-      "venue": "socc", "year": 2026, "checked_at": "2026-11-02",
-      "status": "首轮公开名单已复核",
-      "note": "官网已于 10 月 13 日公告发送录用通知，公开名单仍标注 Round 1；后续名单待公布。",
-      "source_url": "https://acmsocc.org/2026/accepted-papers.html",
-      "parser": "socc"
+      "venue": "socc", "year": 2026, "checked_at": "2026-11-28",
+      "status": "正式议程与 vHuge 全文已核对",
+      "note": "11 月 18—20 日的完整议程已公布。按论文全文补录 vHuge：作者从客户机内识别宿主怎样映射大页，并测量了三家公有云的虚机。",
+      "source_url": "https://acmsocc.org/2026/socc26-program-papers.html",
+      "parser": "socc-program"
     }
   ],
   "topic_links": [
@@ -118,7 +118,7 @@
           "隔离与审计",
           "vCPU 调度"
         ],
-        "summary": "SOSP 的 DDVM 把空闲核借给其他虚机，并控制原 vCPU 等待中断的时间。ATC 2026 的 PAVE 提前建好地址映射，Joseph 让网卡把远端快照直接读进客户机内存。RamRyder 按内存通道分配带宽，M3U 并行处理大虚机迁移时的缺页。CStar Gateway 把部分网络转发交给 FPGA。Wallet 隔离机密虚机里的函数，HyperAudit 把客户机的审计日志交给单独的虚机保存。",
+        "summary": "SOSP 的 DDVM 把空闲核借给其他虚机。ATC 2026 的 PAVE 提前建立地址映射，Joseph 从远端直接读入快照页，两者都缩短了 microVM 的恢复时间。DeltaBox 在同一台 microVM 内回滚单个 Agent 分支，其他分支继续运行。vHuge 从客户机内识别宿主大页，RamRyder 按内存通道分配带宽，M3U 并行传输迁移时缺失的页。SC 的研究用虚机的存活时间估算可回收的磁盘容量。CStar Gateway 把部分网络转发交给 FPGA；Wallet 隔离机密虚机里的函数，HyperAudit 把审计日志交给独立虚机保存。",
         "representative_ids": [
           "osdi26-janus",
           "osdi26-m3u",
@@ -135,7 +135,7 @@
           "VMM 热升级",
           "机密虚机"
         ],
-        "summary": "HyperTurtle 减少了运行嵌套虚机时的切换，VIO 在虚拟 I/O 和设备直通之间按需切换。Demeter 让客户机挑出冷热页，由宿主分配快内存。直通 RDMA 设备热迁移时，网卡要把连接状态交给目标机。TETD 和 CoFunc 研究如何在机密虚机里隔离服务。",
+        "summary": "HyperTurtle 减少了运行嵌套虚机时的切换，VIO 在虚拟 I/O 和设备直通之间按需切换。Demeter 让客户机挑出冷热页，由宿主分配快内存。直通 RDMA 设备热迁移时，网卡要把连接状态交给目标机；Fault Escaping 则研究宿主或 DPU 故障后，另一侧怎样协助恢复虚机。TETD 和 CoFunc 研究如何在机密虚机里隔离服务。",
         "representative_ids": [
           "atc25-hyperturtle",
           "osdi25-vio",
@@ -401,7 +401,7 @@
       },{
         "year": 2006, "headline": "以事件成本分析软件与硬件虚拟化",
         "themes": ["二进制翻译", "硬件辅助", "MMU"],
-        "summary": "第一代硬件辅助并非在所有负载中胜过成熟软件 VMM；对照研究把原因追到退出成本和 MMU 处理。应保留分析方法，而不是把当年的性能排序用于现代处理器。",
+        "summary": "VMware 对比了 x86 二进制翻译和第一代硬件辅助虚拟化。在频繁更新页表的负载中，硬件辅助 VMM 多次退出客户机来维护影子页表，比软件翻译花的时间更长。按事件统计发生次数和单次耗时，可以找出两种实现的开销差在哪里。",
         "representative_ids": ["asplos06-software-hardware"]
       },{
         "year": 2005, "headline": "指令模拟与运行中迁移的两条基础路径",
@@ -438,6 +438,12 @@
     ]
   },
   "venues": [
+    {
+      "key": "jcc", "name": "J. Cloud Comput.", "full_name": "Journal of Cloud Computing",
+      "kind": "期刊", "priority": "选择性",
+      "url": "https://link.springer.com/journal/13677",
+      "focus": "选录比较虚机迁移、资源管理及其部署条件的研究与综述。"
+    },
     {
       "key": "csur", "name": "ACM CSUR", "full_name": "ACM Computing Surveys",
       "kind": "期刊", "priority": "选择性",
@@ -539,6 +545,12 @@
       "focus": "实用系统研究，包括虚机迁移、恢复、内存和 I/O；2025 年及以前为 USENIX ATC，2026 年由 ACM SIGOPS 举办。"
     },
     {
+      "key": "sc", "name": "SC", "full_name": "International Conference for High Performance Computing, Networking, Storage and Analysis",
+      "kind": "学术会议", "priority": "选择性",
+      "url": "https://sc26.supercomputing.org/",
+      "focus": "选录高性能计算和云基础设施中直接研究虚机资源分配与存储的论文。"
+    },
+    {
       "key": "socc",
       "name": "SoCC",
       "full_name": "Symposium on Cloud Computing",
@@ -582,6 +594,49 @@
     }
   ],
   "papers": [
+    {
+      "id": "socc26-vhuge", "year": 2026, "venue": "socc",
+      "title": "Not All Huge Pages Are Real: Detecting and Avoiding Misaligned Huge Pages in Public Cloud Virtual Machines",
+      "authors": ["Mani Tofigh", "Edward Guo", "Zhaoxi Shi", "Weiwei Jia", "Xiaoning Ding", "Zirui Neil Zhao", "Asaf Cidon", "Jianchen Shan"],
+      "url": "https://acmsocc.org/2026/socc26-program-papers.html#paper-316",
+      "doi": "10.1145/3828161.3857854",
+      "pdf_url": "https://cs.hofstra.edu/~jshan/papers/vhuge.pdf",
+      "publication_status": "published", "publication_source_url": "https://cs.hofstra.edu/~jshan/papers/vhuge.pdf",
+      "introduction": "客户机把一段内存映射为大页时，宿主仍可能用许多小页承载它。vHuge 在客户机内测量地址翻译的访问延迟，或观察硬件预取器的行为，区分这两种映射。它把有宿主大页支撑的内存优先分给应用的热点数据。",
+      "commentary": "作者抽查了 AWS、Azure 和 Google Cloud 的 636 台虚机，三家平台的样本中都出现过这种错位。客户机报告的大页覆盖率只描述了第一层页表；vHuge 让租户无需宿主管理权限也能检查第二层映射的效果。",
+      "relation": "直接关联", "topics": ["内存虚拟化", "大页", "地址翻译", "TLB"],
+      "institutions": ["Hofstra University", "Columbia University", "University of Rhode Island", "New Jersey Institute of Technology", "The University of Texas at Austin"],
+      "affiliation_source": "institution", "affiliation_source_url": "https://cs.hofstra.edu/~jshan/papers/vhuge.pdf", "affiliation_verified_at": "2026-11-28",
+      "evidence_level": "full_text", "evidence_source_url": "https://cs.hofstra.edu/~jshan/papers/vhuge.pdf", "evidence_verified_at": "2026-11-28"
+    },
+    {
+      "id": "sc26-no-disk-left-behind", "year": 2026, "venue": "sc",
+      "title": "No Disk Left Behind: Lifetime-Aware Oversubscription of Thin Provisioned Storage in Cloud IaaS Platforms",
+      "authors": ["Pierre Jacquet", "Camille Coti", "Marcos Dias De Assunção"],
+      "url": "https://sc26.supercomputing.org/proceedings/papers/paper_pages/pap485.html",
+      "publication_status": "published", "publication_source_url": "https://sc26.supercomputing.org/proceedings/papers/paper_pages/pap485.html",
+      "code_url": "https://zenodo.org/records/21262313",
+      "introduction": "云平台给虚机分配本地磁盘时，可以让虚机按实际写入量占用物理空间。磁盘超分后，一台宿主能否继续接收新虚机，取决于已有虚机还会写入多少、何时释放容量。作者利用虚机的创建和释放记录预测可用空间，调整新虚机的放置位置。",
+      "commentary": "作者分析的 OVHcloud 平台上，虚机平均只用了所配本地磁盘容量的 42.9%。实际分配时仍需为持续写入的虚机留出空间。论文用运行轨迹同时评估所需物理容量和为腾出空间而迁移虚机的次数，并公开了模拟器。",
+      "relation": "直接关联", "topics": ["虚拟磁盘", "资源超分", "虚机放置"],
+      "institutions": ["École de technologie supérieure", "OVHcloud"],
+      "affiliation_source": "official", "affiliation_source_url": "https://sc26.supercomputing.org/proceedings/papers/paper_pages/pap485.html", "affiliation_verified_at": "2026-11-28",
+      "evidence_level": "abstract", "evidence_source_url": "https://sc26.supercomputing.org/proceedings/papers/paper_pages/pap485.html", "evidence_verified_at": "2026-11-28"
+    },
+    {
+      "id": "jcc26-live-migration-survey", "year": 2026, "venue": "jcc", "publication_type": "survey",
+      "title": "Seamless transitions: a comprehensive review of live migration technologies",
+      "authors": ["Sima Attar-Khorasani", "Lincoln Sherpa", "Matthias Lieber", "Siavash Ghiasvand"],
+      "url": "https://doi.org/10.1186/s13677-026-00883-9", "doi": "10.1186/s13677-026-00883-9",
+      "pdf_url": "https://link.springer.com/content/pdf/10.1186/s13677-026-00883-9.pdf",
+      "publication_status": "published", "published_on": "2026-03-12", "publication_source_url": "https://link.springer.com/article/10.1186/s13677-026-00883-9",
+      "introduction": "综述按迁移对象区分进程、容器和整台虚机，比较各自需要保存的状态及迁移工具。虚机部分对照 Xen、QEMU/KVM 和 VMware 的做法，说明内存页在切换前后何时传输，以及 QEMU 的 multifd 如何并行传页。",
+      "commentary": "读迁移实验时要区分两个时间：传完所有状态用了多久，业务实际停了多久。并行传页能缩短传输时间；预拷贝期间客户机还会继续写内存，切换前要交接多少脏页，也会影响停机时间。这是将不同方案放在一起比较的起点。",
+      "relation": "直接关联", "topics": ["综述", "在线迁移", "虚拟机状态", "预拷贝", "multifd"],
+      "institutions": ["TUD Dresden University of Technology", "ScaDS.AI Dresden/Leipzig"],
+      "affiliation_source": "official", "affiliation_source_url": "https://link.springer.com/article/10.1186/s13677-026-00883-9", "affiliation_verified_at": "2026-11-28",
+      "evidence_level": "full_text", "evidence_source_url": "https://link.springer.com/article/10.1186/s13677-026-00883-9", "evidence_verified_at": "2026-11-28"
+    },
     {
       "id": "sosp25-tai-chi",
       "year": 2025,
@@ -643,7 +698,7 @@
       "code_url": "https://github.com/bpf-fault/bpf-fault",
       "relation": "相关机制",
       "introduction": "userfaultfd 可把宿主缺页交给用户进程处理，但简单的处理也要在内核与用户态之间往返。bpf_fault 允许在宿主内核执行受限的缺页处理逻辑；作者用 Firecracker 的在线快照展示了这种差别。",
-      "commentary": "Firecracker 做在线快照时，宿主内核可以就地处理一部分缺页，省去唤醒用户态处理程序的时间。能省多少，取决于有多少缺页能走这条路。客户机自己的缺页处理照常运行。",
+      "commentary": "Firecracker 做在线快照时，宿主内核可以就地处理一部分缺页，省去唤醒用户态处理程序的时间。客户机自己的缺页处理照常运行。这项工作获 SOSP 2026 最佳论文奖和杰出研究工件奖。",
       "topics": ["缺页处理", "eBPF", "Firecracker", "快照"],
       "institutions": ["Columbia University", "Technical University of Munich", "Arm"],
       "affiliation_source": "official",
@@ -748,6 +803,20 @@
       "evidence_level": "full_text",
       "evidence_source_url": "https://anakli.inf.ethz.ch/papers/dandelion_sosp25.pdf",
       "evidence_verified_at": "2026-11-19"
+    },
+    {
+      "id": "atc26-deltasandbox", "year": 2026, "venue": "atc",
+      "title": "DeltaBox: Millisecond-Scale Sandbox Checkpoint and Rollback for Stateful AI Agents",
+      "authors": ["Yunpeng Dong", "Jingkai He", "Shiqi Liu", "Yuze Hou", "Dong Du", "Zhonghu Xu", "Si Yu", "Baochuan Yang", "Yubin Xia", "Haibo Chen"],
+      "url": "https://doi.org/10.1145/3828523.3857015", "doi": "10.1145/3828523.3857015",
+      "pdf_url": "https://arxiv.org/pdf/2605.22781v3", "code_url": "https://github.com/delta-box/delta-box-ae",
+      "publication_status": "published", "published_on": "2026-11-14", "publication_source_url": "https://api.crossref.org/works/10.1145/3828523.3857015",
+      "introduction": "AI Agent 尝试不同的代码修改时，需要把工作目录和运行中的进程一起退回分岔点。DeltaBox 在 Firecracker microVM 内为每个分支建检查点：DeltaFS 冻结 OverlayFS 的当前可写层，让后续修改写入新层；DeltaCR 留下冻结的进程模板，并用 CRIU 保存进程镜像。回滚时，沙箱切回对应的文件层，再从模板派生进程。同一虚机里的其他分支继续运行。",
+      "commentary": "在作者对 SWE-bench Verified 代码修复任务的树搜索测试中，每个检查点平均耗时 10.83 ms，这段工作与模型推理重叠。模板驻留内存时，恢复平均耗时 1.86 ms；回收模板可以腾出内存，下次从 CRIU 镜像按需读页，恢复耗时 9.29 ms。这项工作获 ATC 2026 最佳论文奖。",
+      "relation": "相关机制", "topics": ["沙箱", "快照恢复", "microVM", "写时复制"],
+      "institutions": ["Shanghai Jiao Tong University", "Huawei Technologies Co., Ltd."],
+      "affiliation_source": "official", "affiliation_source_url": "https://atc.sigops.org/2026/schedule.html", "affiliation_verified_at": "2026-11-28",
+      "evidence_level": "full_text", "evidence_source_url": "https://arxiv.org/html/2605.22781v3", "evidence_verified_at": "2026-11-28"
     },
     {
       "id": "atc26-fm2",
@@ -877,7 +946,7 @@
       "doi": "10.1109/COMST.2024.3377531",
       "pdf_url": "https://cris.unibo.it/retrieve/249c5d98-73ff-4fdd-9fe9-6940f960fd82/COMST_Final_Editorial.pdf",
       "introduction": "以 XDP、DPDK、RDMA 为参照，综述云平台提供网络加速的研究。从访问接口、虚拟化技术、服务化和安全四个维度，分析快速数据路径与多租户资源管理的衔接。",
-      "commentary": "选网络加速方案时，除了看转发速度，还得看多台虚机怎么分网卡、一个租户会不会挤占别人的资源。综述列出了各方案的做法。比较吞吐数字前，先核对两组实验的硬件、负载和测试条件。",
+      "commentary": "网络加速方案的差别还在于谁来分配网卡资源：数据包经宿主软件转发时，宿主负责调度；虚机获得硬件队列后，网卡也要负责隔离流量。综述从这些路径比较吞吐、CPU 开销和租户间的干扰。",
       "relation": "直接关联",
       "topics": ["综述", "网络虚拟化", "网络加速", "DPDK", "XDP", "RDMA"],
       "institutions": ["University of Bologna"],
@@ -921,7 +990,7 @@
       "original_doi": "10.2200/S00962ED2V01Y201910CAC049",
       "pdf_url": "https://pages.cs.wisc.edu/~markhill/papers/primer2020_2nd_edition.pdf",
       "introduction": "教程型专著，区分内存一致性模型与缓存一致性协议，循序介绍顺序一致性、TSO、弱内存模型、监听和目录协议；第二版补充 GPU 等异构处理器及形式化验证。",
-      "commentary": "一个 CPU 先写数据、再通知另一个 CPU 读取，两边看到的顺序由内存模型决定。设备参与时，还要另查 DMA、MMIO 的顺序规则。本站收录 2020 年第二版，Springer 于 2022 年上架了同一版电子书。",
+      "commentary": "一个 CPU 先写数据、再通知另一个 CPU 读取，两边看到的顺序由内存模型决定。设备参与时，DMA 缓冲区的读写顺序和 MMIO 寄存器的访问顺序也会影响结果。本站收录 2020 年第二版，Springer 于 2022 年上架了同一版电子书。",
       "relation": "相关机制",
       "domain": "architecture",
       "topics": ["教程型专著", "体系结构", "内存一致性", "缓存一致性", "内存屏障", "GPU"],
@@ -1052,7 +1121,7 @@
       "title": "A Comparison of Software and Hardware Techniques for x86 Virtualization",
       "url": "https://web.stanford.edu/class/archive/cs/cs240/cs240.1136/readings/asplos235_adams.pdf",
       "pdf_url": "https://web.stanford.edu/class/archive/cs/cs240/cs240.1136/readings/asplos235_adams.pdf",
-      "introduction": "对照 VMware 二进制翻译和第一代硬件辅助 VMM，按页表更新、上下文切换及 I/O 等事件分析开销，而非只比较总体吞吐。",
+      "introduction": "作者对照 VMware 的二进制翻译和第一代硬件辅助 VMM，分别测量页表更新、上下文切换和 I/O 的次数与耗时，解释两种实现的性能差异。",
       "commentary": "第一代硬件辅助虚拟化在部分负载上慢于软件翻译。作者数了页表更新和进出虚机的次数，找到了额外开销。当时处理器还没有 EPT/NPT。",
       "relation": "直接关联", "topics": ["二进制翻译", "硬件辅助", "MMU", "性能分析"], "architectures": ["x86"],
       "institutions": ["VMware"], "affiliation_source": "institution",
@@ -1158,7 +1227,7 @@
       "publication_status": "published", "evidence_level": "abstract",
       "evidence_source_url": "https://www.usenix.org/conference/nsdi14/technical-sessions/presentation/martins", "evidence_verified_at": "2026-11-09",
       "introduction": "面向防火墙、NAT 等网络功能，组合小型虚机和优化的 Xen I/O 路径，降低启动、内存和包处理成本。研究同时处理客户机软件栈与宿主数据路径，支持多实例网络功能部署。",
-      "commentary": "ClickOS 为防火墙、NAT 这类专用任务裁小了客户机，也改了 Xen 的收发包路径。论文里的吞吐是两边一起改出来的。换成 virtio-net 或 DPDK，需要用相同包长和转发规则重新测。",
+      "commentary": "ClickOS 为防火墙、NAT 这类专用任务裁小了客户机，也改了 Xen 的收发包路径。处理一个包的成本分在两处：宿主把包递给虚机，客户机执行转发规则。论文测的是这条完整路径。",
       "relation": "直接关联", "topics": ["Xen", "轻量虚机", "网络 I/O"]
     },
     {
@@ -1401,10 +1470,13 @@
       "id": "asplos26-cemu",
       "year": 2026,
       "venue": "asplos",
-      "title": "CEMU: Enabling Full-System Emulation of Computational Storage beyond Hardware Limits",
-      "url": "https://www.asplos-conference.org/asplos2026/program/index.html",
+      "title": "CEMU: Enabling Full-System Emulation of Computational Storage Beyond Hardware Limits",
+      "authors": ["Qiuyang Zhang", "Jiapin Wang", "You Zhou", "Peng Xu", "Kai Lu", "Jiguang Wan", "Fei Wu", "Tao Lu"],
+      "url": "https://doi.org/10.1145/3779212.3790137",
+      "doi": "10.1145/3779212.3790137",
+      "code_url": "https://github.com/cs-qyzhang/CEMU",
       "introduction": "CEMU 的作者项目基于 FEMU 与 QEMU 8.0 构建计算存储设备模拟器，用宿主 CPU 和内存在虚机中提供设备模型，并配套 Linux 驱动、设备内存文件系统及 eBPF 执行环境，支持完整软件栈的实验。",
-      "commentary": "研究者可以用 CEMU 在虚机里跑驱动和计算存储程序，手头没有样机也能检查接口是否接得上。模拟器用宿主 CPU 执行设备工作，真实设备的吞吐和时延仍要在硬件上测。",
+      "commentary": "研究者可以用 CEMU 在虚机里跑驱动和计算存储程序，手头没有样机也能检查接口是否接得上。计算存储程序在模拟环境里由宿主 CPU 执行；设备命令和数据传输都经过 CEMU 提供的接口。",
       "relation": "直接关联",
       "topics": [
         "QEMU",
@@ -1413,7 +1485,9 @@
         "设备模拟"
       ],
       "architectures": [],
-      "publication_status": "accepted",
+      "publication_status": "published",
+      "published_on": "2026-03-22",
+      "publication_source_url": "https://api.crossref.org/works/10.1145/3779212.3790137",
       "evidence_level": "project",
       "evidence_source_type": "project",
       "evidence_source_url": "https://github.com/cs-qyzhang/CEMU",
@@ -1423,9 +1497,9 @@
         "Zhejiang Lab",
         "DapuStor"
       ],
-      "affiliation_source": "official",
-      "affiliation_source_url": "https://www.asplos-conference.org/asplos2026/program/index.html",
-      "affiliation_verified_at": "2026-11-02"
+      "affiliation_source": "crossref",
+      "affiliation_source_url": "https://api.crossref.org/works/10.1145/3779212.3790137",
+      "affiliation_verified_at": "2026-11-28"
     },
     {
       "id": "security26-free", "year": 2026, "venue": "usenix-security",
@@ -1470,7 +1544,7 @@
       "title": "Khost: KVM-based Near Native MCU Firmware Rehosting",
       "url": "https://www.usenix.org/conference/usenixsecurity26/presentation/wang-chunlin",
       "introduction": "通过扩展 CPU、辅助页表和软件中断控制器改造 KVM，用于在高性能平台上重托管 MCU 固件，并提供 MMIO 监测和模糊测试支持。",
-      "commentary": "Khost 用宿主硬件运行适配过的 MCU 执行环境，适合观察固件和所模拟外设的交互。论文的速度来自所测的固件和设备模型。换一种微控制器，首先要确认模型是否覆盖它的外设。",
+      "commentary": "Khost 用宿主硬件运行适配过的 MCU 执行环境，适合观察固件和所模拟外设的交互。适配另一种微控制器时，需要为固件实际访问的外设提供对应模型。",
       "relation": "直接关联", "topics": ["KVM", "固件重托管", "设备模型", "模糊测试"],
       "architectures": [], "evidence_level": "abstract",
       "institutions": ["Fudan University"], "affiliation_source": "usenix",
@@ -1496,7 +1570,7 @@
       "title": "Side-Channel Attacks on Open vSwitch",
       "url": "https://www.usenix.org/conference/usenixsecurity26/presentation/kim-daewoo",
       "introduction": "分析 Open vSwitch 转发缓存形成的侧信道，展示隐蔽通信、包头信息恢复与远程包速率监测等攻击方式，涉及共享虚拟交换路径上的租户隔离。",
-      "commentary": "多个租户共用 Open vSwitch 的转发缓存时，一个租户的流量可能影响另一个租户看到的处理时间。隔离检查要包含宿主上的虚拟交换机。论文结论对应受测的 OVS 配置。",
+      "commentary": "多个租户共用 Open vSwitch 的转发缓存时，一个租户的流量可能影响另一个租户看到的处理时间。共享转发缓存让两台虚机在宿主交换机里争用同一项资源。",
       "relation": "相关机制", "topics": ["虚拟网络", "Open vSwitch", "侧信道", "租户隔离"],
       "architectures": [], "evidence_level": "abstract",
       "institutions": ["University of Waterloo"], "affiliation_source": "usenix",
@@ -2561,12 +2635,16 @@
     },
     {
       "id": "asplos26-vm-recovery",
-      "year": 2026,
+      "year": 2025,
       "venue": "asplos",
       "title": "Fault Escaping: Improving Robustness of DPU Enhanced Platform with Mutual Assisted VM Recovery",
-      "url": "https://www.asplos-conference.org/asplos2026/program/index.html",
-      "introduction": "研究 DPU 增强平台中的故障逃逸与主机、DPU 之间相互协助的虚机恢复机制。",
-      "commentary": "网卡和存储交给 DPU 后，重启宿主只恢复了一侧的状态。论文分别考虑宿主故障和 DPU 故障，让仍在运行的一侧帮助另一侧恢复虚机。",
+      "authors": ["Chao Zhang", "Tao Xu", "Junming Liu", "Pai Liu", "Zhilang Xu", "Kang Yan", "Shuo Shi", "Jintao Li", "Jinhu Li", "Chen Liang", "Wenhui Shu", "FeiFei Fan", "Yibin Shen", "Hang Yang", "Jianming Song", "Xudong Zheng", "Jiesheng Wu", "Jian Li"],
+      "url": "https://doi.org/10.1145/3676642.3736124", "doi": "10.1145/3676642.3736124",
+      "publication_status": "published", "published_on": "2025-08-06",
+      "publication_source_url": "https://api.crossref.org/works/10.1145/3676642.3736124",
+      "evidence_level": "abstract", "evidence_source_url": "https://api.openalex.org/works/W4413014952", "evidence_verified_at": "2026-11-28",
+      "introduction": "一部分虚拟设备交给 DPU 后，虚机状态分散在宿主和 DPU 上。作者让两侧同步关键状态：一侧故障时，另一侧仍能取得完整的虚机状态，校验后迁到新的机器上恢复运行。",
+      "commentary": "这种恢复方式把目标从修复故障节点转为接走正在运行的虚机，缩短了业务等待原机恢复的时间。论文收于 ASPLOS 2025 第 3 卷，报告安排在 2026 年会议。",
       "relation": "直接关联",
       "topics": [
         "DPU",
@@ -3283,7 +3361,7 @@
       "pdf_url": "https://thucloud.com/zhenhua/papers/%5BSOSP%2724%5D%20vSoC.pdf",
       "evidence_level": "abstract",
       "introduction": "针对移动设备模拟器中客户机 SoC 统一内存与主机分离设备内存之间的不匹配，构建统一共享虚拟内存框架，改善高吞吐设备模拟。",
-      "commentary": "手机应用让 CPU 和其他设备共用一块内存，宿主上的设备却可能各有自己的内存。vSoC 用预取减少双方同步时的等待。实验用的是移动应用，换一种设备要重新检查哪些数据需要同步。",
+      "commentary": "手机应用让 CPU 和其他设备共用一块内存，宿主上的设备却可能各有自己的内存。vSoC 用预取减少双方同步时的等待。在论文测试的移动应用中，CPU 与设备来回使用同一批数据，预取把一部分传输提前到下次访问之前。",
       "relation": "机制相关",
       "topics": [
         "设备虚拟化",
@@ -3507,7 +3585,7 @@
       "venue": "atc",
       "title": "RunD: A Lightweight Secure Container Runtime for High-density Deployment and High-concurrency Startup in Serverless Computing",
       "url": "https://www.usenix.org/conference/atc22/presentation/li-zijun-rund",
-      "introduction": "面向一容器一 MicroVM 的安全容器，联合优化宿主 cgroups、客户机系统与容器根文件系统，降低高并发启动时的管理开销和常驻资源占用。RunD 已用于阿里巴巴 Serverless 容器运行时。",
+      "introduction": "RunD 用一台 microVM 为每个容器提供独立沙箱。它精简客户机系统，优化宿主 cgroups 和容器根文件系统，降低大批容器同时启动的开销和每个实例常驻的内存。阿里巴巴将它用于 Serverless 容器运行时。",
       "commentary": "一批容器同时启动时，宿主要建 cgroup，客户机要启动，根文件系统也要就位。RunD 一起优化了这几步。平台做容量规划时，还要量高峰里启动最慢的那批实例和每个常驻实例占用的内存。",
       "relation": "直接关联",
       "topics": [
@@ -3515,7 +3593,8 @@
         "安全容器",
         "Serverless",
         "启动优化",
-        "部署密度"
+        "部署密度",
+        "沙箱"
       ],
       "architectures": [],
       "evidence_level": "abstract",
@@ -3643,7 +3722,7 @@
       "title": "Firecracker: Lightweight Virtualization for Serverless Applications",
       "url": "https://www.usenix.org/conference/nsdi20/presentation/agache",
       "introduction": "为 Serverless 工作负载设计开源轻量 VMM，在保留硬件虚拟化隔离的同时缩小设备模型和运行开销，并用于 AWS Lambda 与 Fargate。",
-      "commentary": "Firecracker 只保留运行 Linux 函数所需的设备，省下每个实例的启动时间和常驻内存。论文把启动计时截止在 Guest init。应用随后加载依赖、处理第一笔请求的时间还要另算。",
+      "commentary": "Firecracker 只保留运行 Linux 函数所需的设备，省下每个实例的启动时间和常驻内存。论文把启动计时截止在 Guest init；此后应用加载依赖，才开始处理第一笔请求。",
       "relation": "直接关联",
       "topics": [
         "microVM",
@@ -4702,7 +4781,7 @@
       "title": "My VM is Lighter (and Safer) than your Container",
       "url": "https://www.sigops.org/s/conferences/sosp/2017/program.html",
       "introduction": "LightVM 通过精简客户机映像并重构 Xen 控制面，使硬件虚机获得毫秒级启动和高实例密度。",
-      "commentary": "启动一台 Xen 虚机时，准备镜像和运行宿主管理工具都要花时间。LightVM 把这两步一起精简后，在论文原型中做到了毫秒级启动。比较启动数字时要用相近的客户机镜像。",
+      "commentary": "启动一台 Xen 虚机时，准备镜像和运行宿主管理工具都要花时间。LightVM 把这两步一起精简后，在论文原型中做到了毫秒级启动。客户机镜像的大小和要初始化的设备都会影响启动时间。",
       "relation": "机制相关",
       "topics": [
         "轻量 VM",

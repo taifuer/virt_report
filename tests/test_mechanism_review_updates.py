@@ -27,8 +27,8 @@ def test_halt_observation_keeps_existing_subsection_anchor():
     assert 'id="evaluation-trace"' in html
     assert 'id="evaluation-part-1"' in html
     assert 'href="#evaluation-part-1"' in html
-    assert "并非性能实测" in html
-    assert "这是返回侧记录" in html
+    assert "构造的时间示例" in html
+    assert "在 halt 处理返回时记录此事件" in html
     assert "common_pid == $TID" in html
 
 

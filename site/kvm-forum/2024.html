@@ -10,9 +10,9 @@
   <link rel="shortcut icon" href="../favicon.ico?v=61edf5bbcdc7">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=61edf5bbcdc7">
   <link rel="stylesheet" href="../assets/site.css?v=61edf5bbcdc7">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/forum.css?v=e7d4bbc16c93">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/forum.css?v=b0b88be365a6">
 </head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
@@ -75,7 +75,7 @@
 <h3 id="iothread-mapping-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
 <p>测试使用 Intel Optane SSD DC P4800X，以原始块设备作为后端，fio 运行八个任务的 4 KiB 随机读。在队列深度 64 时，一个 IOThread 约 24 万 IOPS，四个约 50 万 IOPS。作者也展示数据库负载随并发增加而收益收窄的情况：当宿主 CPU 或磁盘带宽已耗尽，新增线程无法创造额外资源。</p>
 <h3 id="iothread-mapping-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
-<p>较大块 I/O 更容易由单线程占满存储带宽，64 KiB 以上负载未必需要更多 IOThread。本地 NVMe 实验中的四到八线程只能作为测量起点。后续方向包括 virtio-scsi、其他 virtio 设备及处理路径本身的 CPU 效率。部署评价应同时记录业务吞吐、尾延迟与宿主 CPU 成本。</p>
+<p>较大块 I/O 更容易由单线程占满存储带宽，64 KiB 以上负载未必需要更多 IOThread。演讲给出的四到八个 IOThread 对应本地 NVMe 测试；块大小和单线程能用满的带宽决定了增加线程是否有收益。后续方向包括 virtio-scsi、其他 virtio 设备及处理路径本身的 CPU 效率。部署评价应同时记录业务吞吐、尾延迟与宿主 CPU 成本。</p>
 </section>
 <section id="storage-backends" class="mechanism-section">
 <h2><span class="mechanism-heading-number">三、</span>进程外存储：性能、隔离与管理接口的取舍</h2>
@@ -209,7 +209,7 @@
 <p>Restricted Injection 限制宿主的常规事件注入，通过 <code>#HV</code> 等受控接口通知可信侧。Alternate Injection 在此基础上，让 VMPL0 的 SVSM 接收通知、模拟 APIC，并把认可的中断写入较低 VMPL 的 VMSA，再切换到相应客户机上下文。</p>
 <p>KVM 需要为每个 vCPU 的各 VMPL 维护独立事件来源；SVSM 通过 APIC 协议提供寄存器访问与配置；Linux 客户机识别该模式后，把相关 APIC 操作交给 SVSM。GHCB 的通知向量、定时器和 EOI 接口也要扩展。各层共同维护事件状态，才能避免把宿主提供的请求直接视为可信事实。</p>
 <h3 id="secure-interrupts-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
-<p>演讲时，面向 VMPL0 客户机的 Restricted Injection KVM 支持已提交评审，<code>#HV</code> IPI 等部分仍在开发。Alternate Injection 的多 VMPL 配套、客户机支持和若干 SVSM 功能尚未完成。讲稿给出了协议流程与代码入口，但没有端到端的安全中断性能基准；额外的 VMPL 切换是这条路径的一项成本，讲稿未给出实测开销。</p>
+<p>演讲时，面向 VMPL0 客户机的 Restricted Injection KVM 支持已提交评审，<code>#HV</code> IPI 等部分仍在开发。Alternate Injection 的多 VMPL 配套、客户机支持和若干 SVSM 功能尚未完成。这条投递路径会增加 VMPL 切换，中断从到达到交付客户机的延迟也包括这段切换时间。</p>
 <h3 id="secure-interrupts-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
 <p>后续重点包括嵌套异常、不同 VMPL 的状态隔离、固件到内核的模式交接，以及高频中断下的切换成本。Secure AVIC 被介绍为未来的硬件加速方向。可信过滤可以减少恶意注入造成的完整性风险，宿主仍可能延迟或停止调度；这类可用性问题需要另行考虑。</p>
 </section>
@@ -221,5 +221,5 @@
   <footer class="site-foot"><div class="wrap foot-row"><span class="foot-copyright">© 2026 <a href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span><span class="foot-note"><a href="../metrics.html">运行状态</a></span></div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
   <script src="../assets/site.js?v=61edf5bbcdc7"></script>
-<script src="../assets/mechanism-viewer.js?v=e7d4bbc16c93" defer></script></body>
+<script src="../assets/mechanism-viewer.js?v=b0b88be365a6" defer></script></body>
 </html>

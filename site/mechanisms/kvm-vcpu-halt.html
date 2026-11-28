@@ -208,11 +208,11 @@ sudo perf record -a -o halt.data \
   -e kvm:kvm_entry --filter "common_pid == $TID" \
   -- sleep 10
 sudo perf script -i halt.data</code></pre>
-  <p>使用全 CPU 采集并按事件字段筛选，是因为唤醒者可能运行在另一个线程、另一个 CPU 上；只按当前执行线程采样容易遗漏它。每次采集使用新的输出文件。以下时间只用于演示读法，并非性能实测：</p>
+  <p>使用全 CPU 采集并按事件字段筛选，是因为唤醒者可能运行在另一个线程、另一个 CPU 上；只按当前执行线程采样容易遗漏它。每次采集使用新的输出文件。下表用构造的时间示例说明怎样从四个事件读出等待时间：</p>
   <table><thead><tr><th>相对时刻</th><th>事件</th><th>对应的运行状态</th></tr></thead><tbody>
     <tr><td>0 µs</td><td>sched_wakeup，pid = 31415</td><td>目标 vCPU 线程变为可运行</td></tr>
     <tr><td>40 µs</td><td>sched_switch，next_pid = 31415</td><td>线程取得宿主 CPU；本次 runnable 等待约 40 µs</td></tr>
-    <tr><td>43 µs</td><td>kvm_vcpu_wakeup</td><td>KVM 的 halt 处理接近结束；这是返回侧记录，并非设备事件刚到达的时刻</td></tr>
+    <tr><td>43 µs</td><td>kvm_vcpu_wakeup</td><td>KVM 在 halt 处理返回时记录此事件；设备事件到达发生得更早</td></tr>
     <tr><td>48 µs</td><td>kvm_entry</td><td>执行即将再次进入客户机；随后才是客户机中的中断处理与业务执行</td></tr>
   </tbody></table>
   <p>计算差值时需对齐同一次等待，并检查丢失事件和中途再次调度。轮询命中时，线程可能从未睡眠，自然没有对应的一对 sched_wakeup/sched_switch。<code>kvm_vcpu_wakeup</code> 在 <code>kvm_vcpu_halt()</code> 末尾发出，包含总时长与是否等待等信息；硬件中断到达则是更早的另一观测点。等待统计与 trace 发出位置</p>

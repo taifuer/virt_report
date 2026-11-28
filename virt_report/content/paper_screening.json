@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "reviewed_on": "2026-11-19",
+  "reviewed_on": "2026-11-28",
   "scope": "论文须直接研究虚机怎样执行、管理资源、交接状态或隔离故障，也收真实 ISA 模拟，以及专门比较上述问题的综述。通用内核和硬件文章放在对应的原理章节。教程型专著单列，不计入论文数。",
   "method": "review_focus 记录本轮逐篇复核时看的机制；reason 写每篇的取舍，source_url 保留出处。先核对已有介绍、点评和筛选记录，有疑问再查原文、作者摘要或实验材料。review_basis 区分已有评审、作者摘要与实验材料。",
   "decisions": {
@@ -9,6 +9,27 @@
     "defer": "相关方向明确但证据不足，待核实后重新评审"
   },
   "papers": [
+    {
+      "id": "socc26-vhuge", "year": 2026, "origin": "added", "decision": "keep",
+      "title": "Not All Huge Pages Are Real: Detecting and Avoiding Misaligned Huge Pages in Public Cloud Virtual Machines",
+      "reason": "原文说明了客户机内的两种探测方法，并分别报告三家公有云的映射采样和受控环境中的应用实验。论文首页给出 SoCC 2026 第 2 卷与 DOI；公开入口使用正式议程的单篇锚点和作者 PDF。",
+      "review_basis": "pdf_sections", "review_focus": "虚机内存与地址翻译",
+      "source_url": "https://cs.hofstra.edu/~jshan/papers/vhuge.pdf", "support_url": "https://acmsocc.org/2026/socc26-program-papers.html#paper-316"
+    },
+    {
+      "id": "sc26-no-disk-left-behind", "year": 2026, "origin": "added", "decision": "keep",
+      "title": "No Disk Left Behind: Lifetime-Aware Oversubscription of Thin Provisioned Storage in Cloud IaaS Platforms",
+      "reason": "SC 正式论文摘要将超分对象限定为虚机的本地磁盘，给出 OVHcloud 容量测量与迁移代价；作者的实验制品提供虚机放置模拟器。",
+      "review_basis": "primary_abstract", "review_focus": "虚机存储与资源分配",
+      "source_url": "https://sc26.supercomputing.org/proceedings/papers/paper_pages/pap485.html", "support_url": "https://zenodo.org/records/21262313"
+    },
+    {
+      "id": "jcc26-live-migration-survey", "year": 2026, "origin": "added", "decision": "keep",
+      "title": "Seamless transitions: a comprehensive review of live migration technologies",
+      "reason": "正文按迁移对象和状态传输方式比较进程、容器与整机迁移，具体讨论 Xen、QEMU/KVM、VMware 的实现与运行条件，归入技术综述。",
+      "review_basis": "pdf_sections", "review_focus": "虚拟机状态交接",
+      "source_url": "https://link.springer.com/article/10.1186/s13677-026-00883-9"
+    },
     {
       "id": "sosp25-tai-chi",
       "title": "Tai Chi: A General High-Efficiency Scheduling Framework for SmartNICs in Hyperscale Clouds",
@@ -29,6 +50,7 @@
       "reason": "作者改了 Firecracker 的在线快照路径，并提供相应实现；宿主页故障如何处理会直接改变虚机快照的开销。",
       "review_basis": "author_project",
       "source_url": "https://github.com/bpf-fault/bpf-fault",
+      "support_url": "https://sigops.org/s/conferences/sosp/2026/",
       "review_focus": "虚拟机状态交接"
     },
     {
@@ -101,7 +123,7 @@
       "year": 2025,
       "origin": "added",
       "decision": "exclude",
-      "reason": "原文 §3.3 的远端 NIC 原型面向容器。共享队列借鉴 VirtIO，但论文没有以 Guest/VMM 的设备接口或直通迁移作为研究对象，本轮不纳入。",
+      "reason": "原文 §3.3 研究容器如何使用远端 NIC，原型的共享队列借鉴 VirtIO 的设计。",
       "review_basis": "pdf_sections",
       "source_url": "https://www.yuhong-zhong.com/papers/Oasis_SOSP25.pdf"
     },
@@ -111,7 +133,7 @@
       "year": 2025,
       "origin": "added",
       "decision": "exclude",
-      "reason": "原文图 3 和驱动部分展示 FPGA 内的分区、应用多租户与共享服务；vFPGA 不等于系统虚机。作者教程另提宿主 VM 集成，不把它当作本篇评估过的 Guest 设备交接。",
+      "reason": "原文图 3 和驱动部分研究 FPGA 内的应用分区、多租户与共享服务。宿主虚机的集成见作者另行发表的教程。",
       "review_basis": "pdf_sections",
       "source_url": "https://www.research-collection.ethz.ch/bitstreams/fbffacde-f474-4500-a821-b9d8774dbf1e/download"
     },
@@ -121,7 +143,7 @@
       "year": 2025,
       "origin": "added",
       "decision": "exclude",
-      "reason": "作者研究单地址空间 OS 内基于 CHERI 的进程隔离和 POSIX fork，不是虚拟机 fork 或 VMM 快照。",
+      "reason": "作者研究单地址空间 OS 怎样用 CHERI 隔离进程，以及 POSIX fork 时怎样复制进程。",
       "review_basis": "primary_abstract",
       "source_url": "https://arxiv.org/abs/2509.09439"
     },
@@ -131,7 +153,7 @@
       "year": 2025,
       "origin": "added",
       "decision": "exclude",
-      "reason": "原文对照 NEX 原生执行与 DSim 加速器仿真；运行真实 CPU 代码不等于实现 Guest ISA 或系统 VMM，不能因为与 QEMU/KVM 对比就收录。",
+      "reason": "原文将 NEX 的 CPU 原生执行与 DSim 的加速器仿真配合使用，研究对象是加速器仿真平台。",
       "review_basis": "pdf_sections",
       "source_url": "https://dslab.epfl.ch/pubs/nex.pdf"
     },
@@ -141,7 +163,7 @@
       "year": 2025,
       "origin": "added",
       "decision": "exclude",
-      "reason": "检查点对象是 GPU 应用进程及其运行状态，不是 Guest 可见的虚拟 GPU 或直通设备的迁移契约。",
+      "reason": "原文的检查点保存 GPU 应用进程及其运行状态，供应用级恢复使用。",
       "review_basis": "pdf_sections",
       "source_url": "https://ipads.sjtu.edu.cn/_media/publications/phos-sosp25.pdf"
     },
@@ -151,7 +173,7 @@
       "year": 2026,
       "origin": "added",
       "decision": "exclude",
-      "reason": "作者项目定义的是执行技能程序的语言运行时；VM 在这里不是运行 Guest OS 的虚拟机，也不是对真实处理器 ISA 的模拟。",
+      "reason": "作者项目为技能程序设计了语言运行时，研究对象是这种语言的执行引擎。",
       "review_basis": "author_project",
       "source_url": "https://github.com/SJTU-IPADS/SkVM"
     },
@@ -215,7 +237,7 @@
       "year": 2020,
       "origin": "added",
       "decision": "exclude",
-      "reason": "原作在裸机 Linux 上复制、迁移进程页表。Guest 页表和二级页表是后续 vMitosis 的研究对象，不能算在 2020 年这篇上。",
+      "reason": "2020 年的原作在裸机 Linux 上复制、迁移进程页表；后续 vMitosis 把研究扩展到 Guest 页表和二级页表。",
       "review_basis": "pdf_sections",
       "source_url": "https://retoachermann.ch/static/papers/achermann-2020-mts.pdf",
       "review_focus": "通用内核与体系结构背景",
@@ -456,7 +478,7 @@
       "year": 2012,
       "origin": "existing",
       "decision": "keep",
-      "reason": "主动利用 VMX 暴露受控特权能力；虽不是完整 Guest OS，研究的是硬件虚拟化机制。",
+      "reason": "让普通进程通过 VMX 使用受控特权，宿主仍负责资源隔离。",
       "review_basis": "pdf_sections",
       "source_url": "https://www.usenix.org/system/files/conference/osdi12/osdi12-final-117.pdf",
       "review_focus": "虚拟 CPU 与执行控制"
@@ -467,7 +489,7 @@
       "year": 2013,
       "origin": "existing",
       "decision": "keep",
-      "reason": "以 Hypervisor 上运行的专用 Guest 镜像重构操作系统边界，而非普通应用裁剪。",
+      "reason": "将应用及其所需的系统库编译为在 Hypervisor 上运行的专用 Guest 镜像。",
       "review_basis": "pdf_sections",
       "source_url": "https://anil.recoil.org/papers/2013-asplos-mirage.pdf",
       "review_focus": "监控器与客户机架构"
@@ -500,7 +522,7 @@
       "year": 2020,
       "origin": "existing",
       "decision": "keep",
-      "reason": "核心是 unikernel 快照、状态复用和实例隔离，不是一般 FaaS 请求调度。",
+      "reason": "用 unikernel 快照复用函数的初始化状态，同时隔离各运行实例。",
       "review_basis": "editorial_record",
       "source_url": "https://research.redhat.com/blog/publication/seuss-skip-redundant-paths-to-make-serverless-fast/",
       "review_focus": "虚拟机状态交接"
@@ -529,13 +551,14 @@
     },
     {
       "id": "atc26-deltasandbox",
-      "title": "δSandbox: Millisecond-Scale Sandbox Checkpoint and Rollback for Stateful AI Agents",
+      "title": "DeltaBox: Millisecond-Scale Sandbox Checkpoint and Rollback for Stateful AI Agents",
       "year": 2026,
       "origin": "existing",
-      "decision": "exclude",
-      "reason": "作者项目主体是 OverlayFS、CRIU 与进程状态的事务式回滚；和 VM 快照可类比，但并未研究 Guest/VMM 状态交接，移出当前系统虚拟化目录。",
-      "review_basis": "author_project",
-      "source_url": "https://dongyunpeng-sjtu.github.io/deltabox/"
+      "decision": "keep",
+      "reason": "ATC 2026 最佳论文之一，早期记录名 δSandbox。原文 §4 说明 DeltaBox 在 Firecracker 客户机内协调 OverlayFS 文件层、进程模板和 CRIU 镜像，按分支回滚；表 2、表 3 分别给出树搜索轨迹的测量结果和两条恢复路径的耗时。",
+      "review_basis": "pdf_sections", "review_focus": "microVM 沙箱的状态恢复",
+      "source_url": "https://arxiv.org/html/2605.22781v3",
+      "support_url": "https://atc.sigops.org/2026/accepted.html"
     },
     {
       "id": "atc26-fm2",
@@ -576,7 +599,7 @@
       "year": 2026,
       "origin": "existing",
       "decision": "keep",
-      "reason": "DOI 对应的作者摘要和制品均可查；核对了内存回收粒度与二级翻译维护，而非仅按题目判断。",
+      "reason": "作者摘要和实验制品给出了分离式内存的回收粒度，以及拆分大页时维护二级地址翻译的代价。",
       "review_basis": "primary_abstract",
       "source_url": "https://api.openalex.org/works/W7229991617",
       "review_focus": "虚机内存与地址翻译"
@@ -654,20 +677,21 @@
       "year": 2026,
       "origin": "existing",
       "decision": "keep",
-      "reason": "作者做真实 x86-64 指令到弱内存序 ISA 的二进制翻译。研究的是跨 ISA 并发语义，不把它写成完整系统 VMM。",
+      "reason": "研究如何把 x86-64 指令翻译到弱内存序 ISA，并保持并发程序依赖的访存顺序。",
       "review_basis": "editorial_record",
       "source_url": "https://research-portal.st-andrews.ac.uk/en/publications/arancini-a-hybrid-binary-translator-for-weak-memory-model-archite/",
       "review_focus": "ISA 与系统模拟"
     },
     {
       "id": "asplos26-cemu",
-      "title": "CEMU: Enabling Full-System Emulation of Computational Storage beyond Hardware Limits",
+      "title": "CEMU: Enabling Full-System Emulation of Computational Storage Beyond Hardware Limits",
       "year": 2026,
       "origin": "existing",
       "decision": "keep",
-      "reason": "作者实现明确基于 FEMU/QEMU，建立 Guest 可访问的计算存储设备模型。",
-      "review_basis": "editorial_record",
+      "reason": "作者基于 FEMU/QEMU 实现客户机可访问的计算存储设备。正式论文收入 ASPLOS 2026 第 2 卷，第 323–341 页。",
+      "review_basis": "author_project",
       "source_url": "https://github.com/cs-qyzhang/CEMU",
+      "support_url": "https://doi.org/10.1145/3779212.3790137",
       "review_focus": "ISA 与系统模拟"
     },
     {
@@ -935,12 +959,13 @@
     {
       "id": "asplos26-vm-recovery",
       "title": "Fault Escaping: Improving Robustness of DPU Enhanced Platform with Mutual Assisted VM Recovery",
-      "year": 2026,
+      "year": 2025,
       "origin": "existing",
       "decision": "keep",
-      "reason": "研究 DPU 与主机故障下 VM 状态的协作恢复，直接关联虚机连续性。",
-      "review_basis": "editorial_record",
-      "source_url": "https://www.asplos-conference.org/asplos2026/program/index.html",
+      "reason": "宿主与 DPU 同步虚机状态，一侧故障时将状态交给新的机器。会议报告在 2026 年，归档按论文正式出版日 2025-08-06（ASPLOS 2025 第 3 卷，第 81–95 页）；保留原有站内锚点。",
+      "review_basis": "primary_abstract",
+      "source_url": "https://api.openalex.org/works/W4413014952",
+      "support_url": "https://www.asplos-conference.org/asplos2026/program/index.html",
       "review_focus": "虚拟机状态交接"
     },
     {
@@ -1004,7 +1029,7 @@
       "year": 2025,
       "origin": "existing",
       "decision": "exclude",
-      "reason": "一手摘要说明优化的是分配请求到 allocator agent 的缓存与延迟，并非 vCPU 调度或 VMM 机制；移出而不否定其云工程价值。",
+      "reason": "作者摘要将优化对象定位为分配请求到 allocator agent 之间的缓存与响应延迟，归入云平台分配服务。",
       "review_basis": "primary_abstract",
       "source_url": "https://www.usenix.org/conference/osdi25/presentation/domingo"
     },
@@ -1036,7 +1061,7 @@
       "year": 2024,
       "origin": "existing",
       "decision": "keep",
-      "reason": "针对 Firecracker MicroVM 内存快照的压缩、预取与恢复，不是泛化数据压缩。",
+      "reason": "研究 Firecracker microVM 内存快照的压缩、预取与恢复。",
       "review_basis": "editorial_record",
       "source_url": "https://www.usenix.org/conference/osdi24/presentation/lazarev",
       "review_focus": "虚拟机状态交接"
@@ -1256,7 +1281,7 @@
       "year": 2022,
       "origin": "existing",
       "decision": "keep",
-      "reason": "Hypervisor 参与嵌套云容器迁移的跨层状态协调，并非只在 VM 里运行普通容器。",
+      "reason": "嵌套云容器迁移时，Hypervisor 协调容器与承载虚机两层的运行状态。",
       "review_basis": "editorial_record",
       "source_url": "https://doi.org/10.1145/3516807.3516817",
       "review_focus": "虚拟机状态交接"
@@ -1300,7 +1325,7 @@
       "year": 2019,
       "origin": "existing",
       "decision": "keep",
-      "reason": "一手摘要明确 TEE-visor 隔离多个 vTEE 操作系统实例，是执行环境虚拟化而非普通可信应用。",
+      "reason": "作者摘要说明 TEE-visor 为多个 vTEE 操作系统实例提供隔离。",
       "review_basis": "primary_abstract",
       "source_url": "https://conf.researchr.org/details/vee-2019/vee-2019-papers/11/TEEv-Virtualizing-Trusted-Execution-Environments-on-Mobile-Platforms",
       "review_focus": "虚机安全与隔离"
@@ -1344,7 +1369,7 @@
       "year": 2018,
       "origin": "existing",
       "decision": "keep",
-      "reason": "处理全虚拟化 GPU 的设备脏页与迁移状态，不是普通 GPU 计算优化。",
+      "reason": "跟踪全虚拟化 GPU 的设备脏页，并在迁移时交接设备状态。",
       "review_basis": "editorial_record",
       "source_url": "https://doi.org/10.1145/3186411.3186414",
       "review_focus": "虚拟机状态交接"
@@ -1465,7 +1490,7 @@
       "year": 2016,
       "origin": "existing",
       "decision": "keep",
-      "reason": "比较 VM 迁移机制在负载与网络条件下的选择，不是一般集群调度。",
+      "reason": "按客户机负载与网络条件比较不同的 VM 迁移机制。",
       "review_basis": "editorial_record",
       "source_url": "https://doi.org/10.1145/2892242.2892247",
       "review_focus": "虚拟机状态交接"
@@ -1597,7 +1622,7 @@
       "year": 2012,
       "origin": "existing",
       "decision": "exclude",
-      "reason": "原文建立 DISA 自定义并行编程模型和分布式执行引擎，不是运行通用 Guest OS 的系统 VMM；归入分布式执行引擎的研究。",
+      "reason": "原文建立 DISA 并行编程模型和分布式执行引擎，研究这套模型怎样跨节点执行程序。",
       "review_basis": "primary_abstract",
       "source_url": "https://researchportal.hkust.edu.hk/en/publications/dvm-towards-a-datacenter-scale-virtual-machine/"
     },
@@ -1651,7 +1676,7 @@
       "year": 2011,
       "origin": "existing",
       "decision": "keep",
-      "reason": "处理 VM 广域在线迁移的内存、网络身份与存储衔接，而非只调用迁移的放置算法。",
+      "reason": "处理 VM 广域在线迁移中的内存复制、网络身份保持和存储衔接。",
       "review_basis": "editorial_record",
       "source_url": "https://doi.org/10.1145/1952682.1952699",
       "review_focus": "虚拟机状态交接"

@@ -14,6 +14,9 @@ STOCK_CAVEAT = re.compile(
     r"(?:不能|无法|不足以)(?:据此|由此|直接|单独)?(?:证明|说明|推断|断言|概括)"
     r"|(?:不能|无法)(?:据此|由此)(?:认定|声称)"
     r"|(?:并不代表|而非证明|不作为.{0,12}结论|分析仅供参考)"
+    r"|(?:不是|并非)[^。；]{0,20}性能承诺|(?:无法|不能)确认任何通用性能增益"
+    r"|(?:讲稿|材料)(?:没有|并未)把[^。；]{0,35}包装成性能结果"
+    r"|不能只挑[^。；]{0,12}的结果|(?:现代处理器要另测|今天的性能要重新测)"
     r"|关闭(?:状态)?(?:不代表|不自动等于).{0,4}(?:修复|实现)"
     r"|不能把.{0,42}(?:理解为|当作|看成|套到|套用|画成)"
 )
@@ -56,6 +59,18 @@ def test_reviews_omit_stock_caveats_and_keep_the_basis_for_comparisons():
     # The two readings are maxima observed during one timed run.
     paragraph = next(p for p in pages[2011].split("</p>") if "29 µs" in p)
     assert all(term in paragraph for term in ("cyclictest", "三小时", "最高延迟", "112 µs"))
+
+
+def test_public_paper_copy_and_search_text_omit_stock_caveats():
+    for paper in conferences.load_content()["papers"]:
+        fields = [paper["introduction"], paper["commentary"]]
+        reading = paper.get("reading")
+        if reading:
+            fields.extend(reading[key] for key in (
+                "reason", "question", "mechanism", "evaluation", "strengths", "limitations", "relevance",
+            ))
+        for field in fields:
+            assert not STOCK_CAVEAT.search(field), (paper["id"], field)
 
 
 def test_published_site_omits_stock_caveats():

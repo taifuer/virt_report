@@ -10,9 +10,9 @@
   <link rel="shortcut icon" href="../favicon.ico?v=61edf5bbcdc7">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=61edf5bbcdc7">
   <link rel="stylesheet" href="../assets/site.css?v=61edf5bbcdc7">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/forum.css?v=e7d4bbc16c93">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/forum.css?v=b0b88be365a6">
 </head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
@@ -74,7 +74,7 @@
 <h3 id="libvirt-scale-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
 <p>测试环境为 64 共享核、4 TB 内存的 IBM z14，使用 QEMU 3.0、Fedora 28 和小型直接引导客户机。定义阶段的一个火焰图中，virFork 占比约 96.1%。在 256 台虚机、每台 16 个测试 SCSI 磁盘的特定对照中，能力查询补丁使定义与启动操作分别获得约 127 倍、26 倍的时间比改善。测试使用 scsi_debug 磁盘，记录的是管理操作耗时。</p>
 <h3 id="libvirt-scale-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
-<p>直接启动 QEMU 与经过 libvirt 的比较只能作为参考下界，后者还承担安全标签、cgroup、命名空间和审计工作。能力检查优化也不等于所有 D-Bus 和锁问题已解决。后续应加入迁移、进程异常退出与服务重连，结合 off-CPU 分析检查等待链。对平台开发者，最可复用的经验是按实例数和设备数同时放大测试，并验证长期运行后的稳定性。</p>
+<p>与直接启动 QEMU 相比，libvirt 还要设置安全标签、cgroup、命名空间和审计。减少重复的能力检查后，D-Bus 调用和锁等待仍会阻塞主循环。后续应加入迁移、进程异常退出与服务重连，结合 off-CPU 分析检查等待链。对平台开发者，最可复用的经验是按实例数和设备数同时放大测试，并验证长期运行后的稳定性。</p>
 </section>
 <section id="nested-vmx" class="mechanism-section">
 <h2><span class="mechanism-heading-number">三、</span>嵌套 VMX：正确处理事件重注入与层间切换</h2>
@@ -126,9 +126,9 @@
 <p>SPDK 使用 vhost 相关控制消息取得内存和队列信息，数据面直接消费共享队列，通过 bdev 抽象连接底层存储。Virtio-SCSI、Virtio-BLK 使用标准客户机驱动；实验性 vhost-NVMe 将 NVMe 队列和管理操作连接到用户态后端，需要额外 QEMU 补丁。</p>
 <p>支持 NVMe shadow doorbell buffer 的客户机可以在共享内存中更新门铃，减少 I/O 提交时的 MMIO 退出。旧驱动仍可能执行普通 MMIO 写。完成通知也仍有中断与退出成本，因此“提交路径减少退出”和“整台虚机没有退出”应严格区分。轮询换取低延迟，同时占用宿主 CPU。</p>
 <h3 id="spdk-vhost-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
-<p>单虚机测试使用 4 vCPU、4 GB 内存、4 队列、Optane P4800X 和 4 KiB I/O，SPDK 占一个后端核。图中三种 vhost 路径比原 QEMU NVMe 模拟有更高吞吐与更少退出。另一组 8 台虚机、4 块 P4510、两个后端核的随机读中，实验性 NVMe 前端约 250 万 IOPS，高于同图的 SCSI 与 BLK；该组队列深度为 128，不能与低延迟轻载直接类比。</p>
+<p>单虚机测试使用 4 vCPU、4 GB 内存、4 队列、Optane P4800X 和 4 KiB I/O，SPDK 占一个后端核。图中三种 vhost 路径比原 QEMU NVMe 模拟有更高吞吐与更少退出。另一组 8 台虚机、4 块 P4510、两个后端核的随机读中，实验性 NVMe 前端约 250 万 IOPS，高于同图的 SCSI 与 BLK。这组吞吐数据是在队列深度 128 下测得的。</p>
 <h3 id="spdk-vhost-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
-<p>演讲时，vhost-NVMe 的上游支持和迁移仍列在后续计划中。测试还注明结果取得于相关漏洞缓解补丁之前，现代部署不能照搬数值。选择后端时应同时测低负载 CPU 消耗、尾延迟、设备共享与错误恢复，确认专用轮询核带来的资源成本是否符合业务收益。</p>
+<p>演讲时，vhost-NVMe 的上游支持和迁移仍列在后续计划中。测试使用的是安装相关漏洞缓解补丁之前的软件栈。选择后端时应同时测低负载 CPU 消耗、尾延迟、设备共享与错误恢复，确认专用轮询核带来的资源成本是否符合业务收益。</p>
 </section>
 <section id="power-secure" class="mechanism-section">
 <h2><span class="mechanism-heading-number">六、</span>Power 安全虚机：由 Ultravisor 管理受保护内存</h2>
@@ -156,5 +156,5 @@
   <footer class="site-foot"><div class="wrap foot-row"><span class="foot-copyright">© 2026 <a href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span><span class="foot-note"><a href="../metrics.html">运行状态</a></span></div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
   <script src="../assets/site.js?v=61edf5bbcdc7"></script>
-<script src="../assets/mechanism-viewer.js?v=e7d4bbc16c93" defer></script></body>
+<script src="../assets/mechanism-viewer.js?v=b0b88be365a6" defer></script></body>
 </html>

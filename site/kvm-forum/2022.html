@@ -10,9 +10,9 @@
   <link rel="shortcut icon" href="../favicon.ico?v=61edf5bbcdc7">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=61edf5bbcdc7">
   <link rel="stylesheet" href="../assets/site.css?v=61edf5bbcdc7">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=e7d4bbc16c93">
-<link rel="stylesheet" href="../assets/forum.css?v=e7d4bbc16c93">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=b0b88be365a6">
+<link rel="stylesheet" href="../assets/forum.css?v=b0b88be365a6">
 </head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
@@ -121,7 +121,7 @@
 <h3 id="passt-part-1"><span class="mechanism-heading-number">1. </span>问题与工程价值</h3>
 <p>KubeVirt 把虚机运行在 Pod 中，但应用位于客户机内部，未必满足服务网格代理对同一网络命名空间和套接字可见性的假设。桥接与 NAT 绑定还需要额外配置和权限。passt 提供以太帧到宿主 TCP、UDP 和 ICMP echo 套接字的转换，让虚机流量更容易接入普通 Pod 网络管理路径。</p>
 <h3 id="passt-part-2"><span class="mechanism-heading-number">2. </span>实现挑战</h3>
-<p>用户态网络容易承担大量系统调用、复制和协议状态开销。若实现另一套完整 TCP 栈，还要重复处理拥塞控制与复杂状态。安全上，外部数据直接进入解析逻辑，网络进程又不应获得创建宿主接口和修改路由的广泛权限。性能与最小权限必须同时考虑，单纯把处理代码移出 QEMU 并不会自动解决问题。</p>
+<p>用户态网络容易承担大量系统调用、复制和协议状态开销。若实现另一套完整 TCP 栈，还要重复处理拥塞控制与复杂状态。安全上，外部数据直接进入解析逻辑，网络进程又不应获得创建宿主接口和修改路由的广泛权限。</p>
 <h3 id="passt-part-3"><span class="mechanism-heading-number">3. </span>解决方案</h3>
 <p>当时的 passt 通过 Unix socket 与 QEMU 交换以太帧，以宿主原生套接字完成外侧通信。它复用内核已有的传输状态，使用精简的适配逻辑；固定缓冲区、批量发送、合并报文和预构造头部减少分配与系统调用。接收确认与套接字数据消费协调，避免为每条连接额外保留大量独立缓存。</p>
 <p>独立进程采用命名空间、seccomp 和安全策略限制能力，初始化后尽量隔离文件系统与其他进程，不需要 CAP_NET_ADMIN 创建网络接口。客户机可以使用较大的 MTU，由宿主套接字路径处理外侧分段。这里仍有数据复制和解析开销，讲稿提出后续使用 vhost-user 减少中间传输成本。</p>
@@ -174,5 +174,5 @@
   <footer class="site-foot"><div class="wrap foot-row"><span class="foot-copyright">© 2026 <a href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span><span class="foot-note"><a href="../metrics.html">运行状态</a></span></div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
   <script src="../assets/site.js?v=61edf5bbcdc7"></script>
-<script src="../assets/mechanism-viewer.js?v=e7d4bbc16c93" defer></script></body>
+<script src="../assets/mechanism-viewer.js?v=b0b88be365a6" defer></script></body>
 </html>
