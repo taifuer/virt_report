@@ -27,7 +27,7 @@ TEMPLATES_DIR = Path(__file__).parent / "templates"
 ASSETS_DIR = Path(__file__).parent / "assets"
 ARTICLES_DIR = ASSETS_DIR.parents[1] / "content" / "articles"
 HOME_REPORT_LIMITS = {"daily": 15, "weekly": 9, "monthly": 6}
-STATIC_ASSET_NAMES = ("brand-mark.png", "site.css", "site.js")
+STATIC_ASSET_NAMES = ("brand-mark.png", "github-mark.svg", "site.css", "site.js")
 FORUM_ASSET_NAMES = ("forum.css", "mechanisms.css", "mechanism-viewer.css", "mechanism-viewer.js")
 SEARCH_ASSET_NAMES = ("search.css", "editorial-search.js")
 INDUSTRY_ASSET_NAMES = ("industry.css",)
@@ -349,6 +349,10 @@ def render_about_html(config: Config) -> str:
 def render_industry_html(config: Config, page: str = "index", *, editions: list | None = None) -> str | None:
     from virt_report import industry
 
+    context = dict(root="../", site_name=config.name, publication_title=industry.TITLE,
+                   style_version=hashlib.sha256((ASSETS_DIR / "industry.css").read_bytes()).hexdigest()[:12])
+    if page == "overview":
+        return _env().get_template("industry_overview.html").render(**context, layers=industry.overview_layers())
     if page == "archive":
         if editions is None:
             editions = industry.issues(config)
@@ -362,10 +366,8 @@ def render_industry_html(config: Config, page: str = "index", *, editions: list 
     def week_label(key: str) -> str:
         return _period_range("weekly", key, industry.BEIJING.key)["label"]
 
-    version = hashlib.sha256((ASSETS_DIR / "industry.css").read_bytes()).hexdigest()[:12]
     return _env().get_template("industry.html").render(
-        root="../", site_name=config.name, style_version=version, archive=page == "archive",
-        publication_title=industry.TITLE, issue=issue, editions=editions, previous=previous,
+        **context, archive=page == "archive", issue=issue, editions=editions, previous=previous,
         following=following, week_label=week_label)
 
 
@@ -377,7 +379,7 @@ def render_industry(config: Config) -> list[Path]:
     industry.write_text(config.output_dir / "assets/industry.css",
                         (ASSETS_DIR / "industry.css").read_text(encoding="utf-8"))
     paths = []
-    for page in [*(issue["week"] for issue in editions), "archive", "index"]:
+    for page in ["overview", *(issue["week"] for issue in editions), "archive", "index"]:
         path = config.output_dir / "industry" / f"{page}.html"
         industry.write_text(path, render_industry_html(config, page, editions=editions))
         paths.append(path)

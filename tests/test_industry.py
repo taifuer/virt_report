@@ -3,6 +3,7 @@ import json
 from copy import deepcopy
 from datetime import date, datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -97,11 +98,13 @@ def test_only_reviewed_editions_are_exported_and_retry_is_safe(config):
     empty = dict(issue("2025-W02"), lead="本周未发现重要进展。", points=[], sources={})
     industry.publish(config, empty)
     paths = render.render_industry(config)
-    assert {p.name for p in paths} == {"index.html", "archive.html", "2025-W01.html", "2025-W02.html"}
+    assert {p.name for p in paths} == {"index.html", "archive.html", "overview.html",
+                                       "2025-W01.html", "2025-W02.html"}
     pages = {p.stem: p.read_text() for p in paths}
     assert pages["index"] == pages["2025-W02"] and empty["lead"] in pages["index"]
     assert 'rel="prev" href="2025-W01.html"' in pages["index"] and 'rel="next"' not in pages["index"]
     assert pages["2025-W01"] == render.render_industry_html(config, "2025-W01")
+    assert pages["overview"] == render.render_industry_html(config, "overview")
     assert pages["archive"].index("2025-W02.html") < pages["archive"].index("2025-W01.html")
     assert all("私有未发布" not in html for html in pages.values())
     assert (config.output_dir / "assets/industry.css").is_file() and not config.db_path.exists()
@@ -129,6 +132,11 @@ def test_issue_navigation_and_legacy_editorial_fields(config):
         assert (link.attrs["href"], link.text()) == (destination, label)
         assert "target" not in link.attrs
         assert not row.find("time")
+        meta, = [div for div in header.find("div") if div.attrs.get("class") == "industry-period"]
+        scope, = meta.find("a")
+        assert (scope.text(), scope.attrs.get("href")) == ("业界概览", "overview.html")
+        assert "target" not in scope.attrs
+        assert bool(meta.find("time")) == (page != "archive")
         assert not article.find("footer")
         assert not article.find("nav")  # One published issue has no neighbours.
         assert all(removed not in html for removed in ("北京时间", "值得跟进", "旧稿的编辑建议", "本期固定链接"))
@@ -143,6 +151,133 @@ def test_issue_navigation_and_legacy_editorial_fields(config):
             assert tab.text() == f"虚拟化业界周报 · {stamp.text()} - virt-report"
             assert 'class="industry-sources"' in html
         assert (stamp.attrs["datetime"], stamp.text()) == ("2025-W01", "2025 年第 1 周（12.30–1.5）")
+
+
+def test_overview_is_available_without_editions_or_a_database(config, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("The overview must not depend on the issue store")
+
+    for name in ("issues", "edition_page"):
+        monkeypatch.setattr(industry, name, unexpected)
+    html = render.render_industry_html(config, "overview")
+    snapshot = Path(__file__).parents[1] / "site" / "industry" / "overview.html"
+    assert snapshot.read_text(encoding="utf-8") == html
+    article, = Document(html).root.find("article")
+    assert article.find("h1")[0].text() == "虚拟化业界概览"
+    header, = article.find("header")
+    back, = [a for a in header.find("a") if a.attrs["href"] == "index.html"]
+    assert (back.text(), back.attrs["href"]) == ("最新一期", "index.html")
+    assert not config.db_path.exists()
+
+
+def test_industry_directory_separates_providers_products_and_technologies(config):
+    article, = Document(render.render_industry_html(config, "overview")).root.find("article")
+    headings = ["硬件", "操作系统", "虚拟化组件", "云平台", "产品"]
+    sections = article.find("section")
+    nav, = article.find("nav")
+    assert nav.attrs["aria-label"] == "虚拟化业界分层图，自下而上"
+    assert nav.text() == " ".join(headings)  # Only the five layer names are visible.
+    intro = article.find("header")[0].find("p")
+    assert intro[0].text() == "服务器虚拟化让多台虚拟机共享一台物理服务器的处理器、内存和 I/O 设备。"
+    assert "自下而上" in intro[1].text()
+    assert [section.find("h2")[0].text() for section in sections] == headings
+    assert len(nav.find("a")) == len(sections)
+    inventory = {}
+    sources = []
+    for section, jump in zip(sections, nav.find("a"), strict=True):
+        heading, = section.find("h2")
+        table, = section.find("table")
+        assert jump.attrs["href"] == "#" + heading.attrs["id"]
+        name, = jump.find("text")
+        assert name.text() == heading.text() and name.attrs["id"] == jump.attrs["aria-labelledby"]
+        assert table.attrs["aria-labelledby"] == heading.attrs["id"]
+        columns = table.find("thead")[0].find("th")
+        assert len(columns) == 4 and all(c.attrs.get("scope") == "col" for c in columns)
+        assert columns[1].text() == "类别" and columns[-1].text() == "核心技术与功能"
+        rows = table.find("tbody")[0].find("tr")
+        assert len(rows) >= 2
+        for row in rows:
+            item, = row.find("th")
+            category, provider, technology = row.find("td")
+            assert item.attrs.get("scope") == "row" and item.text() not in inventory
+            assert all(cell.text().strip(" ·") for cell in (item, category, provider, technology))
+            inventory[item.text()] = (heading.text(), provider.text().strip(" ·"))
+            sources.extend(technology.find("a"))
+    assert len({a.attrs["href"] for a in nav.find("a")}) == len(sections)
+    assert inventory["Xeon"] == ("硬件", "Intel")
+    assert inventory["Windows Server"] == ("操作系统", "Microsoft")
+    assert inventory["Hyper-V"] == ("虚拟化组件", "Microsoft")
+    assert inventory["AWS Nitro System"] == ("云平台", "Amazon Web Services（AWS）")
+    assert inventory["Amazon EC2"] == ("产品", "Amazon Web Services（AWS）")
+    assert inventory["云服务器 ECS"] != inventory["弹性云服务器 ECS"]
+    assert all(label not in article.text() for label in
+               ("周报怎样选题", "周报关注", "一次虚拟磁盘写入", "从服务器硬件到云服务",
+                "往往是两个不同的时间点"))
+    assert sources and all(a.text() and a.attrs["href"].startswith("https://") and a.attrs.get("target") == "_blank"
+                           and "noopener" in a.attrs["rel"].split() for a in sources)
+
+
+def test_overview_links_each_product_to_its_own_official_page(config):
+    article, = Document(render.render_industry_html(config, "overview")).root.find("article")
+    destinations = {}
+    for body in article.find("tbody"):
+        for row in body.find("tr"):
+            item, = row.find("th")
+            providers = row.find("td")[1]
+            links = providers.find("a")
+            assert providers.attrs["class"] == "industry-providers" and links
+            for product, link in zip(item.text().split("、"), links, strict=True):
+                url = industry.source_url(link.attrs["href"])
+                assert urlsplit(url).path.strip("/") not in {"", "cn", "en", "en-us", "zh", "zh-cn", "zh-cn.html"}
+                assert link.attrs["title"] == f"{product} 官方介绍"
+                assert link.text() in link.attrs["aria-label"]
+                assert product in link.attrs["aria-label"]
+                assert link.attrs["target"] == "_blank"
+                assert {"noopener", "noreferrer"} <= set(link.attrs["rel"].split())
+                destinations[product] = url
+    assert len(set(destinations.values())) == len(destinations)
+    assert destinations["A100"].endswith("/data-center/a100/")
+    assert destinations["H100"].endswith("/data-center/h100/")
+    assert "/azure-boost/" in destinations["Azure Boost"]
+    assert "/products/virtual-machines" in destinations["Azure Virtual Machines"]
+    assert "linux-kvm.org/page/UsingVhost" in destinations["vhost-net"]
+    assert destinations["vhost-user"].endswith("/interop/vhost-user.html")
+    assert destinations["VFIO"].endswith("/vfio.html")
+    assert destinations["IOMMUFD"].endswith("/iommufd.html")
+
+
+def test_industry_pyramid_contains_its_labels_and_closes_at_the_apex(config):
+    article, = Document(render.render_industry_html(config, "overview")).root.find("article")
+    blocks = [child.tag for child in article.children if not isinstance(child, str)]
+    assert blocks[:3] == ["header", "nav", "section"]
+    svg, = article.find("nav")[0].find("svg")
+    assert not svg.find("line")
+    shared_edge = None
+    for link, layer in zip(svg.find("a"), industry.overview_layers(), strict=True):
+        assert link.attrs["href"] == "#" + layer["id"]
+        shape, = link.find("polygon")
+        label, = link.find("text")
+        assert label.text() == layer["name"]
+        corners = [tuple(map(float, xy.split(","))) for xy in shape.attrs["points"].split()]
+        top_y, base_y = sorted({y for x, y in corners})
+        top = sorted(p for p in corners if p[1] == top_y)
+        base = sorted(p for p in corners if p[1] == base_y)
+        assert top_y < float(label.attrs["y"]) < base_y
+        assert float(label.attrs["x"]) == (base[0][0] + base[-1][0]) / 2
+        assert base[0][0] < top[0][0] <= top[-1][0] < base[-1][0]
+        if shared_edge is not None:
+            assert base == shared_edge
+        shared_edge = top
+    assert len(shared_edge) == 1  # The fifth band closes at the apex.
+
+
+def test_empty_industry_export_still_links_to_its_scope(config):
+    pages = {p.stem: p.read_text() for p in render.render_industry(config)}
+    assert set(pages) == {"index", "archive", "overview"}
+    for kind in ("index", "archive"):
+        header = Document(pages[kind]).root.find("article")[0].find("header")[0]
+        assert not header.find("time")
+        assert ("业界概览", "overview.html") in [(a.text(), a.attrs["href"]) for a in header.find("a")]
 
 
 def test_pager_follows_published_weeks_across_gaps_and_iso_years(config):
@@ -174,7 +309,8 @@ def test_web_routes_use_only_the_published_store(config):
     results = []
     handler._send = lambda status, body, *args, **kw: results.append((status, body, kw))
     for path, code in [("/industry", 308), ("/industry/", 200), ("/industry/2025-W01.html", 200),
-                       ("/industry/archive.html", 200), ("/industry/2025-W06.html", 404),
+                       ("/industry/archive.html", 200), ("/industry/overview.html", 200),
+                       ("/industry/2025-W06.html", 404), ("/industry/unknown.html", 404),
                        ("/industry/drafts/brief.json", 404), ("/assets/industry.css", 200)]:
         handler.path = path
         handler._dispatch(head_only=False)
@@ -185,7 +321,8 @@ def test_web_routes_use_only_the_published_store(config):
 
 def test_public_navigation_keeps_the_mechanism_directory_in_about():
     cfg = Config()
-    for page, current in [(render.render_industry_html(cfg), "业界"), (render.render_about_html(cfg), "关于"),
+    for page, current in [(render.render_industry_html(cfg), "业界"),
+                          (render.render_industry_html(cfg, "overview"), "业界"), (render.render_about_html(cfg), "关于"),
                           (render.render_mechanisms_html(cfg), None)]:
         nav = next(n for n in Document(page).root.find("nav") if n.attrs.get("class") == "main-nav")
         industry_link, = [a for a in nav.find("a") if a.text() == "业界"]

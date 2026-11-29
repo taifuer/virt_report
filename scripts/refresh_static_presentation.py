@@ -236,7 +236,7 @@ def refresh_topic_html(html: str, *, root: str, reports: dict) -> tuple[str, int
 
 
 def refresh_asset_urls(html: str) -> str:
-    return re.sub(r"((?:assets/(?:site\.(?:css|js)|brand-mark\.png)|favicon(?:-32\.png|\.ico))\?v=)[a-f0-9]+",
+    return re.sub(r"((?:assets/(?:site\.(?:css|js)|brand-mark\.png|github-mark\.svg)|favicon(?:-32\.png|\.ico))\?v=)[a-f0-9]+",
                   lambda match: match[1] + render.ASSET_VERSION, html)
 
 

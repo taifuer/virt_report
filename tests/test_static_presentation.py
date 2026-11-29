@@ -120,7 +120,10 @@ def test_snapshot_chrome_uses_shared_navigation_without_touching_article():
     assert 'href="../daily/index.html" class="on" aria-current="page"' in result
     assert '<summary class="on">报告' in result
     assert 'data-site-menu-toggle' in result
-    assert '虚拟化社区动态</span><span class="foot-note">' in result
+    nodes = Document(result).nodes
+    caption = next(n for n in nodes if n.has_class("foot-copyright"))
+    repo = next(n for n in nodes if n.has_class("foot-github"))
+    assert caption.parent is repo.parent and repo.parent.has_class("foot-brand")
     assert '<span class="foot-note"><a href="../metrics.html">运行状态</a></span>' in result
     assert refresh_page_chrome(result, "daily/2026-10-12.html", "virt-report") == result
 
@@ -189,7 +192,11 @@ def test_static_pages_share_the_industry_link_and_footer():
         assert f'<a href="{root}industry/index.html" {state}>业界</a>' in nav, path
         footer = html.split('<footer class="site-foot">', 1)[1].split("</footer>", 1)[0]
         assert '<span class="foot-copyright">© 2026 ' in footer, path
-        assert '虚拟化社区动态</span><span class="foot-note">' in footer, path
+        links = [node for node in Document(footer).nodes if node.tag == "a"]
+        assert [node.attrs["href"] for node in links] == [
+            "https://taifua.com/", "https://github.com/taifuer/virt_report", f"{root}metrics.html"], path
+        assert links[1].attrs["aria-label"] == "GitHub 仓库", path
+        assert f'src="{root}assets/github-mark.svg?v=' in footer, path
         assert "数据来源：上游社区" not in footer, path
         assert f'<span class="foot-note"><a href="{root}metrics.html">运行状态</a></span>' in footer, path
         assert "虚拟化社区动态。" not in footer, path

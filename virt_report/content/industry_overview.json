@@ -1,0 +1,72 @@
+{
+  "layers": [
+    {
+      "id": "hardware", "name": "硬件", "item_label": "硬件产品", "provider_label": "硬件厂商",
+      "description": "服务器处理器为虚拟机提供独立的执行环境和地址空间。支持分区的 GPU 可划分为多个计算实例；支持 SR-IOV 的网卡可向多台虚拟机分别提供虚拟功能。数据处理器（DPU）可承担网络转发和存储 I/O。",
+      "rows": [
+        {"item": "Xeon", "category": "x86 服务器处理器", "providers": [{"name": "Intel", "pages": {"Xeon": "https://www.intel.cn/content/www/cn/zh/products/details/processors/xeon.html"}}], "technology": "VT-x 支持客户机指令执行，EPT 完成第二级地址转换。支持 TDX 的平台可为机密虚拟机提供内存隔离和远程证明。", "term": "TDX", "url": "https://www.intel.com/content/www/us/en/developer/tools/trust-domain-extensions/overview.html"},
+        {"item": "EPYC", "category": "x86 服务器处理器", "providers": [{"name": "AMD", "pages": {"EPYC": "https://www.amd.com/zh-cn/products/processors/server/epyc.html"}}], "technology": "AMD-V 和嵌套页表支持虚拟机执行与地址转换。支持 SEV-SNP 的型号还能加密客户机内存，并校验内存页的归属。", "term": "SEV-SNP", "url": "https://www.amd.com/en/developer/sev.html"},
+        {"item": "Grace CPU", "category": "Arm 服务器处理器", "providers": [{"name": "NVIDIA", "pages": {"Grace CPU": "https://www.nvidia.cn/data-center/grace-cpu/"}}], "technology": "采用 Arm Neoverse V2 核心。宿主可在 EL2 运行虚拟机监控程序，通过第二阶段地址转换隔离客户机内存。"},
+        {"item": "A100、H100", "category": "数据中心 GPU", "providers": [{"name": "NVIDIA", "pages": {"A100": "https://www.nvidia.com/en-us/data-center/a100/", "H100": "https://www.nvidia.com/en-us/data-center/h100/"}}], "technology": "多实例 GPU（MIG）按预定义规格划分计算单元和显存资源，使多个工作负载在同一块 GPU 上独立运行。", "term": "多实例 GPU（MIG）", "url": "https://docs.nvidia.com/datacenter/tesla/mig-user-guide/introduction.html"},
+        {"item": "ConnectX-6 Dx", "category": "服务器网卡", "providers": [{"name": "NVIDIA", "pages": {"ConnectX-6 Dx": "https://networking-docs.nvidia.com/connectx6dxhw/introduction"}}], "technology": "SR-IOV 允许一个 PCIe 物理功能创建多个虚拟功能（VF）。虚拟机可通过分配给它的 VF 直接收发网络数据。"},
+        {"item": "BlueField", "category": "数据处理器", "providers": [{"name": "NVIDIA", "pages": {"BlueField": "https://www.nvidia.cn/networking/products/data-processing-unit/"}}], "technology": "将 Arm 处理器、网卡和硬件加速单元集成在同一设备上，可在卡上运行虚拟交换、存储和安全服务。"}
+      ]
+    },
+    {
+      "id": "operating-systems", "name": "操作系统", "item_label": "操作系统", "provider_label": "厂商或社区",
+      "description": "宿主操作系统管理物理设备、内存和可运行线程；客户机操作系统在虚拟硬件上运行，通过磁盘、网络等设备驱动向应用提供服务。",
+      "rows": [
+        {"item": "Red Hat Enterprise Linux（RHEL）", "category": "Linux 发行版", "providers": [{"name": "Red Hat", "pages": {"Red Hat Enterprise Linux（RHEL）": "https://www.redhat.com/zh-cn/technologies/linux-platforms/enterprise-linux"}}], "technology": "集成 KVM、QEMU 和 libvirt。管理员可通过 virsh 或 Web 控制台配置虚拟机、存储池和虚拟网络。"},
+        {"item": "Ubuntu Server", "category": "Linux 发行版", "providers": [{"name": "Canonical", "pages": {"Ubuntu Server": "https://ubuntu.com/server"}}], "technology": "官方云镜像通过 cloud-init 读取实例元数据，在首次启动时配置用户、SSH 密钥和网络。", "term": "官方云镜像", "url": "https://ubuntu.com/cloud/public-cloud/docs/all-clouds-explanation/understanding-ubuntu-cloud-images/"},
+        {"item": "openEuler", "category": "Linux 发行版", "providers": [{"name": "openEuler 社区", "pages": {"openEuler": "https://www.openeuler.org/zh/wiki/about/introduce/"}}], "technology": "在 x86-64 和 AArch64 服务器上提供基于 KVM 的虚拟化环境，可通过 libvirt 定义虚拟机并配置处理器、磁盘和网卡。"},
+        {"item": "Windows Server", "category": "服务器操作系统", "providers": [{"name": "Microsoft", "pages": {"Windows Server": "https://www.microsoft.com/zh-cn/windows-server"}}], "technology": "可安装 Hyper-V 角色作为宿主系统。作为 Hyper-V 客户机时，合成设备驱动通过 VMBus 传输 I/O，集成服务提供时间同步和关机等功能。"}
+      ]
+    },
+    {
+      "id": "virtualization", "name": "虚拟化组件", "item_label": "软件或规范", "provider_label": "厂商或社区",
+      "description": "这一层负责在主机上运行和管理虚拟机。以 QEMU/KVM 为例，KVM 控制客户机执行，QEMU 建立整机与设备模型，virtio 规定客户机驱动与虚拟设备如何交换数据，libvirt 向上层提供管理接口。",
+      "rows": [
+        {"item": "KVM", "category": "内核虚拟化", "providers": [{"name": "Linux 内核社区", "pages": {"KVM": "https://docs.kernel.org/virt/kvm/api.html#general-description"}}], "technology": "用户态程序通过 /dev/kvm 获取虚拟化接口，创建虚拟机、注册内存并运行 vCPU。内核与硬件协作完成客户机执行和中断注入。", "term": "/dev/kvm", "url": "https://docs.kernel.org/virt/kvm/api.html"},
+        {"item": "Xen", "category": "裸机 Hypervisor", "providers": [{"name": "Xen Project 社区", "pages": {"Xen": "https://xenproject.org/projects/hypervisor/"}}], "technology": "在硬件上调度各个域的 vCPU 并隔离内存。特权域 dom0 负责系统管理，设备后端可部署在独立驱动域。"},
+        {"item": "Hyper-V", "category": "裸机 Hypervisor", "providers": [{"name": "Microsoft", "pages": {"Hyper-V": "https://learn.microsoft.com/zh-cn/windows-server/virtualization/hyper-v/overview"}}], "technology": "以分区隔离虚拟机的处理器与内存；根分区中的虚拟化服务通过 VMBus 向子分区提供合成设备。"},
+        {"item": "ESXi", "category": "裸机 Hypervisor", "providers": [{"name": "VMware（Broadcom）", "pages": {"ESXi": "https://knowledge.broadcom.com/external/article/399823/vmware-esxi-80-update-3e-now-available-a.html"}}], "technology": "直接安装在服务器上，由 VMkernel 调度 vCPU、分配物理内存并管理虚拟机的网络和存储 I/O。"},
+        {"item": "QEMU", "category": "整机模拟器", "providers": [{"name": "QEMU 社区", "pages": {"QEMU": "https://www.qemu.org/docs/master/system/introduction.html"}}], "technology": "建立整机模型、加载固件、创建总线和设备。可使用 KVM 执行客户机代码，也可通过 TCG 将客户机指令翻译为宿主指令。"},
+        {"item": "Cloud Hypervisor", "category": "云虚拟机运行时", "providers": [{"name": "Cloud Hypervisor 社区", "pages": {"Cloud Hypervisor": "https://www.cloudhypervisor.org/docs/prologue/introduction/"}}], "technology": "采用 Rust 实现，提供 virtio 设备、VFIO 设备直通以及虚拟机热迁移接口。"},
+        {"item": "Firecracker", "category": "轻量虚拟机运行时", "providers": [{"name": "Firecracker 项目（AWS 发起）", "pages": {"Firecracker": "https://github.com/firecracker-microvm/firecracker/blob/main/docs/design.md"}}], "technology": "基于 KVM 运行 microVM，以精简的设备模型提供块设备和网络接口，可通过 API 创建虚拟机和恢复快照。"},
+        {"item": "virtio", "category": "虚拟设备规范", "providers": [{"name": "OASIS VIRTIO 技术委员会", "pages": {"virtio": "https://docs.oasis-open.org/virtio/virtio/v1.4/virtio-v1.4.html"}}], "technology": "定义设备类型、特性协商和 virtqueue。客户机驱动通过共享队列提交缓冲区，设备处理请求后返回完成状态。", "term": "virtqueue", "url": "https://docs.oasis-open.org/virtio/virtio/v1.3/virtio-v1.3.html"},
+        {"item": "vhost-net、vhost-user", "category": "虚拟设备后端", "providers": [{"name": "Linux 内核社区", "pages": {"vhost-net": "https://linux-kvm.org/page/UsingVhost"}}, {"name": "QEMU 社区", "pages": {"vhost-user": "https://www.qemu.org/docs/master/interop/vhost-user.html"}}], "technology": "vhost-net 在宿主内核中处理网络队列；vhost-user 通过 Unix 域套接字传递队列配置，由独立进程访问共享内存并处理请求。"},
+        {"item": "VFIO、IOMMUFD", "category": "设备直通接口", "providers": [{"name": "Linux 内核社区", "pages": {"VFIO": "https://docs.kernel.org/driver-api/vfio.html", "IOMMUFD": "https://docs.kernel.org/userspace-api/iommufd.html"}}], "technology": "VFIO 向用户态提供设备区域、中断和复位接口；IOMMUFD 管理 I/O 地址空间，控制设备能够通过 DMA 访问的内存。"},
+        {"item": "libvirt", "category": "虚拟机管理接口", "providers": [{"name": "libvirt 社区", "pages": {"libvirt": "https://libvirt.org/goals.html"}}], "technology": "使用统一的 API 和 XML 描述管理虚拟机、网络和存储。virsh 等客户端可通过本地或远程连接执行启停与迁移操作。"}
+      ]
+    },
+    {
+      "id": "cloud-platforms", "name": "云平台", "item_label": "平台或组件", "provider_label": "服务商或社区",
+      "description": "云平台的控制面在集群中分配计算、网络和存储资源。云主机架构决定这些资源在服务器上如何实现，以及哪些网络和存储操作由专用硬件处理。",
+      "rows": [
+        {"item": "OpenStack", "category": "云资源编排", "providers": [{"name": "OpenStack 社区", "pages": {"OpenStack": "https://www.openstack.org/software/"}}], "technology": "Nova 选择计算节点并管理实例，Neutron 配置租户网络，Cinder 管理块存储卷。三项服务协作完成带网络和持久磁盘的实例部署。", "term": "Nova", "url": "https://docs.openstack.org/nova/latest/install/get-started-compute.html"},
+        {"item": "KubeVirt", "category": "虚拟机编排", "providers": [{"name": "KubeVirt 社区", "pages": {"KubeVirt": "https://kubevirt.io/user-guide/architecture/architecture/"}}], "technology": "通过 Kubernetes 自定义资源描述虚拟机：VirtualMachine 保存配置，VirtualMachineInstance 表示运行实例。控制器协调虚拟机的启停和在线迁移。"},
+        {"item": "神龙架构", "category": "云主机架构", "providers": [{"name": "阿里云", "pages": {"神龙架构": "https://www.alibabacloud.com/en/press-room/alibaba-cloud-announces-3rd-generation-of-x-dragon-architecture"}}], "technology": "将虚拟网络、云盘访问等 I/O 处理卸载至专用卡，为虚拟机与弹性裸金属实例提供云网络和块存储接入。"},
+        {"item": "QingTian 架构", "category": "云主机架构", "providers": [{"name": "华为云", "pages": {"QingTian 架构": "https://support.huaweicloud.com/twp-ecs/ecs_twp_0002.html"}}], "technology": "由主机上的 QingTian Hypervisor 提供虚拟化和设备直通，QingTian Card 承担网络、存储 I/O 及部分实例管理功能。"},
+        {"item": "AWS Nitro System", "category": "云主机架构", "providers": [{"name": "Amazon Web Services（AWS）", "pages": {"AWS Nitro System": "https://aws.amazon.com/cn/ec2/nitro/"}}], "technology": "Nitro Hypervisor 管理虚拟机的处理器和内存，Nitro Cards 分担 VPC 网络、EBS 块存储和管理操作。", "term": "Nitro Cards", "url": "https://docs.aws.amazon.com/whitepapers/latest/security-design-of-aws-nitro-system/the-components-of-the-nitro-system.html"},
+        {"item": "Azure Boost", "category": "云主机 I/O 卸载", "providers": [{"name": "Microsoft Azure", "pages": {"Azure Boost": "https://learn.microsoft.com/zh-cn/azure/azure-boost/overview"}}], "technology": "在采用 Boost 的主机上，由专用硬件和软件承担网络与存储虚拟化，处理虚拟网卡流量以及本地和远程磁盘 I/O。"},
+        {"item": "Titanium", "category": "云基础设施卸载", "providers": [{"name": "Google Cloud", "pages": {"Titanium": "https://cloud.google.com/titanium?hl=zh-cn"}}], "technology": "由宿主机上的卸载设备和数据中心内的卸载服务共同处理网络和块存储，支撑虚拟网络、Hyperdisk 等服务。"}
+      ]
+    },
+    {
+      "id": "products", "name": "产品", "item_label": "产品", "provider_label": "厂商或服务商",
+      "description": "企业虚拟化软件部署在自有或托管服务器上，由管理员运营集群；公有云计算服务按实例交付，租户通过控制台或 API 选择规格、镜像、磁盘和网络。",
+      "rows": [
+        {"item": "VMware vSphere", "category": "企业虚拟化平台", "providers": [{"name": "VMware（Broadcom）", "pages": {"VMware vSphere": "https://www.vmware.com/products/cloud-infrastructure/vsphere"}}], "technology": "以 ESXi 运行虚拟机、以 vCenter Server 管理集群；vMotion 在宿主机之间在线迁移运行中的虚拟机。"},
+        {"item": "OpenShift Virtualization", "category": "企业虚拟化平台", "providers": [{"name": "Red Hat", "pages": {"OpenShift Virtualization": "https://www.redhat.com/zh-cn/technologies/cloud-computing/openshift/virtualization"}}], "technology": "在 OpenShift 集群中统一管理虚拟机和容器工作负载，提供虚拟机模板、存储卷管理和在线迁移。"},
+        {"item": "Proxmox Virtual Environment", "category": "企业虚拟化平台", "providers": [{"name": "Proxmox", "pages": {"Proxmox Virtual Environment": "https://www.proxmox.com/en/products/proxmox-virtual-environment/overview"}}], "technology": "在同一集群中管理 KVM 虚拟机和 LXC 容器，提供 Web 管理界面、在线迁移、备份和高可用管理。"},
+        {"item": "NVIDIA vGPU", "category": "GPU 虚拟化软件", "providers": [{"name": "NVIDIA", "pages": {"NVIDIA vGPU": "https://www.nvidia.cn/data-center/virtual-solutions/"}}], "technology": "宿主机的 vGPU Manager 与客户机驱动配合，按 vGPU 类型为虚拟机分配显存等资源。支持的 GPU 可提供分时共享或基于 MIG 的实例。", "term": "vGPU Manager", "url": "https://docs.nvidia.com/vgpu/latest/grid-vgpu-user-guide/index.html"},
+        {"item": "云服务器 ECS", "category": "云计算服务", "providers": [{"name": "阿里云", "pages": {"云服务器 ECS": "https://www.aliyun.com/product/ecs"}}], "technology": "按实例规格分配 vCPU 和内存，可挂载 ESSD 云盘，并通过弹性网卡（ENI）接入专有网络。"},
+        {"item": "云服务器 CVM", "category": "云计算服务", "providers": [{"name": "腾讯云", "pages": {"云服务器 CVM": "https://cloud.tencent.com/product/cvm"}}], "technology": "使用镜像创建实例，通过私有网络（VPC）配置子网和安全组，并可将云硬盘（CBS）作为独立数据盘挂载。"},
+        {"item": "弹性云服务器 ECS", "category": "云计算服务", "providers": [{"name": "华为云", "pages": {"弹性云服务器 ECS": "https://www.huaweicloud.com/product/ecs.html"}}], "technology": "通过镜像和规格创建实例，以云硬盘（EVS）作为系统盘或数据盘，配合虚拟私有云配置网络。"},
+        {"item": "Amazon EC2", "category": "云计算服务", "providers": [{"name": "Amazon Web Services（AWS）", "pages": {"Amazon EC2": "https://aws.amazon.com/cn/ec2/"}}], "technology": "通过 Amazon Machine Image（AMI）定义启动环境，按实例类型选择计算资源；EBS 卷可独立于实例保存和挂载。"},
+        {"item": "Azure Virtual Machines", "category": "云计算服务", "providers": [{"name": "Microsoft Azure", "pages": {"Azure Virtual Machines": "https://azure.microsoft.com/zh-cn/products/virtual-machines"}}], "technology": "通过托管磁盘配置操作系统盘和数据盘；虚拟机规模集（VM Scale Sets）可按策略扩缩一组实例。"},
+        {"item": "Compute Engine", "category": "云计算服务", "providers": [{"name": "Google Cloud", "pages": {"Compute Engine": "https://cloud.google.com/products/compute?hl=zh-cn"}}], "technology": "通过实例模板定义虚拟机配置。托管实例组可按模板批量创建、自动扩缩和修复实例。", "term": "托管实例组", "url": "https://docs.cloud.google.com/compute/docs/instance-groups"}
+      ]
+    }
+  ]
+}

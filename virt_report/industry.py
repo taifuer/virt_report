@@ -13,11 +13,22 @@ from virt_report.config import Config
 from virt_report.locking import process_lock
 
 BUNDLED = Path(__file__).parent / "content" / "industry"
+OVERVIEW = Path(__file__).parent / "content" / "industry_overview.json"
 TITLE = "虚拟化业界周报"
 BEIJING = ZoneInfo("Asia/Shanghai")
 WEEK = re.compile(r"([0-9]{4})-W([0-9]{2})")
 KEY = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MAX_POINTS = 10
+
+
+def overview_layers() -> list[dict]:
+    """Read the directory with official product pages for each row."""
+    directory = json.loads(OVERVIEW.read_text(encoding="utf-8"))
+    for layer in directory["layers"]:
+        for row in layer["rows"]:
+            for provider in row["providers"]:
+                provider["pages"] = {item: source_url(url) for item, url in provider["pages"].items()}
+    return directory["layers"]
 
 
 def week_dates(week: str) -> tuple[date, date]:

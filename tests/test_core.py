@@ -441,29 +441,26 @@ def test_about_page_and_architecture_badge_render():
     assert '<details class="about-updates">' in about
     assert '<summary><h2>更新记录</h2></summary>' in about
     updates = about.split('<details class="about-updates">', 1)[1].split("</details>", 1)[0]
-    assert updates.count('<li class="update-item">') == 6
     assert "RSS 订阅" not in updates and "数据来源" not in updates
-    update_items = [item.split("</li>", 1)[0] for item in updates.split('<li class="update-item">')[1:]]
-    latest_update = update_items[0]
-    assert "<span>原理讲解与交互演示</span>" in latest_update
-    # Commit 9d0a957 introduced the first articles and migration demonstrations.
-    assert 'datetime="2026-10-13"' in latest_update
-    assert "从热迁移的源码讲解与交互图解起步" in latest_update
-    assert "演示逐步扩展" in latest_update
-    assert "场景切换、单步播放和关键状态查看" in latest_update
-    assert "查看原理讲解" not in latest_update
-    assert "查看交互演示" not in latest_update
-    assert "<a " not in latest_update
-    model_update = next(item for item in update_items if 'datetime="2026-09-10"' in item)
-    assert "<span>AI 模型更新</span>" in model_update
-    assert "DeepSeek-V4.1-Flash" in model_update and "deepseek-flash" in model_update
-    assert "历史报告保留原有内容和模型记录" in model_update
+    items = Document(updates).root.find("li")
+    dates = [item.find("time")[0].attrs["datetime"] for item in items]
+    assert dates == sorted(dates, reverse=True)
+    by_date = dict(zip(dates, items, strict=True))
+    # First industry publication (840664c) and first mechanism articles (9d0a957).
+    assert by_date["2026-11-24"].find("span")[0].text() == "业界动态"
+    assert "原始来源" in by_date["2026-11-24"].text()
+    assert by_date["2026-10-13"].find("span")[0].text() == "虚拟化原理讲解"
+    assert "交互演示" in by_date["2026-10-13"].find("p")[0].text()
+    assert "原理讲解与交互演示" not in updates
+    model_update = by_date["2026-09-10"]
+    assert model_update.find("span")[0].text() == "AI 模型更新"
+    assert "DeepSeek-V4.1-Flash" in model_update.text() and "deepseek-flash" in model_update.text()
     assert "<span>版本时间线</span>" in about
-    assert "历史功能版本、发布时间与发布要点" in about
+    assert "KVM 按 Linux 内核版本列出" in by_date["2026-09-05"].text()
     assert "收录会议" in about and "USENIX Security" in about
     assert "关注会议" not in about
     assert about.index("会议内容扩展") < about.rindex("AI 模型更新")
-    assert "学术会议内容覆盖 2010—2026 年" in about
+    assert "2010—2026 年" in by_date["2026-08-01"].text()
     assert "RSS 订阅" in about
     assert 'href="feed.xml"><span>全部报告</span><small>三类报告 · 最近 50 份</small>' in about
     assert 'href="daily/feed.xml"><span>日报</span><small>最近 30 期</small>' in about
@@ -474,13 +471,17 @@ def test_about_page_and_architecture_badge_render():
     assert "漏洞告警源" not in about
     footer = about.split('<footer class="site-foot">', 1)[1].split("</footer>", 1)[0]
     assert ">RSS</a>" not in footer
-    assert ('<span class="foot-copyright">© 2026 <a href="https://github.com/taifuer/virt_report" '
-            'target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - '
-            '虚拟化社区动态</span>') in footer
+    homepage, repo, status = Document(footer).root.find("a")
+    assert (homepage.text(), homepage.attrs["href"]) == ("virt-report", "https://taifua.com/")
+    assert (repo.attrs["aria-label"], repo.attrs["href"]) == ("GitHub 仓库", "https://github.com/taifuer/virt_report")
+    assert footer.index("虚拟化社区动态") < footer.index('class="foot-github"')
+    assert repo.find("img")[0].attrs["alt"] == ""
+    assert all(a.attrs["target"] == "_blank" and "noopener" in a.attrs["rel"] for a in (homepage, repo))
+    assert "target" not in status.attrs
     assert '<span class="foot-note"><a href="metrics.html">运行状态</a></span>' in footer
     assert "虚拟化社区动态。" not in footer
     assert footer.count("<span") == 2
-    assert ".foot-row>span{min-width:0;max-width:100%;line-height:1.7}" in _site_css()
+    assert ".foot-brand{display:flex;align-items:center;" in _site_css()
     assert ".foot-row a{white-space:nowrap}" in _site_css()
     assert "@media(max-width:620px){.foot-row{flex-direction:column;gap:4px}}" in _site_css()
     assert ".about-hero header>p+p{margin-top:6px}" in _site_css()
@@ -502,9 +503,9 @@ def test_about_page_and_architecture_badge_render():
     }
     page = html_render.render_report_html(Config(), content)
     assert "<title>2026-07-12 日报 - virt-report</title>" in page
-    assert ('© 2026 <a href="https://github.com/taifuer/virt_report" '
-            'target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - '
-            '虚拟化社区动态</span>') in page
+    report_footer, = Document(page).root.find("footer")
+    assert [a.attrs["href"] for a in report_footer.find("a")] == [
+        "https://taifua.com/", "https://github.com/taifuer/virt_report", "../metrics.html"]
     assert 'class="dyn focus-arch"' in page
     assert 'class="tag arch focus">x86' in page
     assert '<div class="d-actions"><span class="tag kind-other">' in page
@@ -881,11 +882,21 @@ def test_brand_assets_export_with_static_site(tmp_path):
     ).read_bytes()
     # The raster-first mark retains subtle perspective shading while staying small.
     assert mark.stat().st_size < 48_000
-    for filename in ("site.css", "site.js"):
+    for filename in ("site.css", "site.js", "github-mark.svg"):
         exported = tmp_path / "assets" / filename
         assert exported.read_bytes() == (html_render.ASSETS_DIR / filename).read_bytes()
     assert (tmp_path / "favicon-32.png").stat().st_size < 3_000
     assert (tmp_path / "favicon.ico").stat().st_size < 8_000
+
+
+def test_dynamic_footer_serves_the_versioned_repository_icon():
+    handler = object.__new__(web_server.make_handler(Config()))
+    handler.path = f"/assets/github-mark.svg?v={html_render.ASSET_VERSION}"
+    handler.headers = {}
+    responses = []
+    handler._send = lambda status, body, head, mime, **kw: responses.append((status, mime, body))
+    handler._dispatch(head_only=False)
+    assert responses == [(200, "image/svg+xml", (html_render.ASSETS_DIR / "github-mark.svg").read_bytes())]
 
 
 def test_weekly_range_is_local_inclusive_natural_week():

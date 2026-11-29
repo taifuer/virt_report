@@ -353,6 +353,7 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
                 "/favicon-32.png": ("favicon-32.png", "image/png"),
                 "/favicon.ico": ("favicon.ico", "image/x-icon"),
                 "/assets/brand-mark.png": ("brand-mark.png", "image/png"),
+                "/assets/github-mark.svg": ("github-mark.svg", "image/svg+xml"),
                 "/assets/site.css": ("site.css", "text/css; charset=utf-8"),
                 "/assets/site.js": ("site.js", "text/javascript; charset=utf-8"),
                 **{f"/assets/{name}": (name, {
@@ -433,7 +434,7 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
                 self._send(308, "", head_only, extra_headers={"Location": "/industry/"})
                 return
             if path.startswith("/industry/"):
-                match = re.fullmatch(r"/industry/(?:(index|archive|[0-9]{4}-W[0-9]{2})\.html)?", path)
+                match = re.fullmatch(r"/industry/(?:(index|archive|overview|[0-9]{4}-W[0-9]{2})\.html)?", path)
                 html = render.render_industry_html(config, match[1] or "index") if match else None
                 self._send(200 if html is not None else 404, html or "<h1>404</h1><p>该期不存在。</p>", head_only)
                 return

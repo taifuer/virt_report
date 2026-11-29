@@ -16,7 +16,10 @@
       <h1>{{ "往期业界周报" if archive else publication_title }}</h1>
       {% if archive %}<a href="index.html">最新一期</a>{% else %}<a href="archive.html">往期报告</a>{% endif %}
     </div>
-    {% if issue %}<div class="industry-period"><time datetime="{{ issue.week }}">{{ week_label(issue.week) }}</time></div>{% endif %}
+    <div class="industry-period">
+      {% if issue %}<time datetime="{{ issue.week }}">{{ week_label(issue.week) }}</time>{% endif %}
+      <a href="overview.html">业界概览</a>
+    </div>
   </header>
   {% if archive %}
     <ul class="industry-archive">{% for ed in editions %}<li><a href="{{ ed.week }}.html"><time datetime="{{ ed.week }}">{{ week_label(ed.week) }}</time></a><span>{{ ed.points|length }} 条</span><p>{{ prose(ed.lead) }}</p></li>{% else %}<li>暂无已发布的业界周报。</li>{% endfor %}</ul>

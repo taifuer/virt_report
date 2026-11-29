@@ -1,0 +1,68 @@
+{% extends "industry.html" %}
+{% block title %}虚拟化业界概览 - {{ site_name }}{% endblock %}
+{% block description %}按{{ layers|map(attribute="name")|join("、") }}五层介绍服务器虚拟化领域的厂商、开源社区及核心技术。{% endblock %}
+{% macro technology(row) -%}
+  {%- if row.url -%}
+    {%- set before, term, after = row.technology.partition(row.term) -%}
+    {{ before }}<a href="{{ row.url }}" target="_blank" rel="noopener noreferrer" title="在新标签页打开技术资料">{{ term }}</a>{{ after }}
+  {%- else -%}{{ row.technology }}{%- endif -%}
+{%- endmacro %}
+{% macro provider_links(provider) -%}
+  {%- set several = provider.pages|length > 1 -%}
+  {% if several %}{{ provider.name }}（{% endif %}
+  {%- for product, url in provider.pages.items() -%}
+    {% if not loop.first %}、{% endif %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ provider.name }}：{{ product }} 官方介绍" title="{{ product }} 官方介绍">{{ product if several else provider.name }}</a>
+  {%- endfor -%}
+  {% if several %}）{% endif %}
+{%- endmacro %}
+{% block content %}
+<article class="industry-brief industry-overview">
+  <header class="industry-heading industry-overview-intro">
+    <div class="industry-title-row">
+      <h1>虚拟化业界概览</h1>
+      <a href="index.html">最新一期</a>
+    </div>
+    <p>服务器虚拟化让多台虚拟机共享一台物理服务器的处理器、内存和 I/O 设备。</p>
+    <p>虚拟化业界自下而上可分为五层：{{ layers|map(attribute="name")|join("、") }}。</p>
+  </header>
+  <nav class="industry-layer-nav" aria-label="虚拟化业界分层图，自下而上">
+    {# A taller cap leaves room for the product label at the triangle's centroid. #}
+    {% set step, cap, center = 40, 60, 160 %}
+    {% set height = (layers|length - 1) * step + cap %}
+    <svg viewBox="-2 -2 324 {{ height + 4 }}" role="group">
+      {% for layer in layers %}
+      {% set bottom = height - loop.index0 * step %}
+      {% set top = 0 if loop.last else bottom - step %}
+      {% set upper, lower = center * top / height, center * bottom / height %}
+      <a href="#{{ layer.id }}" aria-labelledby="tier-{{ layer.id }}">
+        <polygon points="{{ center - upper }},{{ top }} {% if top %}{{ center + upper }},{{ top }} {% endif %}{{ center + lower }},{{ bottom }} {{ center - lower }},{{ bottom }}"/>
+        <text id="tier-{{ layer.id }}" x="{{ center }}" y="{{ (top + bottom) / 2 if top else cap * 2 / 3 }}" text-anchor="middle" dominant-baseline="central">{{ layer.name }}</text>
+      </a>
+      {% endfor %}
+    </svg>
+  </nav>
+  {% for layer in layers %}
+  <section aria-labelledby="{{ layer.id }}">
+    <h2 id="{{ layer.id }}">{{ layer.name }}</h2>
+    <p>{{ layer.description }}</p>
+    <table class="industry-stack" role="table" aria-labelledby="{{ layer.id }}">
+      <thead role="rowgroup"><tr role="row">
+        {% for column in (layer.item_label, "类别", layer.provider_label, "核心技术与功能") %}<th scope="col" role="columnheader">{{ column }}</th>{% endfor %}
+      </tr></thead>
+      <tbody role="rowgroup">
+        {% for row in layer.rows %}<tr role="row">
+          <th scope="row" role="rowheader">{{ row.item }}</th>
+          <td role="cell">{{ row.category }}</td>
+          <td class="industry-providers" role="cell"><span class="industry-meta-separator" aria-hidden="true"> · </span>
+            {%- for provider in row.providers -%}
+              {% if not loop.first %}、{% endif %}{{ provider_links(provider) }}
+            {%- endfor -%}
+          </td>
+          <td role="cell">{{ technology(row) }}</td>
+        </tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endfor %}
+</article>
+{% endblock %}

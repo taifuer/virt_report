@@ -36,10 +36,13 @@ async function mechanisms(page,width) {
   assert.equal((await button.innerText()).trim(),'');
   assert(await button.getAttribute('aria-label'));
   const geometry=await button.evaluate(node=>{
-    const b=node.getBoundingClientRect(),h=node.parentElement.querySelector('h3').getBoundingClientRect();
-    return {gap:b.left-h.right,width:b.width,height:b.height};
+    const heading=node.parentElement.querySelector('h3');
+    const demo=node.parentElement.querySelector('.mechanism-demo-link');
+    const boxes=[heading,demo,node].filter(Boolean).map(el=>el.getBoundingClientRect());
+    const b=boxes.at(-1);
+    return {gaps:boxes.slice(1).map((box,i)=>box.left-boxes[i].right),width:b.width,height:b.height};
   });
-  assert(geometry.gap>=-1 && geometry.gap<=16,`mechanisms/${width}: detached icon ${JSON.stringify(geometry)}`);
+  assert(geometry.gaps.every(gap=>gap>=-1 && gap<=16),`mechanisms/${width}: detached icon ${JSON.stringify(geometry)}`);
   assert(geometry.width>=44 && geometry.height>=44,'icon retains an adequate touch target');
   const state=async()=>await icon.count()?transform(icon):transform(button,'::after');
   const closed=await state();
@@ -75,9 +78,9 @@ async function about(page,width) {
   await noOverflow(page,`about/${width}`); await shot(page,summary,'about-collapsed',width);
   await summary.click(); await settle(page); assert(await details.evaluate(node=>node.open));
   const latest=details.locator('.update-item').first();
-  assert.match(await latest.locator('h3').innerText(),/原理讲解与交互演示/);
-  assert.equal(await latest.locator('time').getAttribute('datetime'),'2026-10-13');
-  assert.equal(await latest.locator('a').count(),0,'update retains only its title and introduction');
+  assert.match(await latest.locator('h3').innerText(),/业界动态/);
+  assert.equal(await latest.locator('time').getAttribute('datetime'),'2026-11-24');
+  assert.match(await details.locator('li:has(time[datetime="2026-10-13"]) h3').innerText(),/虚拟化原理讲解/);
   await noOverflow(page,`about expanded/${width}`);
   await shot(page,summary,'about-expanded',width);
 }
