@@ -19,4 +19,4 @@ from virt_report.summarize import periods
 now = datetime.now(ZoneInfo("Asia/Shanghai")).replace(day=1) - timedelta(days=1)
 print(periods.period_key_for("monthly", now))')"
 
-$BIN monthly "$MONTH" --no-fetch
+$BIN monthly "$MONTH" --no-fetch --require-ai

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+import io
 import subprocess
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -25,13 +26,13 @@ log = logging.getLogger(__name__)
 CACHE_DIR = PROJECT_ROOT / "data" / "lore"
 
 
-def _run_git(args: list[str], *, git_dir: Path | None = None) -> bytes:
+def _run_git(args: list[str], *, git_dir: Path | None = None, data: bytes | None = None) -> bytes:
     cmd = ["git"]
     if git_dir is not None:
         cmd.append(f"--git-dir={git_dir}")
     cmd.extend(args)
     result = subprocess.run(cmd, check=True, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE)
+                            stderr=subprocess.PIPE, input=data, timeout=180)
     return result.stdout
 
 
@@ -100,8 +101,11 @@ def _ensure_repo(url: str, project: str, since: datetime) -> Path | None:
     shallow_since = base.to_utc_iso(cutoff)
     try:
         if not cache.exists():
-            _run_git(["clone", "--bare", f"--shallow-since={shallow_since}", url,
-                      str(cache)])
+            with tempfile.TemporaryDirectory(dir=cache.parent, prefix="clone-") as parent:
+                staged = Path(parent) / "archive.git"
+                _run_git(["clone", "--bare", f"--shallow-since={shallow_since}", url,
+                          str(staged)])
+                staged.rename(cache)
         else:
             _run_git(["fetch", f"--shallow-since={shallow_since}", "origin", "HEAD"],
                      git_dir=cache)
@@ -120,15 +124,27 @@ def _ensure_repo(url: str, project: str, since: datetime) -> Path | None:
 
 
 def _commit_ids(cache: Path, since: datetime) -> list[str]:
-    since_iso = base.to_utc_iso(since)
+    # Git filters committer time; fetch() applies the exact mail Date cutoff.
+    since_iso = base.to_utc_iso(since - timedelta(days=1))
     output = _run_git(["log", "--reverse", f"--since={since_iso}",
                        "--format=%H", "HEAD"], git_dir=cache)
     return [line for line in output.decode().splitlines() if line]
 
 
-def _message_from_commit(cache: Path, commit: str):
-    raw = _run_git(["show", f"{commit}:m"], git_dir=cache)
-    return BytesParser(policy=policy.default).parsebytes(raw)
+def _messages(cache: Path, commits: list[str]):
+    parser = BytesParser(policy=policy.default)
+    for offset in range(0, len(commits), 16):
+        group = commits[offset:offset + 16]
+        requests = "".join(f"{commit}:m\n" for commit in group).encode()
+        blobs = io.BytesIO(_run_git(["cat-file", "--batch"], git_dir=cache, data=requests))
+        for commit in group:
+            fields = blobs.readline().split()
+            if len(fields) != 3 or fields[1] != b"blob":
+                raise ValueError(f"缺少邮件归档对象: {commit}")
+            raw = blobs.read(int(fields[2]))
+            if blobs.read(1) != b"\n":
+                raise ValueError(f"邮件归档数据不完整: {commit}")
+            yield commit, parser.parsebytes(raw)
 
 
 def fetch(conn, source, *, since: datetime | None = None, max_pages: int = 8) -> int:
@@ -144,8 +160,13 @@ def fetch(conn, source, *, since: datetime | None = None, max_pages: int = 8) ->
     oldest: str | None = None
     newest: str | None = None
     commits = _commit_ids(cache, since) if cache is not None else []
-    for commit in commits:
-        message = _message_from_commit(cache, commit)
+    if commits:
+        imported = {row[0] for row in conn.execute(
+            "SELECT CASE WHEN json_valid(raw_json) THEN json_extract(raw_json,'$.git_commit') END "
+            "FROM items WHERE source='ml' AND project=? AND activity_at>=?", (project, since_iso))}
+        commits = [commit for commit in commits if commit not in imported]
+    pending = []
+    for commit, message in _messages(cache, commits):
         message_id = _strip_mid(message.get("Message-ID"))
         if not message_id:
             continue
@@ -180,8 +201,11 @@ def fetch(conn, source, *, since: datetime | None = None, max_pages: int = 8) ->
             "raw_json": {"in_reply_to": in_reply_to, "git_commit": commit,
                          "git_epoch": source.url},
         }
-        if db.upsert_item(conn, item):
-            new_count += 1
+        pending.append(item)
+        if len(pending) >= 100:
+            new_count += db.upsert_items(conn, pending)
+            pending.clear()
+    new_count += db.upsert_items(conn, pending)
 
     # 只有 Git 同步和解析全部成功后才推进水位。
     db.set_fetch_state(

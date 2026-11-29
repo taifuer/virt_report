@@ -131,7 +131,7 @@ def test_as_of_application_survives_later_reply_but_cannot_leak_into_earlier_rep
         assert 'follow-up' in after[0]['latest_excerpt']
         assert after[0]['application_evidence']['at'] == '2026-10-15T12:00:00Z'
         prompt = prompts.build_prompt('daily', '2026-10-15', after)
-        assert 'state=applied' in prompt and 'APPLICATION:' in prompt and 'Applied, thanks.' in prompt
+        assert '"state":"applied"' in prompt and '"APPLICATION":' in prompt and 'Applied, thanks.' in prompt
         db.upsert_item(conn, message('future', 'Reverted this change.', parent='root',
                                      at='2026-10-16T00:00:00Z'))
         rebuild_threads(conn)

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from virt_report import conferences, mechanisms, search, versions
+from virt_report import conferences, industry, kvm_forum, mechanisms, search, versions
 from virt_report.config import Config
 
 
@@ -44,13 +44,35 @@ def _editorial_documents() -> list[dict]:
                                       "strengths", "limitations", "relevance",
                                   ))]),
         })
+    for edition in kvm_forum.load_content()[0]:
+        review = edition.get("review")
+        if not review:
+            continue
+        for talk in review["talks"]:
+            documents.append(dict(
+                slug=f'forum-{edition["year"]}-{talk["id"]}', kind="forum", title=talk["title"],
+                summary=talk["summary"], href=f'{review["path"]}#{talk["id"]}', headings=[],
+                keywords=talk["original_title"] + f' KVM Forum {edition["year"]}',
+                meta=f'KVM Forum {edition["year"]} · 演讲解读',
+            ))
     return documents
 
 
-def catalogue(version_content: dict | None = None) -> dict:
+def catalogue(version_content: dict | None = None, config: Config | None = None) -> dict:
     """Use the same release snapshot as the timeline, without network access."""
-    content = version_content if version_content is not None else versions.load_content(Config())
+    config = config or Config()
+    content = version_content if version_content is not None else versions.load_content(config)
     documents = list(_editorial_documents())
+    for issue in industry.issues(config):
+        for point in issue["points"]:
+            documents.append(dict(
+                slug=f'industry-{issue["week"]}-{point["event"]}', kind="industry", title=point["title"],
+                summary=point["paragraphs"][0]["text"], headings=[],
+                href=f'industry/{issue["week"]}.html#{point["event"]}',
+                keywords=" ".join([industry.TITLE, issue["week"], *(r["publisher"] for r in point["refs"]),
+                                   *(p["text"] for p in point["paragraphs"][1:])]),
+                meta=f'{industry.TITLE} · {point["date"]}',
+            ))
     for release in content["releases"]:
         if release["kind"] != "feature":
             continue
@@ -81,7 +103,8 @@ def catalogue(version_content: dict | None = None) -> dict:
 def find(query: str, index: dict | None = None) -> dict:
     """Match all terms, with the same aliases and weights as the static browser."""
     query = search._clean(query)
-    result = {"query": query, "articles": [], "demos": [], "papers": [], "versions": [], "error": ""}
+    result = {"query": query, "articles": [], "demos": [], "papers": [], "versions": [], "forum": [],
+              "industry": [], "error": ""}
     if not query:
         return result
     if len(query) < 2 or len(query) > 100:

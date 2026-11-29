@@ -110,6 +110,7 @@ def test_legacy_migration_is_idempotent_and_does_not_forge_history(tmp_path):
     db.upsert_item(connection, gitlab_item("2026-10-10T10:00:00Z", state="closed"))
     # Simulate a database from before the immutable observation table existed.
     connection.execute("DROP TABLE item_activity_history")
+    connection.execute("PRAGMA user_version=0")
     connection.commit()
     connection.close()
     connection = db.connect(path)

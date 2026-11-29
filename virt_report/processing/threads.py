@@ -126,13 +126,15 @@ def rebuild_threads(conn: sqlite3.Connection) -> int:
     built = []
     with db.transaction(conn):
         conn.executemany(
-            "UPDATE items SET thread_root=? WHERE project=? AND native_id=? AND source='ml'",
-            [(root, project, nid) for (project, nid), root in roots.items()],
+            "UPDATE items SET thread_root=? WHERE project=? AND native_id=? AND source='ml' AND thread_root IS NOT ?",
+            ((root, project, nid, root) for (project, nid), root in roots.items()),
         )
         rows = conn.execute(
-            "SELECT * FROM items WHERE thread_root IS NOT NULL "
+            "SELECT source,project,thread_root,subject,kind,author,message_id,native_id,created_at,"
+            "activity_at,url,labels,body_excerpt,CASE WHEN source='gitlab' THEN raw_json END AS raw_json "
+            "FROM items WHERE thread_root IS NOT NULL "
             "ORDER BY source,project,thread_root,created_at"
-        ).fetchall()
+        )
         key = lambda item: (item["source"], item["project"], item["thread_root"])
         for (source, project, root), grouped in groupby(rows, key=key):
             items = list(grouped)

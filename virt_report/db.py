@@ -12,11 +12,12 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+SCHEMA_VERSION = 1
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -254,10 +255,28 @@ CREATE TABLE IF NOT EXISTS search_index_state (
 
 def connect(db_path: str | Path) -> sqlite3.Connection:
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(db_path))
+    conn = sqlite3.connect(str(db_path), timeout=30)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    from virt_report.locking import process_lock
+    lock = (nullcontext() if version or str(db_path) == ":memory:" else
+            process_lock(Path(str(db_path) + ".schema.lock"), blocking=True))
+    try:
+        with lock:
+            version = version or conn.execute("PRAGMA user_version").fetchone()[0]
+            if version > SCHEMA_VERSION:
+                raise RuntimeError(f"数据库版本 {version} 高于当前程序支持的版本")
+            conn.execute("PRAGMA journal_mode=WAL;")
+            if version == 0:
+                _initialize_schema(conn)
+    except BaseException:
+        conn.close()
+        raise
+    return conn
+
+
+def _initialize_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
     _migrate_items_v2(conn)
     if "body_text" not in {row[1] for row in conn.execute("PRAGMA table_info(items)")}:
@@ -267,14 +286,19 @@ def connect(db_path: str | Path) -> sqlite3.Connection:
     conn.executescript("""
         CREATE INDEX IF NOT EXISTS idx_items_created ON items(created_at);
         CREATE INDEX IF NOT EXISTS idx_items_activity ON items(activity_at);
+        CREATE INDEX IF NOT EXISTS idx_items_source_project_activity ON items(source, project, activity_at);
         CREATE INDEX IF NOT EXISTS idx_items_thread  ON items(thread_root);
         CREATE INDEX IF NOT EXISTS idx_items_project ON items(project);
         CREATE INDEX IF NOT EXISTS idx_items_thread_context
             ON items(source, project, COALESCE(thread_root,native_id), created_at);
         CREATE INDEX IF NOT EXISTS idx_items_project_created
             ON items(project, created_at);
+        CREATE TABLE IF NOT EXISTS llm_call_logs (
+            call_id TEXT PRIMARY KEY, scope TEXT NOT NULL, period_key TEXT NOT NULL,
+            snapshot_json TEXT NOT NULL
+        );
+        PRAGMA user_version=1;
     """)
-    return conn
 
 
 def connect_readonly(db_path: str | Path) -> sqlite3.Connection:
@@ -285,7 +309,7 @@ def connect_readonly(db_path: str | Path) -> sqlite3.Connection:
     visible, while WAL permits reads during an unrelated write transaction.
     """
     uri = Path(db_path).resolve().as_uri() + "?mode=ro"
-    conn = sqlite3.connect(uri, uri=True)
+    conn = sqlite3.connect(uri, uri=True, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON;")
     return conn
@@ -568,6 +592,17 @@ def clear_report_generation_state(
 
 def upsert_item(conn: sqlite3.Connection, item: dict[str, Any]) -> bool:
     """插入或更新一条 item。返回 True 表示新增，False 表示已存在(仅更新)。"""
+    with transaction(conn):
+        return _upsert_item(conn, item)
+
+
+def upsert_items(conn: sqlite3.Connection, items: list[dict[str, Any]]) -> int:
+    """Commit one bounded batch, keeping each GitLab observation with its item."""
+    with transaction(conn):
+        return sum(_upsert_item(conn, item) for item in items)
+
+
+def _upsert_item(conn: sqlite3.Connection, item: dict[str, Any]) -> bool:
     existed = item_exists(conn, item["source"], item["project"], item["native_id"])
     labels = item.get("labels") or []
     raw = item.get("raw_json")
@@ -593,47 +628,46 @@ def upsert_item(conn: sqlite3.Connection, item: dict[str, Any]) -> bool:
         "raw_json": json.dumps(raw, ensure_ascii=False) if raw is not None else None,
         "first_fetched_at": item.get("first_fetched_at") or now_utc_iso(),
     }
-    with transaction(conn):
-        conn.execute(
-            """
-            INSERT INTO items (
-                source, project, native_id, message_id, in_reply_to, thread_root,
-                author, subject, kind, created_at, updated_at, activity_at, url, labels,
-                body_excerpt, body_text, raw_json, first_fetched_at
-            ) VALUES (
-                :source, :project, :native_id, :message_id, :in_reply_to, :thread_root,
-                :author, :subject, :kind, :created_at, :updated_at, :activity_at, :url, :labels,
-                :body_excerpt, :body_text, :raw_json, :first_fetched_at
-            )
-            ON CONFLICT(source, project, native_id) DO UPDATE SET
-                updated_at = excluded.updated_at,
-                activity_at = excluded.activity_at,
-                subject = COALESCE(NULLIF(excluded.subject, ''), items.subject),
-                author = COALESCE(NULLIF(excluded.author, ''), items.author),
-                kind = COALESCE(NULLIF(excluded.kind, ''), items.kind),
-                url = COALESCE(NULLIF(excluded.url, ''), items.url),
-                body_excerpt = COALESCE(NULLIF(excluded.body_excerpt, ''), items.body_excerpt),
-                body_text = COALESCE(NULLIF(excluded.body_text, ''), items.body_text),
-                raw_json = COALESCE(excluded.raw_json, items.raw_json),
-                labels = excluded.labels
-            WHERE items.source != 'gitlab' OR excluded.activity_at >= items.activity_at
-            """,
-            params,
+    conn.execute(
+        """
+        INSERT INTO items (
+            source, project, native_id, message_id, in_reply_to, thread_root,
+            author, subject, kind, created_at, updated_at, activity_at, url, labels,
+            body_excerpt, body_text, raw_json, first_fetched_at
+        ) VALUES (
+            :source, :project, :native_id, :message_id, :in_reply_to, :thread_root,
+            :author, :subject, :kind, :created_at, :updated_at, :activity_at, :url, :labels,
+            :body_excerpt, :body_text, :raw_json, :first_fetched_at
         )
-        if params["source"] == "gitlab":
-            stored = conn.execute(
-                "SELECT * FROM items WHERE source=? AND project=? AND native_id=?",
-                (params["source"], params["project"], params["native_id"]),
-            ).fetchone()
-            # Archive the observation itself, not a COALESCE-merged current
-            # object: a cleared description is meaningful, and older fetches
-            # must never inherit newer labels/body/state.
-            snapshot = {
-                **params, "id": stored["id"],
-                "first_fetched_at": stored["first_fetched_at"],
-                "thread_root": params["thread_root"] or params["native_id"],
-            }
-            _record_item_activity(conn, snapshot, known=True, provenance="collector")
+        ON CONFLICT(source, project, native_id) DO UPDATE SET
+            updated_at = excluded.updated_at,
+            activity_at = excluded.activity_at,
+            subject = COALESCE(NULLIF(excluded.subject, ''), items.subject),
+            author = COALESCE(NULLIF(excluded.author, ''), items.author),
+            kind = COALESCE(NULLIF(excluded.kind, ''), items.kind),
+            url = COALESCE(NULLIF(excluded.url, ''), items.url),
+            body_excerpt = COALESCE(NULLIF(excluded.body_excerpt, ''), items.body_excerpt),
+            body_text = COALESCE(NULLIF(excluded.body_text, ''), items.body_text),
+            raw_json = COALESCE(excluded.raw_json, items.raw_json),
+            labels = excluded.labels
+        WHERE items.source != 'gitlab' OR excluded.activity_at >= items.activity_at
+        """,
+        params,
+    )
+    if params["source"] == "gitlab":
+        stored = conn.execute(
+            "SELECT * FROM items WHERE source=? AND project=? AND native_id=?",
+            (params["source"], params["project"], params["native_id"]),
+        ).fetchone()
+        # Archive the observation itself, not a COALESCE-merged current
+        # object: a cleared description is meaningful, and older fetches
+        # must never inherit newer labels/body/state.
+        snapshot = {
+            **params, "id": stored["id"],
+            "first_fetched_at": stored["first_fetched_at"],
+            "thread_root": params["thread_root"] or params["native_id"],
+        }
+        _record_item_activity(conn, snapshot, known=True, provenance="collector")
     return not existed
 
 

@@ -79,6 +79,17 @@ def test_search_index_deduplicates_reports_and_searches_both_languages(search_db
     ).fetchone()[0] == 0
 
 
+def test_short_chinese_aliases_do_not_discard_chinese_only_reviews(search_db):
+    for day, summary in [(10, "内存访问性能"), (11, "memory performance"), (12, "网络配置")]:
+        url = f"https://example.test/topic/{day}"
+        _insert(search_db, str(day), "queue processing", url, project="qemu-devel")
+        _save_review(search_db, "daily", f"2026-07-{day}", url, summary=summary)
+    threads.rebuild_threads(search_db)
+    search.refresh_index(search_db)
+    for query in ("内存", "性能", "内存 性能", "内存 queue"):
+        assert search.search(search_db, query)["total"] == 2, query
+
+
 def test_search_filters_short_chinese_and_escapes_queries(search_db):
     _insert(
         search_db, "migration", "[PATCH] migration: add x86 fast path",

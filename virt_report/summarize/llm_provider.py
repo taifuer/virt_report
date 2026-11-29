@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import logging
 import time
+from contextlib import closing, nullcontext
+from uuid import uuid4
 from datetime import datetime, timezone
 from typing import Any
 
@@ -42,6 +44,7 @@ class OpenAICompatibleProvider(LLMProvider):
         self.last_finish_reason: str | None = None
         self.last_reasoning_chars: int = 0
         self.call_history: list[dict] = []
+        self.record_call = None
 
     def complete(self, prompt: str, *, system: str | None = None,
                  model: str | None = None, temperature: float = 0.4,
@@ -70,11 +73,12 @@ class OpenAICompatibleProvider(LLMProvider):
             "messages": messages,
             "max_tokens": max_tokens,
         }
-        if thinking:
+        deepseek_options = self.name.lower() == "deepseek"
+        if thinking and deepseek_options:
             body["thinking"] = {"type": thinking}  # 思考模式不支持 temperature
         else:
             body["temperature"] = temperature
-        if reasoning_effort:
+        if reasoning_effort and deepseek_options:
             body["reasoning_effort"] = reasoning_effort
         if json_mode:
             body["response_format"] = {"type": "json_object"}
@@ -88,10 +92,13 @@ class OpenAICompatibleProvider(LLMProvider):
         last_exc: Exception | None = None
         for attempt in range(retries):
             call = {
+                "call_id": uuid4().hex,
                 "requested_model": body["model"], "response_model": None,
                 "started_at": datetime.now(timezone.utc).isoformat(),
                 "usage": {}, "status": "error",
             }
+            if self.record_call:
+                self.record_call({**call, "status": "started"})
             try:
                 # DeepSeek 可能先排队并通过空行保活；读取超时按官方最长等待窗口放宽。
                 resp = requests.post(url, headers=headers, json=body, timeout=(30, 660))
@@ -103,9 +110,17 @@ class OpenAICompatibleProvider(LLMProvider):
                         continue
                     break
                 if resp.status_code >= 400:
-                    detail = resp.text[:500]
-                    resp.raise_for_status()
-                    raise RuntimeError(f"HTTP {resp.status_code}: {detail}")
+                    # Keep diagnostics bounded; never log the response body,
+                    # prompt, authorization header or provider reasoning.
+                    try:
+                        error = resp.json().get("error", {})
+                        code = str(error.get("code") or error.get("type") or "")[:64]
+                    except (ValueError, TypeError, AttributeError):
+                        code = ""
+                    if not code.replace("_", "").replace("-", "").isalnum():
+                        code = ""
+                    call["error_code"] = code
+                    raise requests.HTTPError(f"HTTP {resp.status_code} {code}".strip(), response=resp)
                 data = resp.json()
                 call.update(response_model=data.get("model"), response_id=data.get("id"),
                             usage=data.get("usage") or {})
@@ -119,6 +134,9 @@ class OpenAICompatibleProvider(LLMProvider):
                          self.name, body["model"], self.last_finish_reason,
                          self.last_usage, self.last_reasoning_chars)
                 return message.get("content") or ""
+            except requests.ReadTimeout:
+                call["status"] = "usage_unknown"
+                raise
             except requests.RequestException as e:
                 last_exc = e
                 status = e.response.status_code if e.response is not None else None
@@ -131,7 +149,29 @@ class OpenAICompatibleProvider(LLMProvider):
             finally:
                 call["finished_at"] = datetime.now(timezone.utc).isoformat()
                 self.call_history.append(call)
+                if self.record_call:
+                    self.record_call(call)
         raise last_exc if last_exc else RuntimeError("LLM 调用失败")
+
+
+def track_calls(provider, config, scope: str, key: str, conn=None) -> None:
+    """Persist each real HTTP attempt independently of the editorial publication."""
+    if not isinstance(provider, OpenAICompatibleProvider):
+        return
+    from virt_report import db
+    from virt_report.summarize import billing
+
+    def record(call):
+        snapshot = billing.snapshot_call(call, config.llm)
+        with (nullcontext(conn) if conn is not None else closing(db.connect(config.db_path))) as connection:
+            with db.transaction(connection):
+                connection.execute(
+                    "INSERT INTO llm_call_logs VALUES(?,?,?,?) ON CONFLICT(call_id) "
+                    "DO UPDATE SET snapshot_json=excluded.snapshot_json",
+                    (call["call_id"], scope, key, json.dumps(snapshot, ensure_ascii=False)),
+                )
+
+    provider.record_call = record
 
 
 def get_provider(config: LLMConfig) -> LLMProvider | None:

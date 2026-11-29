@@ -13,6 +13,11 @@ on:
       - 'virt_report/mechanisms.py'
       - 'virt_report/versions.py'
       - 'virt_report/editorial_search.py'
+      - 'virt_report/industry.py'
+      - 'virt_report/kvm_forum.py'
+      - 'virt_report/network_queue.py'
+      - 'virt_report/io_scenarios.py'
+      - 'virt_report/execution_demos.py'
       - 'site/**'
       - 'tests/*.cjs'
   pull_request:
@@ -27,6 +32,11 @@ on:
       - 'virt_report/mechanisms.py'
       - 'virt_report/versions.py'
       - 'virt_report/editorial_search.py'
+      - 'virt_report/industry.py'
+      - 'virt_report/kvm_forum.py'
+      - 'virt_report/network_queue.py'
+      - 'virt_report/io_scenarios.py'
+      - 'virt_report/execution_demos.py'
       - 'site/**'
       - 'tests/*.cjs'
   workflow_dispatch:
@@ -64,6 +74,9 @@ jobs:
         timeout-minutes: 2
       - name: Check preinstalled browser
         run: google-chrome --version
+      - name: Check offline delivery
+        run: node scripts/check_offline_delivery_browser.cjs
+        timeout-minutes: 1
       - name: Run essential interactions
         if: ${{ !inputs.full }}
         run: npm run test:browser

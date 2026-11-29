@@ -18,6 +18,7 @@ from virt_report.config import Config
 from virt_report.report_links import prepare_report_links
 from virt_report.report_projects import reconcile_overview
 from virt_report.render.calendar import build_archive_index, build_archive_views
+from virt_report.render import data_assets, public_pages
 from virt_report.render.article_outline import prepare_outline
 from virt_report.render.article_markdown import render_article_markdown
 from virt_report.render.article_links import canonicalize_article_links, compact_references
@@ -27,7 +28,7 @@ TEMPLATES_DIR = Path(__file__).parent / "templates"
 ASSETS_DIR = Path(__file__).parent / "assets"
 ARTICLES_DIR = ASSETS_DIR.parents[1] / "content" / "articles"
 HOME_REPORT_LIMITS = {"daily": 15, "weekly": 9, "monthly": 6}
-STATIC_ASSET_NAMES = ("brand-mark.png", "github-mark.svg", "site.css", "site.js")
+STATIC_ASSET_NAMES = ("brand-mark.png", "github-mark.svg", "site.css", "site.js", "home-calendar.js")
 FORUM_ASSET_NAMES = ("forum.css", "mechanisms.css", "mechanism-viewer.css", "mechanism-viewer.js")
 SEARCH_ASSET_NAMES = ("search.css", "editorial-search.js")
 INDUSTRY_ASSET_NAMES = ("industry.css",)
@@ -250,7 +251,7 @@ def render_report(config: Config, content: dict, nav: dict | None = None) -> Pat
     html = render_report_html(config, content, nav)
     out = Path(config.output_dir) / content["period"] / f"{content['period_key']}.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
+    public_pages.write(config, out, html)
     return out
 
 
@@ -304,7 +305,7 @@ def render_index(config: Config, ctx: dict, filename: str = "index.html") -> Pat
     html = render_index_html(config, ctx)
     out = Path(config.output_dir) / filename
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
+    public_pages.write(config, out, html)
     return out
 
 
@@ -335,7 +336,7 @@ def render_about(config: Config, filename: str = "about.html") -> Path:
     html = render_about_html(config)
     out = Path(config.output_dir) / filename
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
+    public_pages.write(config, out, html)
     return out
 
 
@@ -344,6 +345,10 @@ def render_about_html(config: Config) -> str:
     env = _env()
     tpl = env.get_template("about.html")
     return tpl.render(root="", site_name=config.name)
+
+
+def render_not_found(config: Config) -> str:
+    return _env().get_template("not_found.html").render(root="/", site_name=config.name)
 
 
 def render_industry_html(config: Config, page: str = "index", *, editions: list | None = None) -> str | None:
@@ -381,21 +386,27 @@ def render_industry(config: Config) -> list[Path]:
     paths = []
     for page in ["overview", *(issue["week"] for issue in editions), "archive", "index"]:
         path = config.output_dir / "industry" / f"{page}.html"
-        industry.write_text(path, render_industry_html(config, page, editions=editions))
+        public_pages.write(config, path, render_industry_html(config, page, editions=editions))
         paths.append(path)
+    from virt_report.rss import industry_feed
+    industry.write_text(config.output_dir / "industry/feed.xml", industry_feed(config))
     return paths
 
 
 def render_search(config: Config, result: dict, filename: str = "search.html") -> Path:
     """导出搜索入口；带查询参数的结果由动态服务返回。"""
-    html = render_search_html(config, result, static_mode=True)
+    from virt_report import editorial_search
+    catalogue = editorial_search.catalogue(config=config)
+    filename_data, data = data_assets.bundle("editorial-index", {"editorial-search-data": catalogue})
+    html = render_search_html(config, result, static_mode=True, catalogue=catalogue, data_asset=filename_data)
     out = Path(config.output_dir) / filename
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
     assets = Path(config.output_dir) / "assets"
     assets.mkdir(parents=True, exist_ok=True)
+    data_assets.write(assets, (filename_data, data))
     for name in SEARCH_ASSET_NAMES:
         shutil.copyfile(ASSETS_DIR / name, assets / name)
+    public_pages.write(config, out, html)
     return out
 
 
@@ -463,8 +474,16 @@ def _mechanism_diagrams() -> dict[str, dict]:
     return diagrams
 
 
-@lru_cache(maxsize=64)
-def _render_mechanism_page(site_name: str, slug: str | None) -> str | None:
+@lru_cache(maxsize=1)
+def _mechanism_digest():
+    digest = hashlib.sha256()
+    for filename in MECHANISM_ASSET_NAMES:
+        digest.update((ASSETS_DIR / filename).read_bytes())
+    return digest
+
+
+@lru_cache(maxsize=128)
+def _render_mechanism_page(site_name: str, slug: str | None, external_data: bool = False) -> str | None:
     """Render immutable editorial pages once; no database or network work."""
     from virt_report import mechanisms
 
@@ -477,9 +496,7 @@ def _render_mechanism_page(site_name: str, slug: str | None) -> str | None:
                 redirect=redirect,
             )
         return None
-    digest = hashlib.sha256()
-    for filename in MECHANISM_ASSET_NAMES:
-        digest.update((ASSETS_DIR / filename).read_bytes())
+    digest = _mechanism_digest().copy()
     flow = mechanisms.get_flow(article["flow"]) if article and article.get("flow") else None
     if article and article.get("flow") and flow is None:
         raise ValueError("An interactive article must use a registered flow")
@@ -498,6 +515,7 @@ def _render_mechanism_page(site_name: str, slug: str | None) -> str | None:
     context = dict(
         article=article, articles=mechanisms.articles(), topics=mechanisms.topics(),
         flow=flow, io_scenarios=io_scenarios, demo=demo,
+        data_asset=data_assets.article(slug)[0] if external_data and article and article.get("execution_demo") else None,
         topic_groups=mechanisms.topic_groups() if article is None else (),
         topic=mechanisms.get_topic(article["topic"]) if article else None,
         root="../" if article else "",
@@ -565,9 +583,9 @@ def _render_mechanism_page(site_name: str, slug: str | None) -> str | None:
     return _env().get_template("mechanism.html" if article else "mechanisms.html").render(**context)
 
 
-def render_mechanisms_html(config: Config, slug: str | None = None) -> str | None:
+def render_mechanisms_html(config: Config, slug: str | None = None, *, external_data: bool = False) -> str | None:
     """Return the catalogue or an allowlisted article, or None for unknown slugs."""
-    return _render_mechanism_page(config.name, slug)
+    return _render_mechanism_page(config.name, slug, external_data)
 
 
 def render_mechanisms(config: Config) -> list[Path]:
@@ -583,7 +601,10 @@ def render_mechanisms(config: Config) -> list[Path]:
                  *(entry["slug"] for entry in mechanisms.redirects())):
         path = config.output_dir / (f"mechanisms/{slug}.html" if slug else "mechanisms.html")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(render_mechanisms_html(config, slug), encoding="utf-8")
+        payload = data_assets.article(slug) if slug else None
+        if payload:
+            data_assets.write(assets, payload)
+        public_pages.write(config, path, render_mechanisms_html(config, slug, external_data=True))
         paths.append(path)
     # Keep old bookmarks working without a separate KVM catalogue.
     path = config.output_dir / "kvm" / "index.html"
@@ -602,11 +623,12 @@ def render_versions(config: Config, content: dict) -> Path:
     """Export only the version timeline, without rebuilding other pages."""
     out = config.output_dir / "versions.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render_versions_html(config, content), encoding="utf-8")
+    public_pages.write(config, out, render_versions_html(config, content))
     return out
 
 
-def render_search_html(config: Config, result: dict, *, static_mode: bool = False) -> str:
+def render_search_html(config: Config, result: dict, *, static_mode: bool = False,
+                       catalogue: dict | None = None, data_asset: str | None = None) -> str:
     """Render grouped editorial and community search without network or LLM calls."""
     from urllib.parse import urlencode
     from virt_report import editorial_search, versions
@@ -637,11 +659,13 @@ def render_search_html(config: Config, result: dict, *, static_mode: bool = Fals
         page_url(prepared["page"] + 1)
         if prepared.get("page", 1) < prepared.get("pages", 0) else ""
     )
-    catalogue = editorial_search.catalogue(versions.load_content(config))
+    if catalogue is None and (static_mode or prepared.get("query")):
+        catalogue = editorial_search.catalogue(versions.load_content(config), config)
     return tpl.render(
         result=prepared, static_mode=static_mode, root="", site_name=config.name,
         editorial=editorial_search.find(prepared.get("query", ""), catalogue),
         editorial_catalogue=catalogue if static_mode else None,
+        editorial_asset=data_asset,
         search_asset_version=SEARCH_ASSET_VERSION,
     )
 
@@ -651,7 +675,7 @@ def render_archive(config: Config, period: str, reports: list[dict]) -> Path:
     html = render_archive_html(config, period, reports)
     out = Path(config.output_dir) / period / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
+    public_pages.write(config, out, html)
     return out
 
 
@@ -678,7 +702,7 @@ def render_kvm_forum(config: Config, editions: list[dict], analysis: dict) -> Pa
     html = render_kvm_forum_html(config, editions, analysis)
     out = Path(config.output_dir) / "kvm-forum.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
+    public_pages.write(config, out, html)
     assets = out.parent / "assets"
     assets.mkdir(parents=True, exist_ok=True)
     for filename in FORUM_ASSET_NAMES:
@@ -688,7 +712,7 @@ def render_kvm_forum(config: Config, editions: list[dict], analysis: dict) -> Pa
             continue
         review_path = out.parent / edition["review"]["path"]
         review_path.parent.mkdir(parents=True, exist_ok=True)
-        review_path.write_text(render_kvm_forum_review_html(config, edition), encoding="utf-8")
+        public_pages.write(config, review_path, render_kvm_forum_review_html(config, edition))
     return out
 
 
@@ -699,6 +723,7 @@ def render_kvm_forum_html(config: Config, editions: list[dict], analysis: dict) 
                       forum_asset_version=_forum_asset_version())
 
 
+@lru_cache(maxsize=1)
 def _forum_asset_version() -> str:
     return hashlib.sha256(b"".join(
         (ASSETS_DIR / name).read_bytes() for name in FORUM_ASSET_NAMES
@@ -734,7 +759,7 @@ def render_conferences(config: Config, content: dict, filename: str = "conferenc
     html = render_conferences_html(config, content)
     out = Path(config.output_dir) / filename
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
+    public_pages.write(config, out, html)
     return out
 
 
@@ -756,7 +781,7 @@ def render_academic_conferences(
     html = render_academic_conferences_html(config, content)
     out = Path(config.output_dir) / filename
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
+    public_pages.write(config, out, html)
     return out
 
 
@@ -773,7 +798,7 @@ def render_conference_papers(
     html = render_conference_papers_html(config, content)
     out = Path(config.output_dir) / filename
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
+    public_pages.write(config, out, html)
     return out
 
 
@@ -790,7 +815,7 @@ def render_topics(config: Config, groups: list[dict]) -> Path:
     html = render_topics_html(config, groups)
     out = Path(config.output_dir) / "topics.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
+    public_pages.write(config, out, html)
     return out
 
 
@@ -818,7 +843,7 @@ def render_topic_detail(config: Config, topic: dict) -> Path:
     html = render_topic_detail_html(config, topic)
     out = Path(config.output_dir) / "topics" / topic["key"] / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
+    public_pages.write(config, out, html)
     return out
 
 
@@ -826,7 +851,7 @@ def render_metrics(config: Config, metrics: dict, filename: str = "metrics.html"
     html = render_metrics_html(config, metrics)
     out = Path(config.output_dir) / filename
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html, encoding="utf-8")
+    public_pages.write(config, out, html)
     return out
 
 

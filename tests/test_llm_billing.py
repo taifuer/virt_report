@@ -131,6 +131,39 @@ def response(content='{"overview": []}', model="deepseek-v4.1-flash", finish="st
     return value
 
 
+def test_attempt_ledger_survives_truncation_timeout_republication_and_deduplication(monkeypatch, tmp_path):
+    cfg = Config(storage=Storage(db_path=tmp_path / "audit.db"))
+    cfg.llm.pricing_cny["test-model"] = {"cache_hit": 1, "cache_miss": 1, "output": 2}
+    provider = llm_provider.OpenAICompatibleProvider("https://example.test", "test-key", "test-model")
+    replies = iter([response(finish="length"), response(), requests.ReadTimeout("read timed out")])
+    bodies = []
+
+    def post(_url, **kwargs):
+        bodies.append(kwargs["json"])
+        result = next(replies)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(llm_provider.requests, "post", post)
+    with closing(db.connect(cfg.db_path)) as conn:
+        llm_provider.track_calls(provider, cfg, "daily", "2026-11-01", conn)
+        provider.complete("draft evidence")
+        assert metrics.build_metrics(conn, cfg)["models"]["test-model"]["calls"] == 1
+        provider.complete("revised evidence")
+        snapshots = [billing.snapshot_call(entry, cfg.llm) for entry in provider.call_history]
+        for calls in [snapshots, snapshots[-1:]]:
+            db.save_report(conn, "daily", "2026-11-01", {"llm_calls": calls}, cfg.timezone, model="test-model")
+            assert metrics.build_metrics(conn, cfg)["models"]["test-model"]["calls"] == 2
+        with pytest.raises(requests.ReadTimeout):
+            provider.complete("unpublished evidence")
+        totals = metrics.build_metrics(conn, cfg)["models"]["test-model"]
+        assert (totals["calls"], totals["total_tokens"], totals["unpriced_calls"]) == (3, 3000, 1)
+        rows = conn.execute("SELECT snapshot_json FROM llm_call_logs").fetchall()
+        assert len(rows) == 3 and not any("evidence" in row[0] or "test-key" in row[0] for row in rows)
+        assert len(bodies) == 3 and all("thinking" not in body and "reasoning_effort" not in body for body in bodies)
+
+
 def test_provider_records_models_and_usage_without_prompts_secrets_or_reasoning(monkeypatch):
     bodies = []
 
@@ -140,7 +173,7 @@ def test_provider_records_models_and_usage_without_prompts_secrets_or_reasoning(
         return response()
 
     monkeypatch.setattr(llm_provider.requests, "post", post)
-    provider = llm_provider.OpenAICompatibleProvider("https://api.deepseek.com", "secret", "deepseek-flash")
+    provider = llm_provider.OpenAICompatibleProvider("https://api.deepseek.com", "secret", "deepseek-flash", name="deepseek")
     provider.complete("private-evidence json", thinking="enabled", reasoning_effort="high", json_mode=True)
     assert bodies[0]["model"] == "deepseek-flash"
     assert bodies[0]["thinking"] == {"type": "enabled"}

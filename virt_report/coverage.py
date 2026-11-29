@@ -6,7 +6,7 @@ database containing old and new messages does not prove that the gap was scanned
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from virt_report import db
 
@@ -72,19 +72,33 @@ def source_retry(conn, key: str, source: str, project: str, since: str, pages: i
     ).fetchall()
     if any(row["status"] == "complete" for row in rows):
         return True, since, pages
-    unfinished = conn.execute(
-        "SELECT MIN(s.requested_start) FROM collection_scans s "
-        "WHERE s.source=? AND s.project=? AND s.status!='complete' AND NOT EXISTS ("
-        "SELECT 1 FROM collection_scans c WHERE c.source=s.source AND c.project=s.project "
-        "AND c.status='complete' AND c.requested_start<=s.requested_start "
-        "AND c.requested_end>=s.requested_end)", (source, project),
-    ).fetchone()[0]
-    if unfinished:
-        since = min(since, unfinished)
+    # Bound automatic extensions of the requested start. An explicit historical
+    # fetch keeps its own start; older gaps remain visible in report_coverage.
+    floor = utc_iso(datetime.fromisoformat(since.replace("Z", "+00:00")) - timedelta(days=30))
+    windows = conn.execute(
+        "SELECT requested_start,requested_end,status FROM collection_scans "
+        "WHERE source=? AND project=? AND requested_end>? AND requested_start<? "
+        "ORDER BY requested_start", (source, project, floor, since),
+    )
+    spans: dict[bool, list[tuple[str, str]]] = {True: [], False: []}
+    for start, end, status in windows:
+        start, end = max(start, floor), min(end, since)
+        intervals = spans[status == "complete"]
+        if intervals and start <= intervals[-1][1]:
+            intervals[-1] = (intervals[-1][0], max(end, intervals[-1][1]))
+        else:
+            intervals.append((start, end))
+    for start, end in spans[False]:
+        gaps = _gaps(start, end, spans[True])
+        if gaps:
+            since = gaps[0]["start"]
+            break
     # Grow beyond the same first pages on retries, including subsequent cron jobs.
     previous = conn.execute(
-        "SELECT status,page_limit FROM collection_scans WHERE source=? AND project=? ORDER BY id DESC LIMIT 1",
-        (source, project),
+        "SELECT status,page_limit FROM collection_scans WHERE source=? AND project=? "
+        "AND requested_end>? AND requested_start<COALESCE("
+        "(SELECT requested_end FROM collection_batches WHERE batch_key=?),'9999') ORDER BY id DESC LIMIT 1",
+        (source, project, since, key),
     ).fetchone()
     if previous and previous["status"] in {"partial", "failed"}:
         prior_limit = previous["page_limit"]

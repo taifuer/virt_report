@@ -19,4 +19,4 @@ from virt_report.summarize import periods
 now = datetime.now(ZoneInfo("Asia/Shanghai")) - timedelta(days=7)
 print(periods.period_key_for("weekly", now))')"
 
-$BIN weekly "$WEEK" --no-fetch
+$BIN weekly "$WEEK" --no-fetch --require-ai

@@ -310,6 +310,7 @@ def test_walkthrough_routes_work_without_database(monkeypatch, path, marker):
     monkeypatch.setattr(server.db, "connect", forbidden)
     handler_type = server.make_handler(Config())
     handler = object.__new__(handler_type)
+    handler.headers = {}
     handler.path = path
     responses = []
     handler._send = lambda code, body, *_args, **_kwargs: responses.append((code, body))

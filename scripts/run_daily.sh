@@ -20,4 +20,5 @@ if [ -z "$DATE" ]; then
   DATE="$($VENV -c 'from datetime import datetime,timedelta; from zoneinfo import ZoneInfo; print((datetime.now(ZoneInfo("Asia/Shanghai"))-timedelta(days=1)).strftime("%Y-%m-%d"))')"
 fi
 
-$BIN daily "$DATE"
+# Unlike the scheduler, this standalone cron job also performs its own fetch.
+$BIN daily "$DATE" --require-ai

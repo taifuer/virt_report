@@ -1,7 +1,6 @@
 """Protocol collection stays intact while daily selection has a narrower scope."""
 from copy import deepcopy
 import json
-import re
 
 import pytest
 
@@ -24,10 +23,10 @@ class Provider:
 
     def complete(self, text, **kwargs):
         self.requests.append((text, kwargs))
-        items = [{"ref": ref, "title": f"{project} 队列评审", "summary": "讨论队列访问语义。",
+        cards = (json.loads(line) for line in text.splitlines() if line.startswith('{"ref":'))
+        items = [{"ref": card["ref"], "title": f"{card['project']} 队列评审", "summary": "讨论队列访问语义。",
                   "impact": "需核对兼容性。", "status": "评审中"}
-                 for ref, project in re.findall(r"\[(T\d+)\] project=(\S+)", text)
-                 if not (self.omit_protocol and project in VIRTIO_SOURCES)]
+                 for card in cards if not (self.omit_protocol and card["project"] in VIRTIO_SOURCES)]
         # Deliberately put everything in QEMU and return an unwanted overview;
         # publication must still use trusted source attribution and UI policy.
         return json.dumps({"headline": "队列机制评审", "overview": [
@@ -81,7 +80,7 @@ def test_period_policy_scopes_evidence_stats_and_coverage_without_changing_colle
         assert conn.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 5
         text, kwargs = provider.requests[0]
         for source in VIRTIO_SOURCES:
-            assert (f"project={source}" in text) == (period != "daily")
+            assert (f'"project":"{source}"' in text) == (period != "daily")
         assert '"project": "Virtio"' not in kwargs["system"]
     assert cfg == before
 

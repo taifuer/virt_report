@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import logging
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -13,6 +15,7 @@ from zoneinfo import ZoneInfo
 from virt_report.config import Config
 from virt_report import db, industry
 from virt_report.locking import process_lock
+from virt_report.service import run_child, stop_on_sigterm
 from virt_report.summarize import periods
 
 log = logging.getLogger(__name__)
@@ -25,7 +28,12 @@ def _field_matches(field: str, value: int) -> bool:
         if part == "*":
             return True
         if part.startswith("*/"):
-            return value % int(part[2:]) == 0
+            step = int(part[2:])
+            if step <= 0:
+                raise ValueError("cron 步长必须为正数")
+            if value % step == 0:
+                return True
+            continue
         if "-" in part:
             start, end = map(int, part.split("-", 1))
             if start <= value <= end:
@@ -47,7 +55,7 @@ def cron_matches(expression: str, now: datetime) -> bool:
         _field_matches(hour, now.hour),
         _field_matches(day, now.day),
         _field_matches(month, now.month),
-        _field_matches(weekday, cron_weekday),
+        _field_matches(weekday, cron_weekday) or (cron_weekday == 0 and _field_matches(weekday, 7)),
     ))
 
 
@@ -105,16 +113,28 @@ def due_commands(config: Config, since: datetime,
             for name, (command, scheduled_at) in due.items()]
 
 
-def _load_state(path: Path) -> set[str]:
+def _load_state(path: Path) -> dict[str, None]:
     try:
-        return set(json.loads(path.read_text(encoding="utf-8")))
+        keys = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(keys, list):
+            raise ValueError("invalid scheduler state")
+        return dict.fromkeys(key for key in keys if isinstance(key, str))
     except (OSError, ValueError, TypeError):
-        return set()
+        return {}
 
 
-def _save_state(path: Path, completed: set[str]) -> None:
+def _save_state(path: Path, completed: dict[str, None]) -> None:
+    """Preserve completion order; an interrupted write leaves the previous file intact."""
+    while len(completed) > 200:
+        del completed[next(iter(completed))]
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(sorted(completed)[-200:], ensure_ascii=False), encoding="utf-8")
+    with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+        staged = Path(directory) / "state.json"
+        with staged.open("w", encoding="utf-8") as stream:
+            json.dump(list(completed), stream, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(staged, path)
 
 
 def _report_exists(config: Config, name: str, command: list[str]) -> bool:
@@ -143,7 +163,7 @@ def run_forever(config: Config, config_path: str | None = None) -> None:
     last_check = now - (timedelta(days=1) if state_path.exists()
                         else timedelta(minutes=1))
     scheduler_lock = config.db_path.parent / "scheduler.lock"
-    with process_lock(scheduler_lock):
+    with stop_on_sigterm(), process_lock(scheduler_lock):
         conn = db.connect(config.db_path)
         try:
             interrupted = db.interrupt_stale_scheduler_runs(conn)
@@ -151,7 +171,7 @@ def run_forever(config: Config, config_path: str | None = None) -> None:
             conn.close()
         if interrupted:
             log.warning("已关闭重启前未完成的调度记录: %d", interrupted)
-        _run_loop(config, config_path, timezone, state_path, completed, last_check)
+        _run_loop(config, config_path, timezone, state_path, completed, last_check, runner=run_child)
 
 
 def _parse_state_time(value: str | None, timezone: ZoneInfo,
@@ -241,7 +261,8 @@ def _attempt_command(config: Config, name: str, command: list[str], identity: st
 
 
 def _run_loop(config: Config, config_path: str | None, timezone: ZoneInfo,
-              state_path: Path, completed: set[str], last_check: datetime) -> None:
+              state_path: Path, completed: dict[str, None], last_check: datetime, *, runner=None) -> None:
+    runner = runner or subprocess.run
     log.info("自动调度已启动 (%s, catchup=%s)", config.timezone,
              "24h" if state_path.exists() else "current-minute")
     pending, exhausted = _restore_report_retries(
@@ -250,9 +271,6 @@ def _run_loop(config: Config, config_path: str | None, timezone: ZoneInfo,
     fetch_pending, fetch_exhausted = _restore_fetch_retry(config, timezone, datetime.now(timezone))
     pending.update(fetch_pending)
     exhausted.update(fetch_exhausted)
-    if exhausted:
-        completed.update(exhausted)
-        _save_state(state_path, completed)
     while True:
         now = datetime.now(timezone).replace(second=0, microsecond=0)
         jobs = due_commands(config, last_check, now)
@@ -272,12 +290,12 @@ def _run_loop(config: Config, config_path: str | None, timezone: ZoneInfo,
             retry = pending.get(identity)
             if retry and retry[4] > now:
                 continue
-            if identity in completed:
+            if identity in completed or identity in exhausted:
                 pending.pop(identity, None)
                 continue
             if _report_exists(config, name, command):
                 log.info("报告已存在，跳过自动重建: %s/%s", name, command[1])
-                completed.add(identity)
+                completed[identity] = None
                 pending.pop(identity, None)
                 if name in REPORT_JOBS:
                     conn = db.connect(config.db_path)
@@ -310,7 +328,7 @@ def _run_loop(config: Config, config_path: str | None, timezone: ZoneInfo,
             result = None
             error = None
             try:
-                result = subprocess.run(
+                result = runner(
                     argv, check=False, timeout=config.schedule.job_timeout_seconds
                 )
                 healthy = result.returncode == 0 and (
@@ -320,6 +338,13 @@ def _run_loop(config: Config, config_path: str | None, timezone: ZoneInfo,
                 status = ("success" if healthy else "partial" if name in {"fetch", "industry"} and result.returncode == 3
                           else "coverage_wait" if name in REPORT_JOBS and result.returncode == 4
                           else "fallback" if result.returncode == 0 else "failed")
+            except KeyboardInterrupt:
+                conn = db.connect(config.db_path)
+                try:
+                    db.finish_scheduler_run(conn, run_id, status="interrupted", exit_code=None, error="服务停止")
+                finally:
+                    conn.close()
+                raise
             except subprocess.TimeoutExpired:
                 healthy = False
                 status = "timeout"
@@ -333,7 +358,7 @@ def _run_loop(config: Config, config_path: str | None, timezone: ZoneInfo,
             finally:
                 conn.close()
             if healthy:
-                completed.add(identity)
+                completed[identity] = None
                 pending.pop(identity, None)
                 _save_state(state_path, completed)
                 exported_report = exported_report or name in REPORT_JOBS
@@ -368,11 +393,11 @@ def _run_loop(config: Config, config_path: str | None, timezone: ZoneInfo,
                             )
                         finally:
                             conn.close()
-                    completed.add(identity)
+                    completed[identity] = None
                     _save_state(state_path, completed)
         if exported_report and config.schedule.auto_export:
             base_argv = [sys.executable, "-m", "virt_report.cli"]
             if config_path:
                 base_argv.extend(["--config", config_path])
-            subprocess.run(base_argv + ["index"], check=False)
+            runner(base_argv + ["index"], check=False)
         time.sleep(20)

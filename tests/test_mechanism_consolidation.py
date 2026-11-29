@@ -211,7 +211,10 @@ def test_unregistered_articles_are_not_redirected(slug, method, no_database):
     status, headers, body = _request(f"/mechanisms/{slug}.html", method)
     assert status == 404
     assert "Location" not in headers
-    assert body == (b"Not found" if method == "GET" else b"")
+    if method == "GET":
+        assert "页面不存在" in body.decode() and b'href="/search.html"' in body
+    else:
+        assert body == b""
 
 
 @pytest.mark.parametrize("old,target", MERGES.items())

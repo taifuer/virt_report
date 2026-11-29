@@ -194,7 +194,7 @@ def test_scheduler_loop_bounds_waiting_and_never_regenerates_published_report(co
     monkeypatch.setattr(scheduler.subprocess, "run", run)
     monkeypatch.setattr(scheduler.time, "sleep", sleep)
     with pytest.raises(StopIteration):
-        scheduler._run_loop(config, None, tz, tmp_path / "state.json", set(), initial - timedelta(minutes=1))
+        scheduler._run_loop(config, None, tz, tmp_path / "state.json", {}, initial - timedelta(minutes=1))
     assert gates == [True, True, False]
     assert len(fetches) == 2 and fetches[0] == fetches[1]
     assert conn.execute("SELECT COUNT(*) FROM scheduler_runs WHERE status='coverage_wait'").fetchone()[0] == 2

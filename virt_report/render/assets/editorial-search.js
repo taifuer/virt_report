@@ -3,7 +3,7 @@
   'use strict';
   const clean = value => String(value || '').replace(/\0/g, ' ').trim().replace(/\s+/gu, ' ');
   function find(catalogue, input) {
-    const query = clean(input), result = {query, articles: [], demos: [], papers: [], versions: [], error: ''};
+    const query = clean(input), result = {query, articles: [], demos: [], papers: [], versions: [], forum: [], industry: [], error: ''};
     if (!query) return result;
     if ([...query].length < 2 || [...query].length > 100) {
       result.error = [...query].length < 2 ? '请至少输入 2 个字符。' : '搜索关键词请控制在 100 个字符以内。';
@@ -28,7 +28,8 @@
   if (typeof document === 'undefined') return;
   const root = document.querySelector('[data-editorial-results]');
   if (!root || root.dataset.static !== 'true') return; // Dynamic responses already include results without JS.
-  const catalogue = JSON.parse(document.querySelector('#editorial-search-data').textContent);
+  const data = document.getElementById('editorial-search-data');
+  let catalogue = data.textContent ? JSON.parse(data.textContent) : null, loading;
   const form = document.querySelector('[data-search-form]'), input = form.elements.q;
   const clear = form.querySelector('[data-search-clear]');
   const notice = document.querySelector('[data-editorial-error]');
@@ -40,6 +41,23 @@
     return node;
   };
   function update() {
+    const length = [...clean(input.value)].length;
+    if (!catalogue && length >= 2 && length <= 100) {
+      if (!loading) {
+        loading = document.createElement('script');
+        loading.src = data.dataset.src;
+        loading.onerror = () => {
+          loading.remove(); loading = null;
+          notice.hidden = false; notice.textContent = '搜索索引未能载入，请重试。';
+        };
+        loading.onload = () => {
+          try { catalogue = JSON.parse(data.textContent); } catch (_) { loading.onerror(); return; }
+          update();
+        };
+        document.head.append(loading);
+      }
+      return;
+    }
     const result = find(catalogue, input.value);
     notice.textContent = result.error;
     notice.hidden = !result.error;
@@ -47,7 +65,7 @@
     clear.hidden = !input.value;
     const examples = form.querySelector('.search-examples');
     if (examples) examples.hidden = !!result.query;
-    for (const kind of ['articles', 'papers', 'versions']) {
+    for (const kind of ['articles', 'forum', 'industry', 'papers', 'versions']) {
       const section = root.querySelector(`[data-editorial-kind="${kind}"]`);
       section.querySelector('[data-editorial-count]').textContent = String(result[kind].length);
       const list = section.querySelector('[data-editorial-list]');
@@ -55,7 +73,7 @@
       section.querySelector('[data-editorial-empty]').hidden = !!result[kind].length;
       let more;
       for (const [i, item] of result[kind].entries()) {
-        if (i === 5 && ['papers', 'versions'].includes(kind)) {
+        if (i === 5 && kind !== 'articles') {
           more = element('details', '', 'editorial-more');
           more.append(element('summary', `其余 ${result[kind].length - 5} 条结果`));
           list.append(more);
@@ -72,7 +90,7 @@
         (more || list).append(card);
       }
     }
-    status.textContent = result.error || (result.query ? `原理讲解 ${result.articles.length} 篇，论文 ${result.papers.length} 篇，版本与规范 ${result.versions.length} 条。` : '');
+    status.textContent = result.error || (result.query ? `原理讲解 ${result.articles.length} 篇，演讲解读 ${result.forum.length} 篇，业界动态 ${result.industry.length} 条，论文 ${result.papers.length} 篇，版本与规范 ${result.versions.length} 条。` : '');
   }
   function fromURL() {
     input.value = new URL(location.href).searchParams.get('q') || '';

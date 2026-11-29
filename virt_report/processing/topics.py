@@ -8,10 +8,11 @@ import sqlite3
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
+from functools import lru_cache
 
 from virt_report import db
 from virt_report.report_links import (
-    report_item_anchor, report_item_href, selected_item_source, visible_report_anchors,
+    report_item_anchor, report_item_href, selected_item_source, source_url, visible_report_anchors,
 )
 from . import architecture, category
 
@@ -469,6 +470,19 @@ def _apply_report_evidence(item: dict, name: str, mentions: list[dict]) -> None:
         item["report_keys"] = []
 
 
+@lru_cache(maxsize=4096)
+def _series_tokens(title: str) -> frozenset[str]:
+    return frozenset(token[:-1] if len(token) > 4 and token.endswith("s") else token
+                     for token in title.split())
+
+
+def _series_keys(title: str):
+    yield "exact", title
+    if len(title) >= 18 and not title.startswith("cve:"):
+        yield from (("word", w) for w in _series_tokens(title))
+        yield from (("trigram", title[i:i + 3]) for i in range(len(title) - 2))
+
+
 def _same_series(left: str, right: str) -> bool:
     if not left or not right:
         return False
@@ -478,13 +492,12 @@ def _same_series(left: str, right: str) -> bool:
         return False
     if min(len(left), len(right)) < 18:
         return False
-    ratio = SequenceMatcher(None, left, right).ratio()
-    left_tokens = {token[:-1] if len(token) > 4 and token.endswith("s") else token
-                   for token in left.split()}
-    right_tokens = {token[:-1] if len(token) > 4 and token.endswith("s") else token
-                    for token in right.split()}
-    overlap = len(left_tokens & right_tokens) / max(1, min(len(left_tokens), len(right_tokens)))
-    return ratio >= 0.84 or (overlap >= 0.88 and len(left_tokens & right_tokens) >= 4)
+    left_tokens, right_tokens = _series_tokens(left), _series_tokens(right)
+    common = len(left_tokens & right_tokens)
+    if common >= 4 and common >= .88 * min(len(left_tokens), len(right_tokens)):
+        return True
+    matcher = SequenceMatcher(None, left, right)
+    return matcher.real_quick_ratio() >= .84 and matcher.quick_ratio() >= .84 and matcher.ratio() >= .84
 
 
 def _series_version(title: str) -> int:
@@ -495,18 +508,22 @@ def _series_version(title: str) -> int:
 def _merge_series(items: list[dict], name: str) -> list[dict]:
     """合并同一补丁系列的跨版本线程，并把旧版本报告证据带到最新版本。"""
     grouped: list[tuple[str, str, list[dict]]] = []
+    postings = defaultdict(set)
     ordered = sorted(items, key=lambda item: item.get("activity_at") or "", reverse=True)
     for item in ordered:
         canonical = _canonical_title(item) or item["thread_key"]
         project = item.get("project") or ""
-        match = next(
-            (group for group in grouped
-             if group[1] == project and _same_series(canonical, group[0])),
-            None,
-        )
-        if match:
-            match[2].append(item)
+        keys = {(project, key) for key in _series_keys(canonical)}
+        # Word overlap requires shared words. A .84 character match of titles
+        # >=18 chars also has a common trigram: without one, each matching run
+        # consumes at most two characters per intervening unmatched character.
+        candidates = set().union(*(postings.get(key, ()) for key in keys))
+        match = next((i for i in sorted(candidates) if _same_series(canonical, grouped[i][0])), None)
+        if match is not None:
+            grouped[match][2].append(item)
         else:
+            for key in keys:
+                postings[key].add(len(grouped))
             grouped.append((canonical, project, [item]))
 
     merged = []
@@ -666,7 +683,8 @@ _PUBLIC_ITEM_FIELDS = {
 
 def _public_item(item: dict) -> dict:
     """只保留页面与分页需要的字段，控制持久化快照体积。"""
-    return {key: value for key, value in item.items() if key in _PUBLIC_ITEM_FIELDS}
+    return {**{key: value for key, value in item.items() if key in _PUBLIC_ITEM_FIELDS},
+            "url": source_url(item.get("url"))}
 
 
 def _compute_topic_payloads(conn: sqlite3.Connection) -> dict[str, dict]:
@@ -721,6 +739,7 @@ def _load_topic_snapshots(conn: sqlite3.Connection) -> dict[str, dict] | None:
         return None
     for payload in payloads.values():
         for item in payload.get("curated", []) + payload.get("recent", []):
+            item["url"] = source_url(item.get("url"))
             item["architectures"] = architecture.normalize_architectures(
                 item.get("architectures", [])
             )

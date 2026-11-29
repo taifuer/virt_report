@@ -13,7 +13,9 @@ def test_catalogue_covers_published_pages_without_redirect_duplicates():
     documents = editorial_search.catalogue()["documents"]
     assert len([item for item in documents if item["kind"] in {"articles", "demos"}]) == len(mechanisms.articles())
     assert len([item for item in documents if item["kind"] == "papers"]) == conferences.load_content()["paper_count"]
-    assert {item["kind"] for item in documents} == {"articles", "papers", "versions"}
+    assert {item["kind"] for item in documents} == {"articles", "papers", "versions", "forum", "industry"}
+    for kind in ("forum", "industry"):
+        assert all("#" in item["href"] for item in documents if item["kind"] == kind)
     assert len({item["href"] for item in documents}) == len(documents)
     assert not ({item["slug"] for item in documents} & {item["slug"] for item in mechanisms.redirects()})
     assert not [item for item in documents if item["kind"] == "demos"]

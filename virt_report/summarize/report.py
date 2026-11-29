@@ -981,6 +981,7 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
     data_coverage = report_coverage(conn, config, start_iso, end_iso, period=period)
 
     provider = llm_provider.get_provider(config.llm)
+    llm_provider.track_calls(provider, config, period, period_key, conn)
     model = {"daily": config.llm.daily_model, "weekly": config.llm.weekly_model,
              "monthly": config.llm.monthly_model}[period]
     fallback = False

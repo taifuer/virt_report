@@ -9,6 +9,7 @@ from email.utils import format_datetime
 from xml.etree import ElementTree as ET
 
 from virt_report.config import Config
+from virt_report.report_archive import PUBLISHED_REPORT_SQL
 from virt_report.summarize import periods
 
 ATOM_NS = "http://www.w3.org/2005/Atom"
@@ -38,9 +39,10 @@ def _rss(title: str, site_link: str, self_link: str, description: str,
     for tag, value in (("title", title), ("link", site_link),
                        ("description", description), ("language", "zh-CN"),
                        ("copyright", "© 2026 virt-report"),
-                       ("generator", "virt-report"),
-                       ("lastBuildDate", _pub_date(last_build))):
+                       ("generator", "virt-report")):
         ET.SubElement(channel, tag).text = value
+    if last_build:
+        ET.SubElement(channel, "lastBuildDate").text = _pub_date(last_build)
     ET.SubElement(channel, f"{{{ATOM_NS}}}link", {
         "href": self_link, "rel": "self", "type": "application/rss+xml",
     })
@@ -73,7 +75,9 @@ def is_not_modified(request_headers, response_headers: dict[str, str]) -> bool:
     if_none_match = request_headers.get("If-None-Match")
     if if_none_match:
         candidates = {value.strip() for value in if_none_match.split(",")}
-        return "*" in candidates or response_headers["ETag"] in candidates
+        return "*" in candidates or response_headers["ETag"].removeprefix("W/") in {
+            value.removeprefix("W/") for value in candidates
+        }
     return bool(
         response_headers.get("Last-Modified")
         and request_headers.get("If-Modified-Since")
@@ -84,19 +88,17 @@ def is_not_modified(request_headers, response_headers: dict[str, str]) -> bool:
 def report_feed(conn: sqlite3.Connection, config: Config, period: str | None = None) -> str:
     base = _base_url(config)
     params: tuple = ()
-    where = ""
+    where = f"WHERE ({PUBLISHED_REPORT_SQL})"
     if period:
-        where, params = "WHERE period=?", (period,)
+        where, params = where + " AND period=?", (period,)
     rows = conn.execute(
         "SELECT period,period_key,generated_at,content_json FROM reports " + where +
-        " ORDER BY generated_at DESC", params,
-    ).fetchall()
+        " ORDER BY generated_at DESC LIMIT ?", (*params, FEED_LIMITS[period]),
+    )
     entries = []
     labels = {"daily": "日报", "weekly": "周报", "monthly": "月报"}
     for row in rows:
         content = json.loads(row["content_json"])
-        if content.get("fallback"):
-            continue
         overview = " ".join(item.get("summary", "") for item in content.get("overview", []))
         entries.append({
             "title": f"{periods.label(row['period'], row['period_key'])} {labels[row['period']]}",
@@ -105,9 +107,20 @@ def report_feed(conn: sqlite3.Connection, config: Config, period: str | None = N
             "description": content.get("headline") or overview,
             "category": labels[row["period"]],
         })
-        if len(entries) >= FEED_LIMITS[period]:
-            break
     suffix = labels.get(period, "报告")
     feed_path = f"/{period}/feed.xml" if period else "/feed.xml"
     return _rss(f"virt-report {suffix}", base + "/", base + feed_path,
                 "Libvirt、QEMU、KVM 虚拟化社区中文动态", entries)
+
+
+def industry_feed(config: Config) -> str:
+    """Syndicate published editions; draft material is never included."""
+    from virt_report import industry
+    base = _base_url(config) + "/industry/"
+    entries = [{
+        "title": f'{industry.TITLE} · {periods.label("weekly", issue["week"])}',
+        "link": f'{base}{issue["week"]}.html',
+        "published_at": issue["published_on"] + "T00:00:00+08:00",
+        "description": issue["lead"], "category": "业界",
+    } for issue in industry.issues(config)[:26]]
+    return _rss(industry.TITLE, base, base + "feed.xml", "虚拟化产品与技术动态", entries)

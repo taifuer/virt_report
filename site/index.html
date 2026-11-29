@@ -7,14 +7,14 @@
   <title>virt-report - 虚拟化社区动态</title>
   <meta name="description" content="聚合 QEMU、KVM、Libvirt 邮件列表与 GitLab 动态的中文技术简报。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="feed.xml">
-  <link rel="shortcut icon" href="favicon.ico?v=255b7eaa52b1">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=255b7eaa52b1">
-  <link rel="stylesheet" href="assets/site.css?v=255b7eaa52b1">
-</head>
+  <link rel="shortcut icon" href="favicon.ico?v=d777025ee40d">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=d777025ee40d">
+  <link rel="stylesheet" href="assets/site.css?v=d777025ee40d">
+<link rel="canonical" href="https://virt.taifua.com/"><meta property="og:url" content="https://virt.taifua.com/"><meta property="og:title" content="virt-report - 虚拟化社区动态"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="聚合 QEMU、KVM、Libvirt 邮件列表与 GitLab 动态的中文技术简报。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="index.html"><img class="brand-mark" src="assets/brand-mark.png?v=255b7eaa52b1" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="index.html"><img class="brand-mark" src="assets/brand-mark.png?v=d777025ee40d" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
     <div class="mobile-head-tools">
       <a href="search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -177,129 +177,11 @@
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
       <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="assets/github-mark.svg?v=255b7eaa52b1" width="16" height="16" alt=""></a>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="assets/github-mark.svg?v=d777025ee40d" width="16" height="16" alt=""></a>
     </div>
-    <span class="foot-note"><a href="metrics.html">运行状态</a></span>
+    <span class="foot-note"><a href="https://virt.taifua.com/metrics.html">运行状态</a></span>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script src="assets/site.js?v=255b7eaa52b1"></script>
-<script>
-const archiveTabs=[...document.querySelectorAll('[data-archive-tab]')];
-const archivePanels=[...document.querySelectorAll('[data-archive-panel]')];
-const reportLabels={daily:'日报',weekly:'周报',monthly:'月报'};
-// Only published period keys are embedded; browsing never makes a request.
-const calendarIndex=JSON.parse(document.getElementById('report-calendar-index').textContent);
-const calendarDates=new Set(calendarIndex.daily);
-const calendarMonths=new Set(calendarIndex.monthly);
-const calendarWeeks=new Map(calendarIndex.weekly.map(week=>[week.start,week]));
-const calendarPages=Object.fromEntries(Object.entries(calendarIndex.views).map(([type,view])=>[type,view.initial]));
-const calendarStorageKey='virt-report:calendar-pages';
-let calendarToday=calendarIndex.today;
-try{
-  const parts=new Intl.DateTimeFormat('en',{timeZone:calendarIndex.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
-  const part=type=>parts.find(item=>item.type===type).value;
-  calendarToday=`${part('year')}-${part('month')}-${part('day')}`;
-}catch(error){}
-try{
-  const saved=JSON.parse(sessionStorage.getItem(calendarStorageKey)||'{}');
-  for(const type of Object.keys(calendarPages)){
-    const value=saved?.[type],bounds=calendarIndex.views[type];
-    if(typeof value==='string'&&value>=bounds.first&&value<=bounds.last&&
-      (type==='monthly'?/^\d{4}$/:/^\d{4}-(0[1-9]|1[0-2])$/).test(value))calendarPages[type]=value;
-  }
-}catch(error){}
-const calendarISO=date=>date.toISOString().slice(0,10);
-const calendarMonthDates=key=>{
-  const first=new Date(`${key}-01T00:00:00Z`),end=new Date(first);
-  end.setUTCMonth(end.getUTCMonth()+1);end.setUTCDate(0);
-  first.setUTCDate(1-(first.getUTCDay()+6)%7);
-  end.setUTCDate(end.getUTCDate()+(7-end.getUTCDay())%7);
-  const days=[];
-  for(const date=new Date(first);date<=end;date.setUTCDate(date.getUTCDate()+1))days.push(calendarISO(date));
-  return days;
-};
-const calendarCell=(tag,classes,text,label)=>{
-  const cell=document.createElement(tag);cell.className=classes;cell.textContent=text;
-  if(label)cell.setAttribute('aria-label',label);
-  return cell;
-};
-const markCalendarToday=(cell,current)=>{
-  if(current){cell.classList.add('cal-today');cell.setAttribute('aria-current','date')}
-};
-function drawCalendar(type){
-  const panel=archivePanels.find(item=>item.dataset.archivePanel===type);
-  const key=calendarPages[type],bounds=calendarIndex.views[type];
-  panel.querySelector('[data-calendar-label]').textContent=type==='monthly'?`${Number(key)} 年`:`${Number(key.slice(0,4))} 年 ${Number(key.slice(5))} 月`;
-  panel.querySelector('[data-calendar-shift="-1"]').disabled=key<=bounds.first;
-  panel.querySelector('[data-calendar-shift="1"]').disabled=key>=bounds.last;
-  const body=panel.querySelector('[data-calendar-body]'),fragment=document.createDocumentFragment();
-  if(type==='monthly'){
-    for(let month=1;month<=12;month++){
-      const date=`${key}-${String(month).padStart(2,'0')}`,available=calendarMonths.has(date);
-      const cell=calendarCell(available?'a':'span',`cal-month${available?' has':''}`,`${month} 月`,`${date}${available?' 月报':'，暂无月报'}`);
-      if(available)cell.href=`monthly/${date}.html`;
-      markCalendarToday(cell,date===calendarToday.slice(0,7));fragment.append(cell);
-    }
-  }else{
-    const dates=calendarMonthDates(key);
-    if(type==='daily'){
-      for(const date of dates){
-        const inside=date.slice(0,7)===key,available=inside&&calendarDates.has(date);
-        const label=`${date}${available?' 日报':inside?'，暂无日报':'，相邻月份'}`;
-        const cell=calendarCell(available?'a':'span',`cal-day${inside?' in':''}${available?' has':''}`,Number(date.slice(8)),label);
-        if(available)cell.href=`daily/${date}.html`;
-        markCalendarToday(cell,date===calendarToday);fragment.append(cell);
-      }
-    }else{
-      for(let offset=0;offset<dates.length;offset+=7){
-        const days=dates.slice(offset,offset+7),week=calendarWeeks.get(days[0]);
-        const label=`${days[0]}—${days[6]}${week?' 周报':'，暂无周报'}`;
-        const row=calendarCell(week?'a':'div',`cal-week${week?' has':''}`,'',label);
-        if(week){row.href=`weekly/${week.key}.html`;row.title=label}
-        for(const date of days){
-          const cell=calendarCell('span',`cal-week-day${date.slice(0,7)===key?'':' outside'}`,Number(date.slice(8)));
-          markCalendarToday(cell,date===calendarToday);row.append(cell);
-        }
-        fragment.append(row);
-      }
-    }
-  }
-  body.replaceChildren(fragment);
-}
-document.querySelectorAll('[data-calendar-shift]').forEach(button=>button.addEventListener('click',()=>{
-  const type=button.closest('[data-archive-panel]').dataset.archivePanel,step=Number(button.dataset.calendarShift);
-  let next;
-  if(type==='monthly')next=String(Number(calendarPages[type])+step).padStart(4,'0');
-  else{const date=new Date(`${calendarPages[type]}-01T00:00:00Z`);date.setUTCMonth(date.getUTCMonth()+step);next=calendarISO(date).slice(0,7)}
-  const bounds=calendarIndex.views[type];if(next<bounds.first||next>bounds.last)return;
-  calendarPages[type]=next;drawCalendar(type);
-  try{sessionStorage.setItem(calendarStorageKey,JSON.stringify(calendarPages))}catch(error){}
-}));
-Object.keys(calendarPages).forEach(drawCalendar);function selectArchive(type){
-  archiveTabs.forEach(tab=>{const on=tab.dataset.archiveTab===type;tab.classList.toggle('active',on);tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1});
-  const labelPrefix=window.matchMedia('(max-width:620px)').matches?'home-report-tab-':'calendar-tab-';
-  archivePanels.forEach(panel=>{panel.hidden=panel.dataset.archivePanel!==type;panel.setAttribute('aria-labelledby',labelPrefix+panel.dataset.archivePanel)});
-  const label=document.querySelector('[data-mobile-archive-label]');if(label)label.textContent=reportLabels[type]||'';
-}
-archiveTabs.forEach(button=>button.addEventListener('click',()=>selectArchive(button.dataset.archiveTab)));
-function calendarTabKeys(tabs,select){tabs.forEach((tab,index)=>tab.addEventListener('keydown',event=>{
-  const target=event.key==='ArrowRight'?(index+1)%tabs.length:event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:event.key==='Home'?0:event.key==='End'?tabs.length-1:-1;
-  if(target<0)return;event.preventDefault();select(tabs[target]);tabs[target].focus();
-}))}
-calendarTabKeys(archiveTabs,tab=>selectArchive(tab.dataset.archiveTab));
-const reportTabs=[...document.querySelectorAll('[data-home-report-tab]')];
-const mobileReports=window.matchMedia('(max-width:620px)');
-const reportTabStorageKey='virt-report:home-report-tab';
-function savedReportTab(){try{return sessionStorage.getItem(reportTabStorageKey)}catch(error){return null}}
-function rememberReportTab(type){try{sessionStorage.setItem(reportTabStorageKey,type)}catch(error){}}
-function selectReportTab(button){
-  reportTabs.forEach(tab=>{const on=tab===button;tab.classList.toggle('active',on);tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1});
-  document.querySelectorAll('[data-home-report-panel]').forEach(panel=>{const on=panel.dataset.homeReportPanel===button.dataset.homeReportTab;panel.classList.toggle('mobile-active',on);panel.hidden=mobileReports.matches&&!on});
-  if(mobileReports.matches)selectArchive(button.dataset.homeReportTab);
-}
-reportTabs.forEach(button=>button.addEventListener('click',()=>{selectReportTab(button);rememberReportTab(button.dataset.homeReportTab)}));
-calendarTabKeys(reportTabs,tab=>{selectReportTab(tab);rememberReportTab(tab.dataset.homeReportTab)});
-function syncReportPanels(){if(mobileReports.matches){const saved=savedReportTab();selectReportTab(reportTabs.find(tab=>tab.dataset.homeReportTab===saved)||reportTabs.find(tab=>tab.classList.contains('active'))||reportTabs[0])}else{document.querySelectorAll('[data-home-report-panel]').forEach(panel=>panel.hidden=false);selectArchive(archiveTabs.find(tab=>tab.classList.contains('active'))?.dataset.archiveTab||'daily')}}
-if(mobileReports.addEventListener)mobileReports.addEventListener('change',syncReportPanels);else if(mobileReports.addListener)mobileReports.addListener(syncReportPanels);syncReportPanels();
-</script></body>
+  <script defer src="assets/site.js?v=d777025ee40d"></script>
+<script defer src="assets/home-calendar.js?v=d777025ee40d"></script></body>
 </html>

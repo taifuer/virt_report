@@ -13,9 +13,11 @@ RUN if [ "$DEBIAN_MIRROR" != "deb.debian.org" ]; then \
     && apt-get install -y --no-install-recommends curl git \
     && rm -rf /var/lib/apt/lists/*
 
-COPY . .
+COPY requirements.txt .
 RUN python -m pip install --no-cache-dir --index-url "$PIP_INDEX_URL" "pip==26.2.1" \
-    && python -m pip install --no-cache-dir --index-url "$PIP_INDEX_URL" .
+    && python -m pip install --no-cache-dir --index-url "$PIP_INDEX_URL" -r requirements.txt
+COPY . .
+RUN python -m pip install --no-cache-dir --index-url "$PIP_INDEX_URL" .
 
 EXPOSE 8090
 CMD ["virt-report", "--config", "/app/config.yaml", "serve", "--host", "0.0.0.0", "--port", "8090"]

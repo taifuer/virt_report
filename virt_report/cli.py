@@ -20,6 +20,7 @@ from uuid import uuid4
 from virt_report import __version__, coverage, db, search as search_index
 from virt_report.collectors import lore, lore_git, gitlab, hyperkitty, mailarchive, mbox
 from virt_report.config import Config, load_config
+from virt_report.report_archive import list_reports as _list_reports, navigation as _nav
 from virt_report.processing import threads
 from virt_report.locking import process_lock
 from virt_report.processing import topics
@@ -115,27 +116,6 @@ def _fetch_all_locked(conn, config: Config, since: datetime,
             "exit_code": {"success": 0, "partial": 3, "failed": 1}[status]}
 
 
-def _list_reports(conn, period: str) -> list[dict]:
-    rs = conn.execute(
-        "SELECT period_key, generated_at, item_count, model, content_json FROM reports "
-        "WHERE period=? ORDER BY period_key DESC", (period,),
-    ).fetchall()
-    result = []
-    for r in rs:
-        try:
-            content = json.loads(r["content_json"])
-        except (TypeError, ValueError):
-            continue
-        if content.get("fallback"):
-            continue
-        result.append({
-            "period_key": r["period_key"], "generated_at": r["generated_at"],
-            "item_count": r["item_count"] or 0, "model": r["model"],
-            "headline": content.get("headline", ""),
-        })
-    return result
-
-
 def _render_index(config: Config, conn) -> None:
     render.export_brand_assets(config.output_dir)
     ctx = render.build_home_context(
@@ -207,7 +187,7 @@ def _render_index(config: Config, conn) -> None:
     rows = conn.execute(
         "SELECT period,period_key,content_json FROM reports "
         "ORDER BY period,period_key"
-    ).fetchall()
+    )
     for row in rows:
         try:
             raw_content = json.loads(row["content_json"])
@@ -222,6 +202,8 @@ def _render_index(config: Config, conn) -> None:
         render.render_report(
             config, content, nav=_nav(conn, row["period"], row["period_key"])
         )
+    from virt_report.render.public_pages import export_discovery
+    export_discovery(config)
 
 
 def cmd_fetch(args, config: Config) -> int:
@@ -254,32 +236,6 @@ def _period_key(args, config: Config, period: str) -> str:
         first_of_month = now.replace(day=1)
         return periods.period_key_for("monthly", first_of_month - timedelta(days=1))
     return periods.period_key_for(period, now)
-
-
-def _nav(conn, period: str, key: str) -> dict:
-    """取同周期相邻已生成报告的导航 (prev/next)，无则对应项为 None。"""
-    def adjacent(operator: str, direction: str):
-        rows = conn.execute(
-            f"SELECT period_key,content_json FROM reports WHERE period=? "
-            f"AND period_key{operator}? ORDER BY period_key {direction}",
-            (period, key),
-        ).fetchall()
-        for row in rows:
-            try:
-                if not json.loads(row["content_json"]).get("fallback"):
-                    return row
-            except (TypeError, ValueError):
-                continue
-        return None
-
-    prev = adjacent("<", "DESC")
-    nxt = adjacent(">", "ASC")
-    def item(r):
-        if not r:
-            return None
-        k = r["period_key"]
-        return {"label": periods.label(period, k), "url": f"{period}/{k}.html"}
-    return {"prev": item(prev), "next": item(nxt)}
 
 
 def _run_period(args, config: Config, period: str) -> int:

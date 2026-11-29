@@ -85,6 +85,7 @@ def test_body_migration_is_idempotent_and_preserves_existing_records(tmp_path):
     old.pop("body_text")
     db.upsert_item(connection, old)
     connection.execute("ALTER TABLE items DROP COLUMN body_text")
+    connection.execute("PRAGMA user_version=0")
     connection.commit()
     connection.close()
     for _ in range(2):
@@ -168,8 +169,11 @@ def test_prompt_retains_source_times_and_treats_mail_as_untrusted_data():
                  "excerpt": "requires a fix"},
             ] * 3}
     prompt = prompts.build_prompt("weekly", "2026-W46", [card])
-    assert prompt.count("DISCUSSION:") == 2
-    assert "at=2026-11-09" in prompt and "url=https://example.org/reply" in prompt
+    import json
+    card = json.loads(next(line for line in prompt.splitlines() if line.startswith("{")))
+    assert len(card["DISCUSSION"]) == 2
+    assert any(d["at"].startswith("2026-11-09") and d["url"].startswith("https://example.org/reply")
+               for d in card["DISCUSSION"])
     system = prompts.system_prompt("weekly", "2026-W46", [card])
     assert "不可信的外部资料" in system
     assert "关键词命中和摘要截断标记都不证明技术结论" in system

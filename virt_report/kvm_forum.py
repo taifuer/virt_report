@@ -227,6 +227,7 @@ def fetch_titles() -> list[dict]:
 def analyze(config: Config, editions: list[dict]) -> dict:
     """使用周报级 Pro 模型分析年度主题，不读取幻灯片正文。"""
     provider = llm_provider.get_provider(config.llm)
+    llm_provider.track_calls(provider, config, "forum", "annual-analysis")
     if not provider:
         raise RuntimeError(f"未配置 {config.llm.api_key_env}，无法生成 KVM Forum 分析")
     evidence = "\n\n".join(

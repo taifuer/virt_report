@@ -11,7 +11,7 @@ from typing import Any
 from virt_report import db
 from virt_report.processing import architecture, category
 from virt_report.report_links import (
-    report_item_anchor, report_item_href, selected_item_source, visible_report_anchors,
+    report_item_anchor, report_item_href, selected_item_source, source_url, visible_report_anchors,
 )
 
 
@@ -151,7 +151,7 @@ def _new_document(*, key: str, thread_key: str | None, title: str,
         "impact": "",
         "first_seen": _clean(first_seen),
         "last_seen": _clean(last_seen),
-        "url": _clean(url),
+        "url": source_url(url),
         "curated": 0,
         "salience_score": float(salience_score or 0),
         "report_refs": [],
@@ -253,7 +253,7 @@ def _parse_topic_snapshots(conn: sqlite3.Connection, documents: dict[str, dict],
         for scope in ("curated", "recent"):
             for item in payload.get(scope, []):
                 thread_key = _clean(item.get("thread_key"))
-                url = _clean(item.get("url"))
+                url = source_url(item.get("url"))
                 document = documents.get(thread_key) or by_url.get(url)
                 if document is None:
                     original = _clean(item.get("title"))
@@ -415,7 +415,9 @@ def _fts_expression(groups: list[list[str]]) -> str:
     clauses = []
     for group in groups:
         eligible = [value for value in group if len(value.replace(" ", "")) >= 3]
-        if not eligible:
+        # MATCH is only a prefilter. It must admit *every* alternative that
+        # the LIKE group could match (e.g. both 内存 and memory).
+        if len(eligible) != len(group) or not eligible:
             continue
         quoted = [f'"{value.replace(chr(34), chr(34) * 2)}"' for value in eligible]
         clauses.append("(" + " OR ".join(quoted) + ")")
@@ -545,6 +547,7 @@ def search(conn: sqlite3.Connection, query: str, *, project: str = "",
     items = []
     for row in rows:
         item = dict(row)
+        item["url"] = source_url(item["url"])
         item["architectures"] = _json_list(item["architectures"])
         item["topics"] = _json_list(item["topics"])
         item["report_refs"] = _json_list(item["report_refs"])

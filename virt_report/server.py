@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import logging
 import re
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
@@ -14,7 +16,10 @@ from zoneinfo import ZoneInfo
 
 from virt_report import __version__, access, db, search as search_index
 from virt_report.config import Config
+from virt_report.report_archive import PUBLISHED_REPORT_SQL as _PUBLISHED_REPORT_SQL
+from virt_report.report_archive import list_reports as _list_reports, navigation as _nav
 from virt_report.render import render
+from virt_report.render import public_pages
 from virt_report.processing import topics
 from virt_report.summarize import report as report_builder
 from virt_report.summarize import periods
@@ -27,25 +32,6 @@ _MECHANISM_ROUTE = re.compile(r"^/mechanisms/([a-z0-9-]+)\.html$")
 _FORUM_REVIEW_ROUTE = re.compile(r"^/kvm-forum/([0-9]{4})\.html$")
 READINESS_MAX_AGE_HOURS = 12
 _REPORT_TYPE_NAMES = {"daily": "日报", "weekly": "周报", "monthly": "月报"}
-# Keep JSON parsing inside SQLite for archive/navigation queries. CASE guards
-# malformed/non-object documents; fallback follows Python's JSON truthiness.
-_PUBLISHED_REPORT_SQL = """
-CASE WHEN json_valid(content_json) THEN
-  CASE WHEN json_type(content_json) = 'object' THEN
-    CASE json_type(content_json, '$.fallback')
-      WHEN 'true' THEN 0
-      WHEN 'integer' THEN json_extract(content_json, '$.fallback') = 0
-      WHEN 'real' THEN json_extract(content_json, '$.fallback') = 0
-      WHEN 'text' THEN length(CAST(json_extract(content_json, '$.fallback') AS BLOB)) = 0
-      WHEN 'array' THEN NOT EXISTS (SELECT 1 FROM json_each(content_json, '$.fallback'))
-      WHEN 'object' THEN NOT EXISTS (SELECT 1 FROM json_each(content_json, '$.fallback'))
-      ELSE 1
-    END
-  ELSE 0 END
-ELSE 0 END
-"""
-
-
 def _published_content(row) -> dict | None:
     """解析正式报告；历史 fallback 行不再视为已发布内容。"""
     if not row:
@@ -114,24 +100,6 @@ def _generation_states(conn, period: str,
     return result
 
 
-def _list_reports(conn, period: str) -> list[dict]:
-    rows = conn.execute(
-        "SELECT period_key,generated_at,item_count,model,"
-        "CASE WHEN json_type(content_json, '$.headline') IS NULL THEN '\"\"' "
-        "ELSE json_quote(json_extract(content_json, '$.headline')) END AS headline_json "
-        f"FROM reports WHERE period=? AND ({_PUBLISHED_REPORT_SQL}) "
-        "ORDER BY period_key DESC", (period,),
-    ).fetchall()
-    result = []
-    for row in rows:
-        item = {key: row[key] for key in (
-            "period_key", "generated_at", "item_count", "model"
-        )}
-        item["headline"] = json.loads(row["headline_json"])
-        result.append(item)
-    return result
-
-
 def _index_context(conn, timezone: str = "Asia/Shanghai") -> dict:
     reports = {period: _list_reports(conn, period)
                for period in ("daily", "weekly", "monthly")}
@@ -143,28 +111,6 @@ def _index_context(conn, timezone: str = "Asia/Shanghai") -> dict:
         for period in ("daily", "weekly", "monthly")
     }
     return context
-
-
-def _nav(conn, period: str, key: str) -> dict:
-    def adjacent(operator: str, direction: str):
-        return conn.execute(
-            f"SELECT period_key FROM reports WHERE period=? "
-            f"AND period_key{operator}? AND ({_PUBLISHED_REPORT_SQL}) "
-            f"ORDER BY period_key {direction} LIMIT 1",
-            (period, key),
-        ).fetchone()
-
-    previous = adjacent("<", "DESC")
-    following = adjacent(">", "ASC")
-
-    def item(row):
-        if not row:
-            return None
-        period_key = row["period_key"]
-        labels = {"daily": period_key, "weekly": period_key, "monthly": period_key}
-        return {"label": labels[period], "url": f"{period}/{period_key}.html"}
-
-    return {"prev": item(previous), "next": item(following)}
 
 
 def _readiness(conn, config: Config) -> dict:
@@ -236,6 +182,29 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
     """创建绑定项目配置的请求处理器。"""
     initialized = _database_initialized
     initialization_lock = Lock()
+    login_budget = access.LoginBudget()
+    brand_assets = {
+        "/favicon-32.png": ("favicon-32.png", "image/png"),
+        "/favicon.ico": ("favicon.ico", "image/x-icon"),
+        "/assets/brand-mark.png": ("brand-mark.png", "image/png"),
+        "/assets/github-mark.svg": ("github-mark.svg", "image/svg+xml"),
+        "/assets/site.css": ("site.css", "text/css; charset=utf-8"),
+        "/assets/site.js": ("site.js", "text/javascript; charset=utf-8"),
+        "/assets/home-calendar.js": ("home-calendar.js", "text/javascript; charset=utf-8"),
+        **{f"/assets/{name}": (name, {
+            ".css": "text/css; charset=utf-8",
+            ".js": "text/javascript; charset=utf-8",
+            ".svg": "image/svg+xml",
+        }[Path(name).suffix]) for name in (
+            render.MECHANISM_ASSET_NAMES + render.SEARCH_ASSET_NAMES + render.FORUM_ASSET_NAMES
+            + render.INDUSTRY_ASSET_NAMES
+        )},
+    }
+
+    @lru_cache(maxsize=len(brand_assets))
+    def asset(filename: str) -> tuple[bytes, str]:
+        body = (render.ASSETS_DIR / filename).read_bytes()
+        return body, '"' + hashlib.sha256(body).hexdigest() + '"'
 
     def open_database():
         # Direct make_handler users retain lazy initialization; editorial and
@@ -250,6 +219,7 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
         return db.connect_readonly(config.db_path)
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 15
         server_version = f"virt-report/{__version__}"
 
         def version_string(self) -> str:
@@ -271,13 +241,26 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
             if not access_key:
                 self._send(503, "<h1>运行状态尚未配置访问密钥</h1>")
                 return
+            lengths = self.headers.get_all("Content-Length", [])
+            if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,18}", lengths[0]) or "Transfer-Encoding" in self.headers:
+                self._send(400, "无效的请求长度")
+                return
+            length = int(lengths[0])
+            if length > 4096:
+                self._send(413, "请求过大")
+                return
+            peer = self.client_address[0]
+            retry_after = login_budget.reserve(peer)
+            if retry_after:
+                self._send(429, "请稍后重试", extra_headers={"Retry-After": str(retry_after)})
+                return
             try:
-                length = min(int(self.headers.get("Content-Length", "0")), 4096)
                 form = parse_qs(self.rfile.read(length).decode("utf-8"))
                 supplied = form.get("access_key", [""])[0]
             except (TypeError, ValueError, UnicodeDecodeError):
                 supplied = ""
             if access.is_authorized({"Authorization": f"Bearer {supplied}"}, access_key):
+                login_budget.clear(peer)
                 ttl = config.metrics_access.session_ttl_hours
                 token = access.issue_session(access_key, ttl)
                 self._send(303, "", extra_headers={
@@ -292,10 +275,24 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
                   content_type: str = "text/html; charset=utf-8",
                   extra_headers: dict[str, str] | None = None,
                   cache_control: str = "no-cache") -> None:
+            path = urlsplit(self.path).path
+            private = path in {"/metrics", "/metrics/", "/metrics.html", "/metrics/login",
+                               "/api/status", "/api/metrics"}
+            if status == 404 and content_type.startswith("text/html") and not path.startswith("/assets/"):
+                body = render.render_not_found(config)
+            if status == 200 and isinstance(body, str) and content_type.startswith("text/html") and not private:
+                body = public_pages.document(body, path, config.render.site_url)
+                from virt_report.rss import is_not_modified
+                extra_headers = {**(extra_headers or {}), "ETag": '"' + hashlib.sha256(body.encode()).hexdigest() + '"'}
+                if is_not_modified(self.headers, extra_headers):
+                    body, status = "", 304
             payload = body if isinstance(body, bytes) else body.encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(payload)))
+            if status != 304:
+                self.send_header("Content-Length", str(len(payload)))
+            if private:
+                cache_control = "private, no-store"
             self.send_header("Cache-Control", cache_control)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
@@ -304,7 +301,7 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
             self.send_header(
                 "Content-Security-Policy",
                 "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                "script-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                "script-src 'self'; img-src 'self' data:; "
                 "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; "
                 "form-action 'self'",
             )
@@ -332,6 +329,34 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
             parsed = urlsplit(self.path)
             path = parsed.path
             query = parse_qs(parsed.query)
+            if path in ("/api/status", "/api/metrics", "/metrics.html", "/metrics", "/metrics/") and (
+                self.headers.get("Authorization", "").startswith("Bearer ")
+            ):
+                peer = self.client_address[0]
+                delay = login_budget.reserve(peer)
+                if delay:
+                    self._send(429, '{"error":"rate_limited"}', head_only, "application/json; charset=utf-8",
+                               {"Retry-After": str(delay)})
+                    return
+                if access.is_authorized(self.headers, config.metrics_access.access_key):
+                    login_budget.clear(peer)
+            if path == "/robots.txt":
+                self._send(200, public_pages.robots(config.render.site_url), head_only, "text/plain; charset=utf-8")
+                return
+            if path == "/sitemap.xml" and config.render.site_url:
+                from virt_report import industry, kvm_forum, mechanisms
+                paths = ["/", *public_pages.LANDINGS, *public_pages.ARCHIVES,
+                         "industry/overview", "industry/archive"]
+                paths.extend("topics/" + row[0] for row in topics.TOPIC_RULES)
+                paths.extend("mechanisms/" + a["slug"] for a in mechanisms.articles())
+                paths.extend(e["review"]["path"] for e in kvm_forum.load_content()[0] if e.get("review"))
+                paths.extend("industry/" + issue["week"] for issue in industry.issues(config))
+                with closing(open_database()) as conn:
+                    paths.extend(f"{p}/{key}" for p, key in conn.execute(
+                        f"SELECT period,period_key FROM reports WHERE ({_PUBLISHED_REPORT_SQL})"))
+                self._send(200, public_pages.sitemap(config.render.site_url, paths), head_only,
+                           "application/xml; charset=utf-8", cache_control="public, max-age=300")
+                return
             if path == "/healthz":
                 try:
                     with closing(open_database()) as conn:
@@ -349,35 +374,31 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
                 self._send(status, json.dumps(public_payload, ensure_ascii=False), head_only,
                            "application/json; charset=utf-8")
                 return
-            brand_assets = {
-                "/favicon-32.png": ("favicon-32.png", "image/png"),
-                "/favicon.ico": ("favicon.ico", "image/x-icon"),
-                "/assets/brand-mark.png": ("brand-mark.png", "image/png"),
-                "/assets/github-mark.svg": ("github-mark.svg", "image/svg+xml"),
-                "/assets/site.css": ("site.css", "text/css; charset=utf-8"),
-                "/assets/site.js": ("site.js", "text/javascript; charset=utf-8"),
-                **{f"/assets/{name}": (name, {
-                    ".css": "text/css; charset=utf-8",
-                    ".js": "text/javascript; charset=utf-8",
-                    ".svg": "image/svg+xml",
-                }[Path(name).suffix]) for name in (
-                    render.MECHANISM_ASSET_NAMES + render.SEARCH_ASSET_NAMES + render.FORUM_ASSET_NAMES
-                    + render.INDUSTRY_ASSET_NAMES
-                )},
-            }
             if path in brand_assets:
+                from virt_report.rss import is_not_modified
                 filename, content_type = brand_assets[path]
-                body = (render.ASSETS_DIR / filename).read_bytes()
+                body, etag = asset(filename)
                 cache_control = (
                     "public, max-age=31536000, immutable"
-                    if filename in {"site.css", "site.js", *render.MECHANISM_ASSET_NAMES,
-                                    *render.SEARCH_ASSET_NAMES, *render.FORUM_ASSET_NAMES, *render.INDUSTRY_ASSET_NAMES}
-                    else "public, max-age=3600"
+                    if query.get("v") else "public, max-age=0, must-revalidate"
                 )
+                headers = {"ETag": etag}
+                unchanged = is_not_modified(self.headers, headers)
                 self._send(
-                    200, body, head_only, content_type,
+                    304 if unchanged else 200, b"" if unchanged else body, head_only, content_type,
+                    extra_headers=headers,
                     cache_control=cache_control,
                 )
+                return
+            match = re.fullmatch(r"/assets/lab-([a-z0-9-]{1,80})-([a-f0-9]{16})\.js", path)
+            if match:
+                from virt_report.render import data_assets
+                payload = data_assets.article(match[1])
+                if payload and path == "/assets/" + payload[0]:
+                    self._send(200, payload[1], head_only, "text/javascript; charset=utf-8",
+                               cache_control="public, max-age=31536000, immutable")
+                else:
+                    self._send(404, "资源不存在", head_only)
                 return
             if path in ("/api/status", "/api/metrics"):
                 if not access.is_authorized(self.headers, config.metrics_access.access_key):
@@ -396,6 +417,10 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
                     payload = build_metrics(conn, config)
                 self._send(200, json.dumps(payload, ensure_ascii=False), head_only,
                            "application/json; charset=utf-8")
+                return
+            if path == "/industry/feed.xml":
+                from virt_report import rss
+                self._send_feed(rss.industry_feed(config), head_only)
                 return
             if path in ("/feed.xml", "/daily/feed.xml", "/weekly/feed.xml",
                         "/monthly/feed.xml"):
@@ -439,6 +464,9 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
                 self._send(200 if html is not None else 404, html or "<h1>404</h1><p>该期不存在。</p>", head_only)
                 return
             mechanism_match = _MECHANISM_ROUTE.fullmatch(path)
+            if path in ("/mechanisms", "/mechanisms/"):
+                self._send(308, "", head_only, extra_headers={"Location": "/mechanisms.html"})
+                return
             if path in ("/kvm", "/kvm/", "/kvm/index.html", "/kvm.html"):
                 self._send(308, "", head_only, extra_headers={
                     "Location": "/mechanisms.html#kvm-internals",
@@ -454,7 +482,7 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
                         "Location": f"/mechanisms/{redirect['target']}.html" + (f"?{query}" if query else ""),
                     })
                     return
-                html = render.render_mechanisms_html(config, slug)
+                html = render.render_mechanisms_html(config, slug, external_data=True)
                 self._send(200 if html else 404, html or "Not found", head_only)
                 return
             if path in ("/versions", "/versions/", "/versions.html"):
@@ -626,8 +654,10 @@ def serve(config: Config, host: str = "127.0.0.1", port: int = 8090) -> None:
         (host, port), make_handler(config, _database_initialized=True),
     )
     log.info("virt-report 服务已启动: http://%s:%d", host, port)
+    from virt_report.service import stop_on_sigterm
     try:
-        server.serve_forever()
+        with stop_on_sigterm():
+            server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:

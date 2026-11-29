@@ -9,9 +9,11 @@ import shutil
 import sqlite3
 import stat
 import tempfile
-from contextlib import closing
+from contextlib import ExitStack, closing
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+
+from virt_report.locking import process_lock
 
 
 def sha256_file(path: Path) -> str:
@@ -168,7 +170,12 @@ def restore_database(db_path: Path, archive: Path, *, expected_sha256: str | Non
         raise RuntimeError("备份文件 SHA-256 校验失败")
     db_path.parent.mkdir(parents=True, exist_ok=True)
     previous: Path | None = None
-    with tempfile.TemporaryDirectory(dir=db_path.parent) as temp_dir:
+    with ExitStack() as locks, tempfile.TemporaryDirectory(dir=db_path.parent) as temp_dir:
+        for name in ("scheduler.lock", "fetch.lock", "backup.lock"):
+            lock = db_path.parent / name
+            if lock.is_symlink() or lock.resolve() in (db_path.resolve(), archive):
+                raise ValueError(f"恢复锁路径无效: {lock}")
+            locks.enter_context(process_lock(lock))
         restored = Path(temp_dir) / "restored.db"
         with gzip.open(archive, "rb") as src, restored.open("wb") as dst:
             shutil.copyfileobj(src, dst, length=1024 * 1024)
@@ -181,7 +188,22 @@ def restore_database(db_path: Path, archive: Path, *, expected_sha256: str | Non
             raise RuntimeError(f"备份数据库完整性检查失败: {result}")
         if db_path.exists():
             previous, _digest = backup_database(db_path)
-        for suffix in ("-wal", "-shm"):
-            Path(str(db_path) + suffix).unlink(missing_ok=True)
+            # Let SQLite recover/checkpoint the *old* database itself. Closing
+            # the last connection in DELETE mode leaves a standalone, valid
+            # database even if the subsequent rename fails.
+            with closing(sqlite3.connect(str(db_path), timeout=0)) as original:
+                if original.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
+                    raise RuntimeError("请先停止数据库读写进程，再恢复备份")
+                original.execute("BEGIN EXCLUSIVE")
+                original.rollback()
+        if any(Path(str(db_path) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")):
+            raise RuntimeError("数据库仍有活动日志，请离线恢复")
+        with restored.open("rb") as stream:
+            os.fsync(stream.fileno())
         os.replace(restored, db_path)
+        directory_fd = os.open(db_path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
     return previous, actual_sha256

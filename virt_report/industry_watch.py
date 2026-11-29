@@ -286,6 +286,7 @@ def _propose(config: Config, material: dict, draft: dict) -> dict:
     from virt_report.summarize import llm_provider
 
     provider = llm_provider.get_provider(config.llm)
+    llm_provider.track_calls(provider, config, "industry", material["start"])
     if provider is None:
         raise ValueError("未配置模型；联网资料已保存，可人工撰写")
     usable = {c["id"]: c for c in material["candidates"] if c["evidence"] in {"原文节选", "公告行"}

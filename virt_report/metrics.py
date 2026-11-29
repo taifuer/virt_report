@@ -85,10 +85,11 @@ def build_metrics(conn: sqlite3.Connection, config: Config) -> dict:
         return cost
 
     fallback_count = 0
+    accounted_calls = set()
     rows = conn.execute(
         "SELECT period,period_key,generated_at,model,content_json FROM reports "
         "ORDER BY generated_at DESC"
-    ).fetchall()
+    )
     for row in rows:
         try:
             content = json.loads(row["content_json"])
@@ -100,6 +101,7 @@ def build_metrics(conn: sqlite3.Connection, config: Config) -> dict:
             report_counts[row["period"]] += 1
         usage = content.get("llm_usage") or {}
         snapshots = content.get("llm_calls") or []
+        accounted_calls.update(call["call_id"] for call in snapshots if call.get("call_id"))
         request_model = content.get("llm_requested_model") or row["model"] or ""
         cost = (add_usage(
                     request_model, usage, report_call=True,
@@ -111,7 +113,8 @@ def build_metrics(conn: sqlite3.Connection, config: Config) -> dict:
                  "generated_at": row["generated_at"], "model": row["model"],
                  "fallback": fallback, "requested_model": request_model,
                  "response_models": content.get("llm_response_models") or [], **cost}
-        report_rows.append(entry)
+        if len(report_rows) < 30:
+            report_rows.append(entry)
     analyses = []
     try:
         from virt_report.kvm_forum import ANALYSIS_PATH
@@ -120,9 +123,16 @@ def build_metrics(conn: sqlite3.Connection, config: Config) -> dict:
         if usage:
             model = analysis.get("model") or config.llm.weekly_model
             cost = add_usage(model, usage, snapshots=analysis.get("llm_calls"))
+            accounted_calls.update(call["call_id"] for call in analysis.get("llm_calls", []) if call.get("call_id"))
             analyses.append({"name": "KVM Forum 2010—2025", "model": model, **cost})
     except (FileNotFoundError, TypeError, ValueError):
         pass
+    # Published snapshots (including legacy estimates) are already counted.
+    # The ledger adds unpublished, superseded and interrupted attempts exactly once.
+    for call_id, raw in conn.execute("SELECT call_id,snapshot_json FROM llm_call_logs"):
+        if call_id not in accounted_calls:
+            call = json.loads(raw)
+            add_usage(call["requested_model"], {}, snapshots=[call])
     for totals in model_totals.values():
         totals["estimated_cost_cny"] = round(totals["estimated_cost_cny"], 4)
     return {

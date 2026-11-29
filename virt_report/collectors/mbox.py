@@ -9,12 +9,17 @@ from __future__ import annotations
 import logging
 import mailbox
 import re
+import shutil
 import sqlite3
+import tempfile
+from contextlib import closing
 from datetime import datetime, timezone
 from email.header import decode_header, make_header
 from email.utils import getaddresses, parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import quote
+
+import requests
 
 from virt_report import db
 from virt_report.config import PROJECT_ROOT
@@ -108,57 +113,67 @@ def _set_mtime(dest: Path, last_modified: str | None) -> None:
         pass
 
 
-def _replace_cache(dest: Path, content: bytes, last_modified: str | None) -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    temporary = dest.with_suffix(dest.suffix + ".tmp")
-    temporary.write_bytes(content)
-    temporary.replace(dest)
-    _set_mtime(dest, last_modified)
+def _sync_response(response, dest: Path, start: int | None) -> bool:
+    """Stage and validate a complete response before changing the usable cache."""
+    size = dest.stat().st_size if dest.exists() else 0
+    expected = None
+    identity = response.headers.get("Content-Encoding", "identity").lower() == "identity"
+    if response.status_code == 206:
+        match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
+        if start is None or not identity or not match:
+            return False
+        first, last, total = map(int, match.groups())
+        if first != start or last + 1 != total or total < size:
+            return False
+        expected = total - first
+    elif response.status_code == 200:
+        start = None
+        if identity and response.headers.get("Content-Length"):
+            expected = int(response.headers["Content-Length"])
+    else:
+        return False
+
+    with tempfile.TemporaryDirectory(dir=dest.parent) as directory:
+        staged = Path(directory) / "mbox"
+        with staged.open("wb") as stream:
+            for chunk in response.iter_content(chunk_size=128 * 1024):
+                stream.write(chunk)
+        if expected is not None and staged.stat().st_size != expected:
+            return False
+        if start is None:
+            staged.replace(dest)
+        else:
+            with staged.open("rb") as addition, dest.open("r+b") as cache:
+                cache.seek(start)
+                if cache.read(size - start) != addition.read(size - start):
+                    return False
+                try:
+                    shutil.copyfileobj(addition, cache, 128 * 1024)
+                    cache.flush()
+                except OSError:
+                    cache.truncate(size)
+                    raise
+    _set_mtime(dest, response.headers.get("Last-Modified"))
+    return True
 
 
 def _download(base_url: str, ym: str, dest: Path) -> tuple[bool, bool]:
-    """同步月度 mbox；已有缓存时用尾部重叠校验后仅追加新增字节。"""
+    """同步月度 mbox；优先校验并追加增量，保留最后一次完整缓存。"""
     url = base_url.rstrip("/") + "/" + ym
-    if dest.exists():
-        local_size = dest.stat().st_size
-        start = max(0, local_size - RANGE_OVERLAP)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    starts = ([max(0, dest.stat().st_size - RANGE_OVERLAP)] if dest.exists() else []) + [None]
+    for start in starts:
+        headers = {"Accept-Encoding": "identity"}
+        if start is not None:
+            headers["Range"] = f"bytes={start}-"
         try:
-            response = base.http_get(
-                url, headers={"Range": f"bytes={start}-"}, retries=2
-            )
-            content_range = response.headers.get("Content-Range", "")
-            match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", content_range)
-            if response.status_code == 206 and match and int(match.group(1)) == start:
-                overlap = local_size - start
-                with dest.open("rb") as cached:
-                    cached.seek(start)
-                    old_tail = cached.read(overlap)
-                if response.content[:overlap] == old_tail:
-                    addition = response.content[overlap:]
-                    if addition:
-                        with dest.open("ab") as cached:
-                            cached.write(addition)
-                            cached.flush()
-                        log.info("mbox %s: Range 增量追加 %d bytes", ym, len(addition))
-                    else:
-                        log.info("mbox %s: Range 校验后无新增内容", ym)
-                    _set_mtime(dest, response.headers.get("Last-Modified"))
+            with closing(base.http_get(url, headers=headers, retries=2, stream=True)) as response:
+                if _sync_response(response, dest, start):
                     return True, True
-                log.warning("mbox %s: 远端前缀变化，回退完整下载", ym)
-            elif response.status_code == 200:
-                _replace_cache(dest, response.content,
-                               response.headers.get("Last-Modified"))
-                return True, True
-        except Exception as exc:
-            log.warning("mbox %s: Range 同步失败，尝试完整下载: %s", ym, exc)
-
-    try:
-        resp = base.http_get(url, retries=2)
-    except Exception as e:
-        log.warning("mbox %s: 下载失败 %s: %s", ym, url, e)
-        return dest.exists(), False  # 失败时若已有缓存则用缓存，但标记不完整
-    _replace_cache(dest, resp.content, resp.headers.get("Last-Modified"))
-    return True, True
+            log.warning("mbox %s: 下载内容与请求范围不符", ym)
+        except (OSError, ValueError, requests.RequestException) as exc:
+            log.warning("mbox %s: 下载失败: %s", ym, exc)
+    return dest.exists(), False
 
 
 def fetch(conn: sqlite3.Connection, source, *, since: datetime | None = None,
@@ -193,6 +208,7 @@ def fetch(conn: sqlite3.Connection, source, *, since: datetime | None = None,
             continue
 
         month_new = 0
+        pending = []
         for msg in mb:
             mid = _strip_mid(msg.get("Message-ID"))
             if not mid:
@@ -224,9 +240,13 @@ def fetch(conn: sqlite3.Connection, source, *, since: datetime | None = None,
                 "labels": [], **base.body_fields(body),
                 "raw_json": {"from": frm, "in_reply_to": in_reply_to},
             }
-            if db.upsert_item(conn, item):
-                month_new += 1
+            pending.append(item)
+            if len(pending) >= 100:
+                month_new += db.upsert_items(conn, pending)
+                pending.clear()
             existing.add(native_id)  # 防同次运行内重复
+        month_new += db.upsert_items(conn, pending)
+        mb.close()
         new_count += month_new
         log.info("mbox %s %s: %d new", project, ym, month_new)
 

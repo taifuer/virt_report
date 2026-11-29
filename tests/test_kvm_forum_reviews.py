@@ -13,7 +13,7 @@ import pytest
 
 from virt_report import kvm_forum, server
 from virt_report.config import Config, Render
-from virt_report.render import render
+from virt_report.render import public_pages, render
 
 
 class Links(HTMLParser):
@@ -302,9 +302,9 @@ def test_historical_reviews_distinguish_predictions_and_benchmark_conditions():
     assert '预测' in colo and 'COLO' in colo
 
 
-def _request(path, method='GET'):
+def _request(path, method='GET', request_headers=None):
     handler = object.__new__(server.make_handler(Config()))
-    handler.path, handler.headers, handler.wfile = path, {}, io.BytesIO()
+    handler.path, handler.headers, handler.wfile = path, request_headers or {}, io.BytesIO()
     statuses, headers = [], {}
     handler.send_response = statuses.append
     handler.send_header = lambda name, value: headers.__setitem__(name, value)
@@ -327,7 +327,11 @@ def test_review_routes_and_assets_work_without_database_or_network(monkeypatch, 
         assert bool(body) is (method == 'GET')
         if path.endswith('.css'):
             assert headers['Content-Type'] == 'text/css; charset=utf-8'
-            assert headers['Cache-Control'] == 'public, max-age=31536000, immutable'
+            assert headers['Cache-Control'] == 'public, max-age=0, must-revalidate'
+            status, versioned, _ = _request(path + '?v=1', method)
+            assert status == 200 and versioned['Cache-Control'] == 'public, max-age=31536000, immutable'
+            status, fresh, body = _request(path, method, {'If-None-Match': 'W/' + headers['ETag']})
+            assert status == 304 and not body and 'Content-Length' not in fresh
     assert _request('/kvm-forum/2027.html', method)[0] == 404
     assert _request('/kvm-forum/9999.html', method)[0] == 404
     assert server._FORUM_REVIEW_ROUTE.fullmatch('/kvm-forum/../2026.html') is None
@@ -342,9 +346,9 @@ def test_static_export_includes_reviews_and_all_required_assets(tmp_path):
     assert not (tmp_path / 'kvm-forum/2027.html').exists()
     for edition in editions:
         if edition.get('review'):
-            assert (tmp_path / edition['review']['path']).read_text() == render.render_kvm_forum_review_html(config, edition)
-    assert (tmp_path / 'kvm-forum/2026.html').read_text() == render.render_kvm_forum_review_html(
-        config, kvm_forum.get_review(2026))
+            path = edition['review']['path']
+            assert (tmp_path / path).read_text() == public_pages.document(
+                render.render_kvm_forum_review_html(config, edition), path, config.render.site_url, offline=True)
     for name in render.FORUM_ASSET_NAMES:
         assert (tmp_path / 'assets' / name).read_bytes() == (render.ASSETS_DIR / name).read_bytes()
     package = tomllib.loads((Path(__file__).resolve().parents[1] / 'pyproject.toml').read_text())

@@ -131,6 +131,10 @@ def test_mbox_download_appends_verified_range(tmp_path, monkeypatch):
         status_code = 206
         content = original + addition
         headers = {"Content-Range": f"bytes 0-{len(content)-1}/{len(content)}"}
+        def iter_content(self, chunk_size):
+            yield self.content
+        def close(self):
+            pass
 
     monkeypatch.setattr(base, "http_get", lambda *_args, **_kwargs: Response())
     assert mbox._download("https://example.test", "2026-07", dest) == (True, True)
@@ -145,8 +149,12 @@ def test_mbox_download_falls_back_when_prefix_changed(tmp_path, monkeypatch):
         status_code = 206
         content = b"different"
         headers = {"Content-Range": "bytes 0-8/9"}
+        def iter_content(self, chunk_size):
+            yield self.content
+        def close(self):
+            pass
 
-    class FullResponse:
+    class FullResponse(RangeResponse):
         status_code = 200
         content = b"replacement"
         headers = {}
@@ -831,7 +839,7 @@ def test_report_generated_date_uses_site_timezone():
     assert ".pagination .pagination-button{min-height:42px}" in css
     assert (f'<link rel="stylesheet" href="assets/site.css?v='
             f'{html_render.ASSET_VERSION}">') in home
-    assert (f'<script src="assets/site.js?v={html_render.ASSET_VERSION}"></script>'
+    assert (f'<script defer src="assets/site.js?v={html_render.ASSET_VERSION}"></script>'
             in home)
     assert home.count('data-back-to-top') == 1
     assert ('class="back-to-top" type="button" data-back-to-top '
@@ -1065,9 +1073,11 @@ def test_home_mobile_uses_one_report_switch_and_visible_archive():
     assert "data-mobile-archive-toggle" not in page
     assert ".report-card:nth-child(n+6)" not in css
     assert "scrollbar-width:thin" in css
-    assert "if(mobileReports.matches)selectArchive(button.dataset.homeReportTab)" in page
-    assert "sessionStorage.getItem(reportTabStorageKey)" in page
-    assert "sessionStorage.setItem(reportTabStorageKey,type)" in page
+    assert "assets/home-calendar.js?v=" in page
+    script = (html_render.ASSETS_DIR / "home-calendar.js").read_text()
+    assert "if(mobileReports.matches)selectArchive(button.dataset.homeReportTab)" in script
+    assert "sessionStorage.getItem(reportTabStorageKey)" in script
+    assert "sessionStorage.setItem(reportTabStorageKey,type)" in script
 
 
 def test_topic_public_layers_use_curated_and_recent_report_evidence(tmp_db):

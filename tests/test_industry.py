@@ -9,7 +9,7 @@ import pytest
 
 from virt_report import cli, industry, industry_watch as watch, scheduler, server
 from virt_report.config import Config, Render, Storage
-from virt_report.render import render
+from virt_report.render import public_pages, render
 from virt_report.versions import Document
 
 
@@ -103,8 +103,9 @@ def test_only_reviewed_editions_are_exported_and_retry_is_safe(config):
     pages = {p.stem: p.read_text() for p in paths}
     assert pages["index"] == pages["2025-W02"] and empty["lead"] in pages["index"]
     assert 'rel="prev" href="2025-W01.html"' in pages["index"] and 'rel="next"' not in pages["index"]
-    assert pages["2025-W01"] == render.render_industry_html(config, "2025-W01")
-    assert pages["overview"] == render.render_industry_html(config, "overview")
+    for page in ("2025-W01", "overview"):
+        assert pages[page] == public_pages.document(render.render_industry_html(config, page),
+                                                     f"industry/{page}.html", config.render.site_url, offline=True)
     assert pages["archive"].index("2025-W02.html") < pages["archive"].index("2025-W01.html")
     assert all("私有未发布" not in html for html in pages.values())
     assert (config.output_dir / "assets/industry.css").is_file() and not config.db_path.exists()
@@ -161,7 +162,8 @@ def test_overview_is_available_without_editions_or_a_database(config, monkeypatc
         monkeypatch.setattr(industry, name, unexpected)
     html = render.render_industry_html(config, "overview")
     snapshot = Path(__file__).parents[1] / "site" / "industry" / "overview.html"
-    assert snapshot.read_text(encoding="utf-8") == html
+    assert snapshot.read_text(encoding="utf-8") == public_pages.document(
+        html, "industry/overview.html", "https://virt.taifua.com", offline=True)
     article, = Document(html).root.find("article")
     assert article.find("h1")[0].text() == "虚拟化业界概览"
     header, = article.find("header")
@@ -291,7 +293,8 @@ def test_pager_follows_published_weeks_across_gaps_and_iso_years(config):
     for page, prev, nxt in [("index", middle, None), (new, middle, None),
                             (middle, old, new), (old, None, middle)]:
         html = pages[page]
-        assert html == render.render_industry_html(config, page)
+        assert html == public_pages.document(render.render_industry_html(config, page), f"industry/{page}.html",
+                                             config.render.site_url, offline=True)
         assert html.index('class="industry-points"') < html.index('class="industry-issue-nav"') < html.index('class="industry-sources"')
         article, = Document(html).root.find("article")
         nav, = article.find("nav")
@@ -470,7 +473,8 @@ def test_bundled_edition_and_static_snapshot_agree(week):
     editions = [industry.prepare(json.loads(p.read_text())) for p in industry.BUNDLED.glob("*.json")]
     ready = next(ed for ed in editions if ed["week"] == week)
     html = render.render_industry_html(cfg, week, editions=editions)
-    assert (Path(__file__).parents[1] / "site" / "industry" / f"{week}.html").read_text() == html
+    assert (Path(__file__).parents[1] / "site" / "industry" / f"{week}.html").read_text() == public_pages.document(
+        html, f"industry/{week}.html", "https://virt.taifua.com", offline=True)
     links = [a for a in Document(html).root.find("a") if a.attrs.get("class") == "industry-ref"]
     assert {a.attrs["href"] for a in links} == {s["url"] for s in ready["sources"]}
     if week == "2026-W47":

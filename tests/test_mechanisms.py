@@ -395,6 +395,7 @@ def test_editorial_routes_do_not_open_database(monkeypatch, path, status, marker
     monkeypatch.setattr(server.db, "connect", forbidden)
     handler_type = server.make_handler(Config())
     handler = object.__new__(handler_type)
+    handler.headers = {}
     handler.path = path
     responses = []
     handler._send = lambda code, body, *_args, **_kwargs: responses.append((code, body))

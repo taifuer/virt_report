@@ -1,3 +1,8 @@
+(() => {
+'use strict';
+const archiveTabs=[...document.querySelectorAll('[data-archive-tab]')];
+const archivePanels=[...document.querySelectorAll('[data-archive-panel]')];
+const reportLabels={daily:'日报',weekly:'周报',monthly:'月报'};
 // Only published period keys are embedded; browsing never makes a request.
 const calendarIndex=JSON.parse(document.getElementById('report-calendar-index').textContent);
 const calendarDates=new Set(calendarIndex.daily);
@@ -87,3 +92,30 @@ document.querySelectorAll('[data-calendar-shift]').forEach(button=>button.addEve
   try{sessionStorage.setItem(calendarStorageKey,JSON.stringify(calendarPages))}catch(error){}
 }));
 Object.keys(calendarPages).forEach(drawCalendar);
+function selectArchive(type){
+  archiveTabs.forEach(tab=>{const on=tab.dataset.archiveTab===type;tab.classList.toggle('active',on);tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1});
+  const labelPrefix=window.matchMedia('(max-width:620px)').matches?'home-report-tab-':'calendar-tab-';
+  archivePanels.forEach(panel=>{panel.hidden=panel.dataset.archivePanel!==type;panel.setAttribute('aria-labelledby',labelPrefix+panel.dataset.archivePanel)});
+  const label=document.querySelector('[data-mobile-archive-label]');if(label)label.textContent=reportLabels[type]||'';
+}
+archiveTabs.forEach(button=>button.addEventListener('click',()=>selectArchive(button.dataset.archiveTab)));
+function calendarTabKeys(tabs,select){tabs.forEach((tab,index)=>tab.addEventListener('keydown',event=>{
+  const target=event.key==='ArrowRight'?(index+1)%tabs.length:event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:event.key==='Home'?0:event.key==='End'?tabs.length-1:-1;
+  if(target<0)return;event.preventDefault();select(tabs[target]);tabs[target].focus();
+}))}
+calendarTabKeys(archiveTabs,tab=>selectArchive(tab.dataset.archiveTab));
+const reportTabs=[...document.querySelectorAll('[data-home-report-tab]')];
+const mobileReports=window.matchMedia('(max-width:620px)');
+const reportTabStorageKey='virt-report:home-report-tab';
+function savedReportTab(){try{return sessionStorage.getItem(reportTabStorageKey)}catch(error){return null}}
+function rememberReportTab(type){try{sessionStorage.setItem(reportTabStorageKey,type)}catch(error){}}
+function selectReportTab(button){
+  reportTabs.forEach(tab=>{const on=tab===button;tab.classList.toggle('active',on);tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1});
+  document.querySelectorAll('[data-home-report-panel]').forEach(panel=>{const on=panel.dataset.homeReportPanel===button.dataset.homeReportTab;panel.classList.toggle('mobile-active',on);panel.hidden=mobileReports.matches&&!on});
+  if(mobileReports.matches)selectArchive(button.dataset.homeReportTab);
+}
+reportTabs.forEach(button=>button.addEventListener('click',()=>{selectReportTab(button);rememberReportTab(button.dataset.homeReportTab)}));
+calendarTabKeys(reportTabs,tab=>{selectReportTab(tab);rememberReportTab(tab.dataset.homeReportTab)});
+function syncReportPanels(){if(mobileReports.matches){const saved=savedReportTab();selectReportTab(reportTabs.find(tab=>tab.dataset.homeReportTab===saved)||reportTabs.find(tab=>tab.classList.contains('active'))||reportTabs[0])}else{document.querySelectorAll('[data-home-report-panel]').forEach(panel=>panel.hidden=false);selectArchive(archiveTabs.find(tab=>tab.classList.contains('active'))?.dataset.archiveTab||'daily')}}
+if(mobileReports.addEventListener)mobileReports.addEventListener('change',syncReportPanels);else if(mobileReports.addListener)mobileReports.addListener(syncReportPanels);syncReportPanels();
+})();

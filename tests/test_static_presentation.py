@@ -8,6 +8,7 @@ from scripts.refresh_static_presentation import (
     refresh_report_html, refresh_topic_html,
 )
 from virt_report.report_links import report_item_anchor
+from virt_report.render import public_pages
 
 
 def test_snapshot_refresh_adds_stable_targets_and_preserves_report_prose():
@@ -160,7 +161,8 @@ def test_topic_and_conference_snapshots_use_current_shared_header():
                      "academic-conferences.html", "conference-papers.html", "kvm-forum.html",
                      "kvm-forum/2026.html"):
         html = (site / relative).read_text(encoding="utf-8")
-        assert refresh_page_chrome(html, relative, "virt-report") == html, relative
+        assert public_pages.document(refresh_page_chrome(html, relative, "virt-report"),
+                                     relative, "https://virt.taifua.com", offline=True) == html, relative
 
 
 def test_static_pages_share_the_industry_link_and_footer():
@@ -194,9 +196,9 @@ def test_static_pages_share_the_industry_link_and_footer():
         assert '<span class="foot-copyright">© 2026 ' in footer, path
         links = [node for node in Document(footer).nodes if node.tag == "a"]
         assert [node.attrs["href"] for node in links] == [
-            "https://taifua.com/", "https://github.com/taifuer/virt_report", f"{root}metrics.html"], path
+            "https://taifua.com/", "https://github.com/taifuer/virt_report", "https://virt.taifua.com/metrics.html"], path
         assert links[1].attrs["aria-label"] == "GitHub 仓库", path
         assert f'src="{root}assets/github-mark.svg?v=' in footer, path
         assert "数据来源：上游社区" not in footer, path
-        assert f'<span class="foot-note"><a href="{root}metrics.html">运行状态</a></span>' in footer, path
+        assert '<span class="foot-note"><a href="https://virt.taifua.com/metrics.html">运行状态</a></span>' in footer, path
         assert "虚拟化社区动态。" not in footer, path

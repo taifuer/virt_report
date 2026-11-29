@@ -17,7 +17,7 @@ import re
 
 from virt_report import search
 from virt_report.config import Config
-from virt_report.render import render
+from virt_report.render import public_pages, render
 from virt_report.report_links import canonical_project, report_item_anchor, source_url
 
 
@@ -236,7 +236,8 @@ def refresh_topic_html(html: str, *, root: str, reports: dict) -> tuple[str, int
 
 
 def refresh_asset_urls(html: str) -> str:
-    return re.sub(r"((?:assets/(?:site\.(?:css|js)|brand-mark\.png|github-mark\.svg)|favicon(?:-32\.png|\.ico))\?v=)[a-f0-9]+",
+    html = re.sub(r'<script src="((?:\.\./)*assets/site\.js\?v=)', r'<script defer src="\1', html)
+    return re.sub(r"((?:assets/(?:site\.(?:css|js)|home-calendar\.js|brand-mark\.png|github-mark\.svg)|favicon(?:-32\.png|\.ico))\?v=)[a-f0-9]+",
                   lambda match: match[1] + render.ASSET_VERSION, html)
 
 
@@ -299,7 +300,7 @@ def refresh_listing_heading(html: str, relative: str) -> str:
     return apply_edits(html, edits)
 
 
-def refresh_snapshot(site: Path) -> dict:
+def refresh_snapshot(site: Path, site_url: str = "") -> dict:
     files = sorted(site.rglob("*.html"))
     originals = {path: path.read_text(encoding="utf-8") for path in files}
     changes = dict(originals)
@@ -317,22 +318,30 @@ def refresh_snapshot(site: Path) -> dict:
             linked += count
     config = Config()
     config.render.output_dir = site
+    config.render.site_url = site_url
     # Static explanatory entry deliberately does not contain a local DB count.
     result = {"query": "", "project": "", "category": "", "architecture": "",
               "sort": "relevance", "per_page": 10, "page": 1, "pages": 0,
               "projects": search.PROJECTS, "categories": search.CATEGORIES,
               "architectures": search.ARCHITECTURE_FILTERS, "sorts": search.SORTS,
               "items": [], "index": {}}
-    changes[site / "search.html"] = render.render_search_html(config, result, static_mode=True)
+    changes[site / "search.html"] = render.render_search(config, result).read_text(encoding="utf-8")
     render.export_brand_assets(site)
     for path, html in changes.items():
         relative = path.relative_to(site).as_posix()
+        if relative == "index.html":
+            # Migrate the old inline controller without rebuilding the calendar's published period keys.
+            html = re.sub(r"<script>\s*const archiveTabs=.+?syncReportPanels\(\);\s*</script>",
+                          f'<script defer src="assets/home-calendar.js?v={render.ASSET_VERSION}"></script>',
+                          html, count=1, flags=re.S)
         html = refresh_listing_heading(html, relative)
         updated = refresh_asset_urls(refresh_page_chrome(
             html, relative, config.name,
         ))
+        updated = public_pages.document(updated, relative, site_url, offline=True)
         if updated != originals.get(path):
             path.write_text(updated, encoding="utf-8")
+    public_pages.export_discovery(config)
     return {"reports": len(reports), "report_items": sum(len(items) for items in reports.values()),
             "topic_report_links_added": linked, "asset_version": render.ASSET_VERSION,
             "report_paths": sorted(reports)}
@@ -341,7 +350,9 @@ def refresh_snapshot(site: Path) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site", type=Path, nargs="?", default=Path("site"))
+    parser.add_argument("--site-url", help="Public URL used in metadata and the static status link")
     args = parser.parse_args()
-    summary = refresh_snapshot(args.site)
+    from virt_report.config import load_config
+    summary = refresh_snapshot(args.site, args.site_url if args.site_url is not None else load_config().render.site_url)
     summary.pop("report_paths")
     print(json.dumps(summary, ensure_ascii=False))

@@ -95,11 +95,13 @@ def test_calendar_uses_compact_indexes_and_local_navigation():
     ctx = render.build_home_context([], [], [{"period_key": "2026-01"}], config.timezone)
     page = render.render_index_html(config, ctx)
     assert _embedded_index(page)["monthly"] == ["2026-01"]
-    assert 'timeZone:calendarIndex.timezone' in page
-    assert 'sessionStorage.setItem(calendarStorageKey' in page
-    assert "calendarTabKeys(archiveTabs" in page
-    assert "calendarTabKeys(reportTabs" in page
-    assert 'fetch(' not in page
+    assert 'assets/home-calendar.js?v=' in page and '<script>' not in page
+    script = (render.ASSETS_DIR / 'home-calendar.js').read_text()
+    assert 'timeZone:calendarIndex.timezone' in script
+    assert 'sessionStorage.setItem(calendarStorageKey' in script
+    assert "calendarTabKeys(archiveTabs" in script
+    assert "calendarTabKeys(reportTabs" in script
+    assert 'fetch(' not in script
     assert 'data-calendar-month=' not in page  # No pre-rendered historical month copies.
     assert '<noscript>' in page
 

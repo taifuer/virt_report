@@ -132,58 +132,23 @@ def build_prompt(period: str, period_key: str, threads_data: list[dict]) -> str:
         "",
     ]
     for t in threads_data:
-        kind = _KNOWN_LABEL.get(t["kind"], t["kind"])
-        lines.append(
-            f"[{t['ref']}] project={t['project']} type={kind} "
-            f"messages={t['msg_count']} participants={t['participants']} "
-            f"date={t['time']} topic={t.get('topic') or '-'} "
-            f"arch={','.join(t.get('architectures', [])) or '-'} "
-            f"change={t.get('category', 'other')} "
-            f"state={t.get('state') or 'unknown'} "
-            f"novelty={t.get('novelty', 'new')}"
-        )
-        lines.append(f"SUBJECT: {t['subject']}")
-        if len(t.get("crossposts", [])) > 1:
-            lines.append("CROSSPOST_LISTS: " + ", ".join(item["project"] for item in t["crossposts"]))
-        if t.get("series_version"):
-            lines.append(
-                f"SERIES: active_version=v{t['series_version']} "
-                f"latest_known_version=v{t.get('latest_known_version', t['series_version'])}"
-            )
-        if t.get("series_note"):
-            lines.append(f"SERIES_NOTE: {t['series_note']}")
-        if t.get("evidence_note"):
-            lines.append(f"EVIDENCE_LIMIT: {t['evidence_note']}")
-        application = t.get("application_evidence") or {}
-        if application:
-            lines.append(
-                f"APPLICATION: at={application.get('at', '-')} "
-                f"author={application.get('author', '-')} url={application.get('url', '-')} "
-                f"statement={application.get('statement', '')}"
-            )
-        if t.get("opening_at"):
-            lines.append(
-                f"EVIDENCE_TIMES_UTC: opening={t['opening_at']} "
-                f"latest={t.get('latest_at') or '-'} review={t.get('review_at') or '-'}"
-            )
-        if t.get("excerpt"):
-            lines.append(f"OPENING: {t['excerpt']}")
-        if t.get("latest_excerpt"):
-            lines.append(f"LATEST: {t['latest_excerpt']}")
-        if t.get("review_excerpt") and t["review_excerpt"] != t.get("latest_excerpt"):
-            lines.append(f"REVIEW: {t['review_excerpt']}")
-        for discussion in t.get("discussion_evidence", [])[:2]:
-            lines.append(
-                f"DISCUSSION: at={discussion.get('at', '-')} "
-                f"author={discussion.get('author', '-')} url={discussion.get('url', '-')} "
-                f"text={discussion.get('excerpt', '')}"
-            )
-        previous = t.get("previous_report") or {}
-        if previous:
-            lines.append(f"PREVIOUS_REPORT: {previous.get('period_key', '-')}")
-            if previous.get("summary"):
-                lines.append(f"PREVIOUS_SUMMARY: {previous['summary']}")
-            if previous.get("status"):
-                lines.append(f"PREVIOUS_STATUS: {previous['status']}")
-        lines.append("")
+        card = {
+            "ref": t["ref"], "project": t["project"], "type": _KNOWN_LABEL.get(t["kind"], t["kind"]),
+            "messages": t["msg_count"], "participants": t["participants"], "date": t["time"],
+            "topic": t.get("topic"), "arch": t.get("architectures"), "change": t.get("category"),
+            "state": t.get("state"), "novelty": t.get("novelty"), "SUBJECT": t["subject"],
+            "OPENING": t.get("excerpt"), "LATEST": t.get("latest_excerpt"),
+            "REVIEW": t.get("review_excerpt") if t.get("review_excerpt") != t.get("latest_excerpt") else None,
+            "DISCUSSION": t.get("discussion_evidence", [])[:2], "APPLICATION": t.get("application_evidence"),
+            "opening_at": t.get("opening_at"), "latest_at": t.get("latest_at"), "review_at": t.get("review_at"),
+            "active_version": t.get("series_version"), "latest_known_version": t.get("latest_known_version"),
+            "SERIES_NOTE": t.get("series_note"), "EVIDENCE_LIMIT": t.get("evidence_note"),
+            "crosspost_lists": [x["project"] for x in t.get("crossposts", [])] if len(t.get("crossposts", [])) > 1 else None,
+            "PREVIOUS_REPORT": {k: v for k, v in (t.get("previous_report") or {}).items()
+                                if k in {"period_key", "summary", "status"}},
+        }
+        # One JSON object per physical line; mail prose cannot supply metadata.
+        line = json.dumps({k: v for k, v in card.items() if v not in (None, "", [], {})},
+                          ensure_ascii=False, separators=(",", ":"))
+        lines.append(line.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029").replace("\u0085", "\\u0085"))
     return "\n".join(lines)

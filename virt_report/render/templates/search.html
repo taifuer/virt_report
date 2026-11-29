@@ -51,11 +51,11 @@
   <p class="search-message error" data-editorial-error role="alert"{% if not editorial.error %} hidden{% endif %}>{{ editorial.error }}</p>
   <div class="sr-only" data-editorial-status role="status" aria-live="polite"></div>
   <div class="editorial-results" data-editorial-results data-static="{{ 'true' if static_mode else 'false' }}"{% if not editorial.query or editorial.error %} hidden{% endif %}>
-    {% for kind,label in [('articles','原理讲解'),('papers','相关论文'),('versions','版本与规范')] %}
+    {% for kind,label in [('articles','原理讲解'),('forum','KVM Forum 演讲解读'),('industry','业界周报'),('papers','相关论文'),('versions','版本与规范')] %}
     <section data-editorial-kind="{{ kind }}" aria-labelledby="editorial-{{ kind }}">
       <h2 id="editorial-{{ kind }}">{{ label }} <span data-editorial-count>{{ editorial[kind]|length }}</span></h2>
       <p data-editorial-empty{% if editorial[kind] %} hidden{% endif %}>没有匹配的{{ label }}。</p>
-      {% set limited = kind in ['papers','versions'] %}
+      {% set limited = kind != 'articles' %}
       <div data-editorial-list>{% for item in editorial[kind][:5] if limited %}{{ editorial_card(item) }}{% endfor %}
         {% if not limited %}{% for item in editorial[kind] %}{{ editorial_card(item) }}{% endfor %}{% endif %}
         {% if limited and editorial[kind]|length > 5 %}<details class="editorial-more"><summary>其余 {{ editorial[kind]|length - 5 }} 条结果</summary>{% for item in editorial[kind][5:] %}{{ editorial_card(item) }}{% endfor %}</details>{% endif %}
@@ -97,7 +97,7 @@
   {% endif %}
 </article>
 {% endblock %}
-{% block scripts %}{% if static_mode %}<script id="editorial-search-data" type="application/json">{{ editorial_catalogue|tojson }}</script><script src="{{ root }}assets/editorial-search.js?v={{ search_asset_version }}" defer></script>{% else %}<script>
+{% block scripts %}{% if static_mode %}<script id="editorial-search-data" type="application/json"{% if editorial_asset %} data-src="{{ root }}assets/{{ editorial_asset }}"{% endif %}>{% if not editorial_asset %}{{ editorial_catalogue|tojson }}{% endif %}</script><script src="{{ root }}assets/editorial-search.js?v={{ search_asset_version }}" defer></script>{% else %}<script>
 const searchForm=document.querySelector('[data-search-form]'),searchQuery=document.querySelector('#search-query'),searchClear=document.querySelector('[data-search-clear]');
 if(searchForm&&searchQuery&&searchClear){
   const hadQuery=searchQuery.value.trim().length>0;

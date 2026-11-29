@@ -141,7 +141,7 @@ def test_period_end_controls_versions_and_review_context(conn):
     mail(conn, "v16", "2026-10-12T00:00:00Z", subject="[PATCH v16 0/2] migration/cpr: vsock")
     after = report._build_threads_data(conn, db.get_top_threads(conn, start, end), 600, None, end)
     assert after == before
-    assert "active_version=v14 latest_known_version=v15" in prompts.build_prompt("daily", "2026-10-11", after)
+    assert '"active_version":14,"latest_known_version":15' in prompts.build_prompt("daily", "2026-10-11", after)
     assert "Future" not in json.dumps(after)
 
 
@@ -196,7 +196,7 @@ def test_review_timestamps_keep_older_ack_separate_from_current_activity(conn):
     cards = report._build_threads_data(conn, db.get_top_threads(conn, start, end), 600, None, end)
     assert cards[0]["review_at"] == "2026-10-07T00:00:00Z"
     assert cards[0]["latest_at"] == "2026-10-11T00:00:00Z"
-    assert "review=2026-10-07T00:00:00Z" in prompts.build_prompt("daily", "2026-10-11", cards)
+    assert '"review_at":"2026-10-07T00:00:00Z"' in prompts.build_prompt("daily", "2026-10-11", cards)
 
 
 def test_stats_count_known_creation_without_using_future_gitlab_state(conn):

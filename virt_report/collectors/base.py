@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import re
+import random
+import threading
 import time
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from urllib.parse import unquote, urlsplit
 
 import requests
@@ -14,10 +17,28 @@ HTTP_UA = (
     "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
 DEFAULT_TIMEOUT = 30
+_clients = threading.local()
+
+
+def _session() -> requests.Session:
+    if not hasattr(_clients, "http"):
+        _clients.http = requests.Session()
+    return _clients.http
+
+
+def _retry_delay(value: str, attempt: int) -> float:
+    try:
+        seconds = int(value)
+    except (ValueError, TypeError):
+        try:
+            seconds = (parsedate_to_datetime(value) - datetime.now(timezone.utc)).total_seconds()
+        except (ValueError, TypeError, OverflowError):
+            seconds = 0
+    return max(seconds, min(2 ** attempt, 8) + random.uniform(0, 0.5))
 
 
 def http_get(url: str, *, params: dict | None = None, headers: dict | None = None,
-             retries: int = 3) -> requests.Response:
+             retries: int = 3, stream: bool = False) -> requests.Response:
     """带退避重试的 GET。429/5xx 退避，其余直接抛出。"""
     hdrs = {"User-Agent": HTTP_UA, "Accept": "*/*"}
     if headers:
@@ -26,11 +47,15 @@ def http_get(url: str, *, params: dict | None = None, headers: dict | None = Non
     last_resp: requests.Response | None = None
     for attempt in range(retries):
         try:
-            resp = requests.get(url, params=params, headers=hdrs, timeout=DEFAULT_TIMEOUT)
+            resp = _session().get(url, params=params, headers=hdrs, timeout=DEFAULT_TIMEOUT, stream=stream)
             if resp.status_code in (429, 500, 502, 503, 504):
                 last_resp = resp
+                delay = _retry_delay(resp.headers.get("Retry-After", ""), attempt)
+                resp.close()
+                if delay > 60:
+                    break  # Let the next scheduled fetch retry; do not retry early.
                 if attempt < retries - 1:
-                    time.sleep(min(2 ** attempt, 8))
+                    time.sleep(delay)
                 continue
             resp.raise_for_status()
             return resp
@@ -38,9 +63,10 @@ def http_get(url: str, *, params: dict | None = None, headers: dict | None = Non
             last_exc = e
             status = e.response.status_code if e.response is not None else None
             if status is not None and status not in (429, 500, 502, 503, 504):
+                e.response.close()
                 raise
             if attempt < retries - 1:
-                time.sleep(min(2 ** attempt, 8))
+                time.sleep(_retry_delay("", attempt))
     if last_exc:
         raise last_exc
     raise requests.RequestException(
