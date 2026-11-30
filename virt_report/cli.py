@@ -336,6 +336,21 @@ def cmd_industry_publish(args, config: Config) -> None:
     print(f"已发布《{industry.TITLE}》{key}")
 
 
+def cmd_industry_auto_publish(args, config: Config) -> int:
+    from virt_report import industry, industry_auto
+
+    week = args.week or industry.previous_week()
+    try:
+        created = industry_auto.publish_week(config, week)
+    except industry_auto.NoVerifiedItems as exc:
+        log.warning("业界周报 %s：%s", week, exc)
+        return 3
+    # Re-export on retry too: the edition may have been saved before an export failed.
+    render.render_industry(config)
+    print(f"《{industry.TITLE}》{week}：{'已自动发布' if created else '已发布，未重复生成'}")
+    return 0
+
+
 def cmd_versions_refresh(args, config: Config) -> None:
     """Refresh runtime metadata; export HTML only when explicitly enabled."""
     from virt_report import versions
@@ -626,6 +641,8 @@ def main(argv: list[str] | None = None) -> int:
     p_draft = sub.add_parser("industry-draft", help="联网采编上周业界动态，仅写入待审目录")
     p_draft.add_argument("week", nargs="?", help="北京时间自然周，如 2026-W47")
     p_draft.add_argument("--ai", action="store_true", help="使用已配置的模型整理待审草稿")
+    p_auto = sub.add_parser("industry-auto-publish", help="采编并发布有可核实原文的业界动态")
+    p_auto.add_argument("week", nargs="?", help="北京时间自然周，如 2026-W48，默认为上周")
     p_publish = sub.add_parser("industry-publish", help="核验后发布一期业界周报并更新栏目页面")
     p_publish.add_argument("path", type=Path, help="已编辑的周报 JSON")
     p_publish.add_argument("--reviewed", required=True, action="store_true", help="确认已核实事件、日期与原始来源")
@@ -716,6 +733,7 @@ def main(argv: list[str] | None = None) -> int:
                 "monthly": cmd_monthly, "index": cmd_index, "status": cmd_status,
                 "topics-refresh": cmd_topics_refresh,
                 "industry-draft": cmd_industry_draft, "industry-publish": cmd_industry_publish,
+                "industry-auto-publish": cmd_industry_auto_publish,
                 "versions-refresh": cmd_versions_refresh,
                 "search-refresh": cmd_search_refresh,
                 "backfill-kvm": cmd_backfill_kvm, "serve": cmd_serve,

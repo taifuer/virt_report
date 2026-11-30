@@ -377,7 +377,7 @@ def render_industry_html(config: Config, page: str = "index", *, editions: list 
 
 
 def render_industry(config: Config) -> list[Path]:
-    """Export only approved briefs. Publish the index after its link targets exist."""
+    """Export only published briefs. Write the index after its link targets exist."""
     from virt_report import industry
 
     editions = industry.issues(config)

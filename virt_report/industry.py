@@ -1,4 +1,4 @@
-"""Reviewed industry briefs, separate from community reports and collection drafts."""
+"""Published industry briefs, separate from community reports and collection drafts."""
 from __future__ import annotations
 
 import json
@@ -189,7 +189,7 @@ def issues(config: Config) -> list[dict]:
 
 
 def publish(config: Config, raw: dict) -> str:
-    """Publish a human-approved issue once; a correction must be reviewed separately."""
+    """Publish one validated edition once; never silently replace a published edition."""
     issue = prepare(raw)
     if issue["published_on"] > datetime.now(BEIJING).date().isoformat():
         raise ValueError("发布日尚未到")

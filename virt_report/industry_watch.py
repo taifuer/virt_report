@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import feedparser
 import requests
@@ -27,9 +27,16 @@ class Source:
     kind: str = "feed"
     other_hosts: tuple[str, ...] = ()
 
+    @property
+    def releases_api(self) -> str | None:
+        repo = re.fullmatch(r"https://github\.com/([\w.-]+/[\w.-]+)/releases\.atom", self.url)
+        return f"https://api.github.com/repos/{repo[1]}/releases?per_page=100" if repo else None
+
     def allows(self, url: str) -> bool:
         try:
             parts = urlsplit(industry.source_url(url))
+            if url == self.releases_api:
+                return True
             if parts.hostname == "github.com" and parts.path.split("/")[:3] != urlsplit(self.url).path.split("/")[:3]:
                 return False
             return parts.port in (None, 443) and parts.hostname in (
@@ -181,11 +188,33 @@ def _publication_date(root: Node) -> str | None:
     return None
 
 
-def _collect(source: Source, start: date, end: date, fetch) -> tuple[dict, list]:
-    status = dict(publisher=source.publisher, url=source.url)
+def _release_entries(source: Source, payload: bytes) -> list[tuple]:
+    records = json.loads(payload)
+    if not isinstance(records, list):
+        raise ValueError("响应不是 GitHub Releases 列表")
+    rows = []
+    for release in records:
+        if not isinstance(release, dict) or release.get("draft") or not isinstance(release.get("published_at"), str):
+            continue
+        url = release.get("html_url", "")
+        if not isinstance(url, str) or not url.startswith(source.url.removesuffix(".atom") + "/tag/") or not source.allows(url):
+            continue
+        day = datetime.fromisoformat(release["published_at"]).astimezone(industry.BEIJING).date()
+        title = release.get("name") or release.get("tag_name")
+        if isinstance(title, str) and title:
+            stage = "预发布" if release.get("prerelease") else "版本发布"
+            rows.append((day, "发布日期", title, url, f"{stage}：{title}\n{release.get('body') or ''}", ""))
+    return rows
+
+
+def _collect(source: Source, start: date, end: date, fetch, *, api: bool = False) -> tuple[dict, list]:
+    url = source.releases_api if api else source.url
+    status = dict(publisher=source.publisher, url=url)
     try:
-        payload = fetch(source, source.url)
-        if source.kind == "table":
+        payload = fetch(source, url)
+        if api:
+            entries = _release_entries(source, payload)
+        elif source.kind == "table":
             months = {start.strftime("%Y-%m"), end.strftime("%Y-%m")}
             entries, status["month_only_leads"] = _table_entries(source, Document(payload.decode("utf-8-sig", "replace")).root, months)
         else:
@@ -196,24 +225,45 @@ def _collect(source: Source, start: date, end: date, fetch) -> tuple[dict, list]
                  "short-window" if min(e[0] for e in entries) > start else "checked")
         found = []
         for day, basis, title, url, summary, detail in entries:
-            score = _score(title, summary)
+            score = _score(title, summary) or int(api)  # TDX/MxGPU release titles may contain only a version.
             if start <= day <= end and score and title:
                 found.append(dict(publisher=source.publisher, date=day.isoformat(), date_basis=basis,
                                   source_date=day.isoformat() if basis in {"公告日期", "发布日期"} else None,
-                                  title=title, url=url, excerpt=summary[:1400], related=detail,
-                                  evidence={"table": "公告行", "events": "产品动态（待核固定链接）"}.get(source.kind, "订阅摘要"),
+                                  title=title, url=url, excerpt=summary[:3100 if api else 1400], related=detail,
+                                  evidence="发布记录原文" if api else
+                                  {"table": "公告行", "events": "产品动态（待核固定链接）"}.get(source.kind, "订阅摘要"),
                                   score=score))
         return dict(status, status=state, dated_entries=len(entries), matched=len(found)), found
     except (requests.RequestException, OSError, ValueError, RecursionError) as exc:
-        return dict(status, status="failed", error=str(exc)[:250]), []
+        return dict(status, status="failed", error=str(exc)[-250:]), []
+
+
+def source_identity(url: str) -> str:
+    """Match a publisher's alternate links to the same announcement, preserving dated anchors."""
+    parts = urlsplit(url)
+    if parts.hostname == "techcommunity.microsoft.com" and (post := re.search(r"/(\d+)/?$", parts.path)):
+        return "techcommunity-post:" + post[1]
+    query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+                       if not k.lower().startswith("utm_")])
+    return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path.rstrip("/"), query, parts.fragment))
 
 
 def research(week: str, history: list[dict], *, sources=SOURCES, fetch=download) -> dict:
     """Discover and read candidate sources; uncertainty stays in the private record."""
     start, end = industry.week_dates(week)
-    seen_urls = {s["url"] for ed in history if ed["week"] < week for s in ed["sources"]}
+    seen_urls = {source_identity(s["url"]) for ed in history if ed["week"] < week for s in ed["sources"]}
+
+    def collect(source: Source) -> tuple[dict, list]:
+        status, rows = _collect(source, start, end, fetch, api=bool(source.releases_api))
+        if status["status"] == "failed":
+            # Retry only this publisher. GitHub has an independent Atom endpoint.
+            retry, rows = _collect(source, start, end, fetch)
+            retry["first_error"] = status["error"]
+            return retry, rows
+        return status, rows
+
     with ThreadPoolExecutor(max_workers=4) as pool:
-        batches = list(pool.map(lambda s: _collect(s, start, end, fetch), sources))
+        batches = list(pool.map(collect, sources))
         unique = {}
         for source, (_, rows) in zip(sources, batches):
             for row in rows:
@@ -225,21 +275,27 @@ def research(week: str, history: list[dict], *, sources=SOURCES, fetch=download)
 
         def read(pair: tuple[Source, dict]) -> dict:
             source, item = pair
-            item["previously_cited_url"] = item["url"] in seen_urls
+            item["previously_cited_url"] = source_identity(item["url"]) in seen_urls
             item["id"] = "s-" + hashlib.sha256((item["url"]+"\n"+item["title"]).encode()).hexdigest()[:14]
-            if source.kind != "feed":
+            url = item["url"] if source.kind == "feed" else item["related"]
+            if item["evidence"] == "发布记录原文" or not url:
                 return item
             try:
-                root = Document(fetch(source, item["url"]).decode("utf-8", "replace")).root
+                root = Document(fetch(source, url).decode("utf-8", "replace")).root
                 area = next(iter(root.find("article") or root.find("main")), None)
-                heading = urlsplit(item["url"]).fragment
+                heading = urlsplit(url).fragment
                 if heading or area is None:  # Never replace a dated item with a whole changelog or a site footer.
                     return item
-                item["source_date"] = _publication_date(root) or item["source_date"]
+                published = _publication_date(root)
+                if source.kind != "feed" and published != item["date"]:
+                    return item  # An undated product manual is not the dated announcement.
+                item["source_date"] = published or item["source_date"]
                 copy = " ".join(p.text() for p in area.find("p") if len(p.text()) > 40)
                 if len(copy) >= 120:
                     item["excerpt"] = copy[:3100]
                     item["evidence"] = "原文节选"
+                    item["url"] = url
+                    item["previously_cited_url"] = source_identity(url) in seen_urls
             except (requests.RequestException, OSError, ValueError, RecursionError) as exc:
                 item["article_error"] = str(exc)[:250]
             return item
@@ -282,25 +338,32 @@ date（事件日 YYYY-MM-DD）、title、refs（资料 id 数组）、paragraphs
 refs 只用给定 id，不提供 URL。不确定的省略，不按厂商或条数凑数。采集缺口不等于本周没有新闻。"""
 
 
-def _propose(config: Config, material: dict, draft: dict) -> dict:
+def write_proposal(config: Config, material: dict, usable: dict, instructions: str = "") -> dict:
+    """Draft from a closed set of public sources; URLs always come from the collector."""
     from virt_report.summarize import llm_provider
 
     provider = llm_provider.get_provider(config.llm)
-    llm_provider.track_calls(provider, config, "industry", material["start"])
     if provider is None:
         raise ValueError("未配置模型；联网资料已保存，可人工撰写")
-    usable = {c["id"]: c for c in material["candidates"] if c["evidence"] in {"原文节选", "公告行"}
-              and c.get("source_date") and material["start"] <= c["source_date"] <= material["end"]}
-    if not usable:
-        raise ValueError("没有已读取原文的候选，不生成模型草稿")
+    llm_provider.track_calls(provider, config, "industry", material["start"])
     prompt = dict(start=material["start"], end=material["end"], history=material["recent_events"],
                   candidates=[{k: c[k] for k in ("id", "title", "date", "date_basis", "source_date", "publisher",
                                                    "excerpt", "previously_cited_url")} for c in usable.values()])
-    response = provider.complete(json.dumps(prompt, ensure_ascii=False), system=EDITOR, model=config.llm.weekly_model,
-                                 max_tokens=4500, json_mode=True)
+    response = provider.complete(json.dumps(prompt, ensure_ascii=False), system=EDITOR + instructions,
+                                 model=config.llm.weekly_model, max_tokens=6000 if instructions else 4500,
+                                 json_mode=True)
     result = llm_provider.extract_json(response)
     if not isinstance(result, dict) or not isinstance(result.get("points"), list):
         raise ValueError("模型草稿格式有误")
+    return result
+
+
+def _propose(config: Config, material: dict, draft: dict) -> dict:
+    usable = {c["id"]: c for c in material["candidates"] if c["evidence"] in {"原文节选", "公告行", "发布记录原文"}
+              and c.get("source_date") and material["start"] <= c["source_date"] <= material["end"]}
+    if not usable:
+        raise ValueError("没有已读取原文的候选，不生成模型草稿")
+    result = write_proposal(config, material, usable)
     out = dict(week=draft["week"], published_on=draft["published_on"], lead=result.get("lead"), points=result["points"])
     ids = {key for p in out["points"] for field in [p, *p["paragraphs"]] for key in field.get("refs", [])}
     if not ids <= usable.keys():
@@ -311,20 +374,30 @@ def _propose(config: Config, material: dict, draft: dict) -> dict:
     return out
 
 
+def desk_path(config: Config, week: str) -> Path:
+    _, end = industry.week_dates(week)
+    if end >= datetime.now(industry.BEIJING).date():
+        raise ValueError("只能采编已经结束的完整自然周")
+    return industry.store_dir(config) / "drafts" / week
+
+
+def refresh_desk(base: Path, week: str, history: list[dict]) -> tuple[dict, dict]:
+    """Call under the week's collection lock; preserve any editorial copy."""
+    material = research(week, history)
+    industry.write_json(base / "research.json", material)
+    industry.write_text(base / "review.txt", review_sheet(material))
+    draft = dict(week=week, published_on=datetime.now(industry.BEIJING).date().isoformat(),
+                 lead="", points=[], sources={})
+    if not (base / "brief.json").exists():
+        industry.write_json(base / "brief.json", draft)
+    return material, draft
+
+
 def collect_draft(config: Config, week: str, *, ai: bool = False) -> tuple[Path, bool]:
     """Refresh private evidence only; never overwrite editorial copy or publish."""
-    _, end = industry.week_dates(week)
-    today = datetime.now(industry.BEIJING).date()
-    if end >= today:
-        raise ValueError("只能采编已经结束的完整自然周")
-    base = industry.store_dir(config) / "drafts" / week
+    base = desk_path(config, week)
     with process_lock(base / "collect.lock"):
-        material = research(week, industry.issues(config))
-        industry.write_json(base / "research.json", material)
-        industry.write_text(base / "review.txt", review_sheet(material))
-        draft = dict(week=week, published_on=today.isoformat(), lead="", points=[], sources={})
-        if not (base / "brief.json").exists():
-            industry.write_json(base / "brief.json", draft)
+        material, draft = refresh_desk(base, week, industry.issues(config))
         if ai and not (base / "proposal.json").exists():
             industry.write_json(base / "proposal.json", _propose(config, material, draft))
     return base, any(s["status"] == "failed" for s in material["sources"])

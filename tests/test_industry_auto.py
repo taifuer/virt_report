@@ -1,0 +1,149 @@
+"""Weekly automation admits individual, dated, source-backed updates."""
+import json
+from copy import deepcopy
+
+import pytest
+
+from virt_report import cli, industry, industry_watch as watch
+from virt_report.config import Config, Render, Storage
+from virt_report.render import render
+
+WEEK = "2025-W01"
+QUOTE = "The VM device now supports live migration in public preview."
+
+
+@pytest.fixture
+def cfg(tmp_path, monkeypatch):
+    monkeypatch.setattr(industry, "BUNDLED", tmp_path / "bundled")
+    c = Config(storage=Storage(db_path=tmp_path / "data/db"), render=Render(output_dir=tmp_path / "site"))
+    monkeypatch.setattr(cli, "load_config", lambda _: c)
+    return c
+
+
+def candidate(key="a", **changes):
+    return dict(dict(id=key, evidence="原文节选", previously_cited_url=False, publisher="Cloud",
+                     excerpt=QUOTE + " Additional context.", title="VM device migration preview",
+                     date="2025-01-02", date_basis="发布日期", source_date="2025-01-02",
+                     url="https://cloud.example/releases/" + key), **changes)
+
+
+def materials(monkeypatch, candidates):
+    record = dict(week=WEEK, start="2024-12-30", end="2025-01-05", checked_at="2025-01-06",
+                  sources=[dict(publisher="Unavailable", status="failed", url="https://offline.example/feed")],
+                  candidates=candidates, recent_events=[])
+    monkeypatch.setattr(watch, "research", lambda *args: record)
+
+
+def point(key="a", **changes):
+    return dict(dict(event="device-preview-" + key, title="设备热迁移进入公开预览", date="2025-01-02",
+                     refs=[key], paragraphs=[dict(text="该设备已开放热迁移预览。",
+                                                   evidence=[dict(ref=key, quote=QUOTE)])]), **changes)
+
+
+def test_auto_only_admits_proven_items_and_recovers_export_without_regeneration(cfg, monkeypatch):
+    materials(monkeypatch, [candidate(), candidate("b"), candidate("old", source_date="2023-09-01"),
+                            candidate("repeat", previously_cited_url=True), candidate("summary", evidence="订阅摘要"),
+                            candidate("list", evidence="公告行")])
+    good = point()
+    wrong_date = point("b", date="2025-01-03")
+    bad_quote = point("b", title="虚构结论")
+    bad_quote["paragraphs"][0]["evidence"][0]["quote"] = "This does not appear in the original."
+    def propose(config, material, sources, instructions):
+        assert set(sources) == {"a", "b"} and "逐字" in instructions
+        return dict(lead="虚构导语", points=[wrong_date, bad_quote, point("unknown"), good, deepcopy(good)])
+    monkeypatch.setattr(watch, "write_proposal", propose)
+    base = watch.desk_path(cfg, WEEK)
+    industry.write_json(base / "brief.json", {"lead": "未刊登的人工草稿"})
+    industry.write_json(base / "proposal.json", {"lead": "旧模型草稿"})
+    with monkeypatch.context() as m:
+        def broken_export(*args):
+            raise OSError("disk unavailable")
+        m.setattr(render, "render_industry", broken_export)
+        assert cli.main(["industry-auto-publish", WEEK]) == 1
+    published = industry.get(cfg, WEEK)
+    assert len(published["points"]) == 1 and published["sources"][0]["url"] == candidate()["url"]
+    assert published["lead"] == good["title"] + "。"
+    assert json.loads((base / "brief.json").read_text())["lead"] == "未刊登的人工草稿"
+    checks = json.loads((base / "publication-checks.json").read_text())
+    assert len([entry for entry in checks if entry.get("skipped")]) == 4
+    assert any(entry.get("evidence") == [dict(ref="a", quote=QUOTE)] for entry in checks)
+    monkeypatch.setattr(watch, "research", lambda *args: pytest.fail("repeated network request"))
+    monkeypatch.setattr(watch, "write_proposal", lambda *args: pytest.fail("repeated model charge"))
+    assert cli.main(["industry-auto-publish", WEEK]) == 0
+    paths = cfg.output_dir / "industry"
+    for name in ("index.html", WEEK + ".html", "archive.html", "feed.xml"):
+        assert WEEK in (paths / name).read_text()
+    page = (paths / "index.html").read_text()
+    assert all(text not in page for text in ("虚构", "未刊登的人工草稿", "旧模型草稿", QUOTE))
+
+
+@pytest.mark.parametrize("mode", ["no-original", "empty-selection", "bad-proof", "model-error"])
+def test_automation_leaves_last_issue_untouched_when_evidence_or_model_fails(cfg, monkeypatch, mode):
+    previous = "2024-W52"
+    industry.publish(cfg, dict(week=previous, published_on="2024-12-30", lead="上一期", points=[], sources={}))
+    render.render_industry(cfg)
+    before = (cfg.output_dir / "industry/index.html").read_bytes()
+    materials(monkeypatch, [candidate(evidence="订阅摘要")] if mode == "no-original" else [candidate()])
+    def proposal(*args):
+        if mode == "no-original":
+            pytest.fail("should not call a paid model without originals")
+        if mode == "model-error":
+            raise ValueError("provider unavailable")
+        return dict(lead="有新闻", points=[] if mode == "empty-selection" else [point(paragraphs=[dict(text="无引文")])])
+    monkeypatch.setattr(watch, "write_proposal", proposal)
+    assert cli.main(["industry-auto-publish", WEEK]) == (1 if mode == "model-error" else 3)
+    assert industry.get(cfg)["week"] == previous and industry.get(cfg, WEEK) is None
+    assert (cfg.output_dir / "industry/index.html").read_bytes() == before
+
+
+def test_raw_github_releases_use_official_permalink_and_retry_only_failed_endpoint():
+    gh = next(s for s in watch.SOURCES if s.publisher == "AMD")
+    other = watch.Source("Cloud", "https://cloud.example/feed")
+    href = gh.url.removesuffix(".atom") + "/tag/v2"
+    calls = []
+    release = dict(name="MxGPU v2", body=QUOTE, draft=False, prerelease=True, published_at="2025-01-02T12:00:00Z",
+                   html_url=href, created_at="2024-01-01T00:00:00Z")
+    def fetch(source, url):
+        calls.append(url)
+        assert source.allows(url)
+        if source == other:
+            return b'<rss version="2.0"><channel></channel></rss>'
+        assert url == gh.releases_api
+        return json.dumps([release, dict(release, draft=True),
+                           dict(release, html_url="https://github.com/unrelated/repo/releases/tag/v2")]).encode()
+    out = watch.research(WEEK, [], sources=[gh, other], fetch=fetch)
+    item, = out["candidates"]
+    assert (item["evidence"], item["url"], item["source_date"]) == ("发布记录原文", href, "2025-01-02")
+    assert "预发布" in item["excerpt"] and QUOTE in item["excerpt"]
+    assert calls.count(gh.releases_api) == 1 and gh.url not in calls
+    assert not gh.allows("https://api.github.com/repos/other/repo/releases?per_page=100")
+    calls.clear()
+    def retry(source, url):
+        calls.append(url)
+        if url == gh.releases_api:
+            raise ValueError("timeout")
+        return b'<rss version="2.0"><channel></channel></rss>'
+    out = watch.research(WEEK, [], sources=[gh, other], fetch=retry)
+    assert calls.count(gh.releases_api) == calls.count(gh.url) == calls.count(other.url) == 1
+    assert out["sources"][0]["first_error"] == "timeout" and out["sources"][0]["status"] != "failed"
+
+
+@pytest.mark.parametrize("date,expected", [("2025-01-02", "原文节选"), ("2024-12-01", "公告行")])
+def test_dated_table_only_promotes_a_matching_linked_announcement(date, expected):
+    source = watch.Source("Cloud", "https://cloud.example/notes", kind="table")
+    def fetch(src, url):
+        if url == src.url:
+            return b'<table><tr><td><a href="/news/123">VFIO migration</a></td><td>2025-01-02</td></tr></table>'
+        return (f'<meta property="article:published_time" content="{date}"><main><p>' +
+                QUOTE * 3 + '</p></main>').encode()
+    record, = watch.research(WEEK, [], sources=[source], fetch=fetch)["candidates"]
+    assert record["evidence"] == expected
+    assert record["url"] == ("https://cloud.example/news/123" if expected == "原文节选" else source.url)
+
+
+def test_weekly_dedup_recognizes_alternate_official_urls_but_keeps_new_milestones():
+    host = "https://techcommunity.microsoft.com"
+    assert watch.source_identity(host + "/blog/AzureCompute/guest-rdma/4573027") == watch.source_identity(
+        host + "/t5/azure-compute-blog/guest-rdma/ba-p/4573027?utm_source=rss")
+    assert watch.source_identity("https://cloud.example/release/2/?utm_medium=feed") == "https://cloud.example/release/2"
+    assert watch.source_identity("https://cloud.example/notes#new") != watch.source_identity("https://cloud.example/notes#old")

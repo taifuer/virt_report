@@ -92,8 +92,9 @@ def scheduled_commands(config: Config, now: datetime) -> list[tuple[str, list[st
     ]
     due = [(name, command) for name, expression, command in jobs if cron_matches(expression, now)]
     if config.schedule.industry_cron and cron_matches(config.schedule.industry_cron, now.astimezone(industry.BEIJING)):
-        command = ["industry-draft", industry.previous_week(now)]
-        if config.schedule.industry_draft_ai:
+        command = ["industry-auto-publish" if config.schedule.industry_auto_publish else "industry-draft",
+                   industry.previous_week(now)]
+        if not config.schedule.industry_auto_publish and config.schedule.industry_draft_ai:
             command.append("--ai")
         due.append(("industry", command))
     return due
@@ -338,6 +339,8 @@ def _run_loop(config: Config, config_path: str | None, timezone: ZoneInfo,
                 status = ("success" if healthy else "partial" if name in {"fetch", "industry"} and result.returncode == 3
                           else "coverage_wait" if name in REPORT_JOBS and result.returncode == 4
                           else "fallback" if result.returncode == 0 else "failed")
+                if name == "industry" and command[0] == "industry-auto-publish" and result.returncode == 3:
+                    error = "本期没有通过原文校验的要点，未发布"
             except KeyboardInterrupt:
                 conn = db.connect(config.db_path)
                 try:
@@ -361,7 +364,8 @@ def _run_loop(config: Config, config_path: str | None, timezone: ZoneInfo,
                 completed[identity] = None
                 pending.pop(identity, None)
                 _save_state(state_path, completed)
-                exported_report = exported_report or name in REPORT_JOBS
+                exported_report = (exported_report or name in REPORT_JOBS
+                                   or command[0] == "industry-auto-publish")
             else:
                 exit_code = result.returncode if result else -1
                 log.error("自动任务 %s 未完成 (%s, exit=%d)", name, status, exit_code)

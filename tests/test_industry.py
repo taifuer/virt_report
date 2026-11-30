@@ -36,6 +36,8 @@ def test_previous_week_and_monday_schedule_use_beijing_even_with_utc_host():
     assert industry.previous_week(datetime(2025, 1, 5, 16, 0, tzinfo=timezone.utc)) == "2025-W01"
     cfg = Config(timezone="UTC")
     monday = datetime(2025, 1, 6, 1, tzinfo=timezone.utc)
+    assert ("industry", ["industry-auto-publish", "2025-W01"]) in scheduler.scheduled_commands(cfg, monday)
+    cfg.schedule.industry_auto_publish = False
     assert ("industry", ["industry-draft", "2025-W01"]) in scheduler.scheduled_commands(cfg, monday)
     cfg.schedule.industry_draft_ai = True
     assert ("industry", ["industry-draft", "2025-W01", "--ai"]) in scheduler.scheduled_commands(cfg, monday)
@@ -467,7 +469,7 @@ def test_recent_update_does_not_make_an_old_article_a_new_release(config, monkey
         watch._propose(config, material, {})
 
 
-@pytest.mark.parametrize("week", ["2026-W44", "2026-W45", "2026-W46", "2026-W47"])
+@pytest.mark.parametrize("week", ["2026-W44", "2026-W45", "2026-W46", "2026-W47", "2026-W48"])
 def test_bundled_edition_and_static_snapshot_agree(week):
     cfg = Config()
     editions = [industry.prepare(json.loads(p.read_text())) for p in industry.BUNDLED.glob("*.json")]

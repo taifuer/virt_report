@@ -65,22 +65,25 @@ cp .env.example .env
 
 「业界」直接展示最新一期。标题旁的「往期报告」打开周报目录（`/industry/archive.html`），在目录中点「最新一期」即可返回。每期也有固定地址 `/industry/YYYY-Www.html`。「业界概览」（`/industry/overview.html`）分为硬件、操作系统、虚拟化组件、云平台、产品五层。点击金字塔内的层名可跳到对应表格，查看代表产品和项目、提供方及核心技术。概览数据维护在 `virt_report/content/industry_overview.json`，独立于每期周报。社区周报继续跟踪补丁和 Issue，两者各自更新。原理目录可从「关于 → 虚拟化原理文章」进入。
 
-北京时间周一 09:00，调度器读取上周一至周日的官方资料。编辑可手动运行：
+北京时间周一 09:00，调度器采集上周一至周日的官方资料，使用已配置的周报模型撰稿并自动发布。可以单独补跑某期，也保留手工采编入口：
 
 ```bash
-.venv/bin/virt-report industry-draft                  # 默认不调用付费模型
-.venv/bin/virt-report industry-draft 2026-W47 --ai   # 另生成待审核的 proposal.json
-# 填写 brief.json 或校对 proposal.json 后，才执行发布
+.venv/bin/virt-report industry-auto-publish 2026-W48 # 已发布时只刷新栏目页面，不再次采集或调用模型
+.venv/bin/virt-report industry-draft                  # 仅采集，不发布，不调用付费模型
+.venv/bin/virt-report industry-draft 2026-W47 --ai   # 另生成私有 proposal.json
+# 手工出版时可填写 brief.json 或校对 proposal.json 后显式发布
 .venv/bin/virt-report industry-publish data/industry/drafts/2026-W47/brief.json --reviewed
 ```
 
-采编只写入 `data/industry/drafts/<周>/`：编辑可以先读 `review.txt` 的编号线索与原文链接；`research.json` 记录访问结果、原文节选及往期事件；`brief.json` 是编辑底稿。重跑会更新资料，保留已有底稿和模型草稿。定时模型起草由 `schedule.industry_draft_ai` 控制，默认关闭；将 `industry_cron` 置空可关闭采编任务。
+自动出版只采用有本期发布日期的官方原文或项目发布记录。每条正文必须提供能在原文中找到的引文；日期不符、已报道或没有有效依据的条目跳过。单个来源失败不妨碍发布其他合格条目。整期没有合格条目返回 3，模型或导出异常返回 1，调度器按配置重试；相应记录可在运行指标的调度任务中查看。没有合格新闻时不会把空期当作成功发布。
 
-自动线索包括阿里云、腾讯云、华为云的 ECS/CVM 发布记录、腾讯云产品动态，AWS、Azure、Google Cloud、Red Hat 的公告或技术博客，以及 Cloud Hypervisor、Intel TDX、AMD MxGPU 的项目发布记录。订阅保留时间不一；只有月份的记录、覆盖窗口较短的订阅和访问失败分别标记。产品动态聚合页可用于发现线索，发布时应找到本条原文的固定链接。访问失败时，已有材料仍可核查，命令返回 3。编辑还可补充厂商工程师演讲、代码或其他官方公告，尤其是没有出现在订阅中的生产实践。
+采编资料保存在 `data/industry/drafts/<周>/`：`research.json` 记录来源、原文节选和往期事件，`review.txt` 汇总线索，`publication-checks.json` 记录自动选稿的引文和跳过原因。自动发布不读取或覆盖人工底稿 `brief.json` 和模型草稿 `proposal.json`。将 `schedule.industry_auto_publish` 设为 `false` 可恢复只采编模式；此时 `industry_draft_ai` 决定是否额外起草。清空 `industry_cron` 可关闭业界定时任务。
+
+来源包括阿里云、腾讯云、华为云的 ECS/CVM 发布记录、腾讯云产品动态，AWS、Azure、Google Cloud、Red Hat 的公告或技术博客，以及 Cloud Hypervisor、Intel TDX、AMD MxGPU 的项目发布记录。Intel 和 AMD 优先读取 GitHub Releases API，失败后切换到同一项目的 Atom 订阅。其他来源单独重试一次；仅有月份、只取得订阅摘要或只找到聚合页的内容作为线索保存。手工采集命令在部分来源持续不可用时返回 3，已有材料仍可使用。
 
 正文按资讯写作：交代谁发布了什么、与此前相比变在哪里、目前向谁开放；接口和配置只在解释变化时出现。不另设点评、复测建议或展望栏目。
 
-以仓库内 `virt_report/content/industry/2026-W47.json` 为完整格式示例。按实际事件日选题，核实文章发布日期及落地阶段，把同一事件的多方公告合在一起；性能数字注明测试方、基线与条件。正文用稳定的事件名和来源键，页面按首次引用自动编号。每期最多十条，没有最低条数；确认一周确无重要进展时可发布仅含概括的空期。访问失败、没有足够证据时保留待审状态。发布会校验日期、引用与往期重复事件，仅更新「业界」栏目；经核实的历史期次随安装包分发，离线也可查看。后续发布保存在 `data/industry/published/`，跨主机迁移时连同该目录备份；完整静态导出也会包含业界周报及其归档。
+以仓库内 `virt_report/content/industry/2026-W47.json` 为完整格式示例。按实际事件日选题，把同一事件的多方公告合在一起；性能数字注明测试方、基线和公开条件。正文使用稳定的事件名和来源键，页面按首次引用自动编号。每期最多十条，没有最低条数。发布会校验日期、引用与往期事件，更新本期、上下期导航、最新一期、归档和 RSS。运行时刊物保存在 `data/industry/published/`，跨主机迁移时连同该目录备份；打包的历史期次和静态导出均可离线查看。
 
 要让另一期也随安装包分发，把同一份审核终稿保存为 `virt_report/content/industry/<周>.json`，并更新 `site/industry/` 快照。数据库备份只包含 SQLite，待审资料不进入站点或安装包。
 
