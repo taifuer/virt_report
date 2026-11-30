@@ -70,22 +70,27 @@ cp .env.example .env
 ```bash
 .venv/bin/virt-report industry-auto-publish 2026-W48 # 已发布时只刷新栏目页面，不再次采集或调用模型
 .venv/bin/virt-report industry-draft                  # 仅采集，不发布，不调用付费模型
+.venv/bin/virt-report industry-draft 2026-W48 --search # 显式增加付费官网检索，不撰稿、不发布
 .venv/bin/virt-report industry-draft 2026-W47 --ai   # 另生成私有 proposal.json
 # 手工出版时可填写 brief.json 或校对 proposal.json 后显式发布
 .venv/bin/virt-report industry-publish data/industry/drafts/2026-W47/brief.json --reviewed
 ```
 
-自动出版只采用有本期发布日期的官方原文或项目发布记录。每条正文必须提供能在原文中找到的引文；日期不符、已报道或没有有效依据的条目跳过。单个来源失败不妨碍发布其他合格条目。整期没有合格条目返回 3，模型或导出异常返回 1，调度器按配置重试；相应记录可在运行指标的调度任务中查看。没有合格新闻时不会把空期当作成功发布。
+自动出版采用官方原文或项目发布记录。提前公告的变更按原文明确写出的生效日入期；逐次更新的 API 记录按相应版本的发布日期入期。网页更新日、搜索索引日期与摘要都不能单独作为当周事件的依据。每段须有对应的原文引文。单个来源失败时仍可发布其他合格条目；整期没有合格条目返回 3，模型或导出异常返回 1，调度器按配置重试。
 
 采编资料保存在 `data/industry/drafts/<周>/`：`research.json` 记录来源、原文节选和往期事件，`review.txt` 汇总线索，`publication-checks.json` 记录自动选稿的引文和跳过原因。自动发布不读取或覆盖人工底稿 `brief.json` 和模型草稿 `proposal.json`。将 `schedule.industry_auto_publish` 设为 `false` 可恢复只采编模式；此时 `industry_draft_ai` 决定是否额外起草。清空 `industry_cron` 可关闭业界定时任务。
 
-来源包括阿里云、腾讯云、华为云的 ECS/CVM 发布记录、腾讯云产品动态，AWS、Azure、Google Cloud、Red Hat 的公告或技术博客，以及 Cloud Hypervisor、Intel TDX、AMD MxGPU 的项目发布记录。Intel 和 AMD 优先读取 GitHub Releases API，失败后切换到同一项目的 Atom 订阅。其他来源单独重试一次；仅有月份、只取得订阅摘要或只找到聚合页的内容作为线索保存。手工采集命令在部分来源持续不可用时返回 3，已有材料仍可使用。
+线上 Docker `scheduler` 直接读取官方 RSS、产品公告和项目 Release。国内固定来源包括阿里云 ECS 和真武 PPU 产品公告、腾讯云 CVM / 产品动态 / Agent Runtime 版本记录、华为云 ECS、火山引擎 ECS。只有月份的索引会进一步查找独立公告。华为云等站点返回访问验证页时，采集记录会标明失败。
+
+自动任务另用 [DeepSeek Search / Fetch](https://api-docs.deepseek.com/zh-cn/guides/search/) 检索四家国内厂商的官方站点。服务器发送限定站点和周区间的查询，并单独查找提前公告的生效事项；搜索和补抓正文由 DeepSeek 执行。只使用官方站点的正文，核对日期、往期重复与引文后再交给撰稿模型。Search 无结果、没有密钥或服务不可用时，固定来源仍可独立工作。`schedule.industry_web_search: false` 可关闭自动任务的付费检索；普通 `industry-draft` 需要显式加 `--search` 才会使用它。
+
+独立工具使用 `DEEPSEEK_API_KEY`。一次采编最多 12 次 Search、8 次 Fetch；按官方每千次成功且有结果的请求 5 元计，单轮工具费最多 0.10 元，撰稿模型另计。已发布期次的常规定时重跑不进行采集、搜索或撰稿。
 
 正文按资讯写作：交代谁发布了什么、与此前相比变在哪里、目前向谁开放；接口和配置只在解释变化时出现。不另设点评、复测建议或展望栏目。
 
 以仓库内 `virt_report/content/industry/2026-W47.json` 为完整格式示例。按实际事件日选题，把同一事件的多方公告合在一起；性能数字注明测试方、基线和公开条件。正文使用稳定的事件名和来源键，页面按首次引用自动编号。每期最多十条，没有最低条数。发布会校验日期、引用与往期事件，更新本期、上下期导航、最新一期、归档和 RSS。运行时刊物保存在 `data/industry/published/`，跨主机迁移时连同该目录备份；打包的历史期次和静态导出均可离线查看。
 
-要让另一期也随安装包分发，把同一份审核终稿保存为 `virt_report/content/industry/<周>.json`，并更新 `site/industry/` 快照。数据库备份只包含 SQLite，待审资料不进入站点或安装包。
+打包的历史期次位于 `virt_report/content/industry/<周>.json`。若更正已经随包分发的运行期刊物，可在打包稿写明旧稿的 `supersedes_sha256`（原始 JSON 按键排序、紧凑 UTF-8 序列化后的 SHA-256）。只有完全匹配的旧稿才采用该更正；独立修订的运行稿仍优先，磁盘原件保留。同步更新业界栏目、RSS 和静态搜索快照。数据库备份只包含 SQLite，待审资料不进入站点或安装包。
 
 ## Web、专题与静态快照
 

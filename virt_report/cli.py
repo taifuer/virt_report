@@ -321,7 +321,7 @@ def cmd_topics_refresh(args, config: Config) -> None:
 def cmd_industry_draft(args, config: Config) -> int:
     from virt_report import industry, industry_watch
 
-    base, partial = industry_watch.collect_draft(config, args.week or industry.previous_week(), ai=args.ai)
+    base, partial = industry_watch.collect_draft(config, args.week or industry.previous_week(), ai=args.ai, search=args.search)
     print(f"待审资料：{base}（未发布）")
     if partial:
         print("部分来源访问失败；详情见 research.json，可单独重跑采编。")
@@ -641,6 +641,7 @@ def main(argv: list[str] | None = None) -> int:
     p_draft = sub.add_parser("industry-draft", help="联网采编上周业界动态，仅写入待审目录")
     p_draft.add_argument("week", nargs="?", help="北京时间自然周，如 2026-W47")
     p_draft.add_argument("--ai", action="store_true", help="使用已配置的模型整理待审草稿")
+    p_draft.add_argument("--search", action="store_true", help="补充使用按次计费的 DeepSeek Search/Fetch 检索官方原文")
     p_auto = sub.add_parser("industry-auto-publish", help="采编并发布有可核实原文的业界动态")
     p_auto.add_argument("week", nargs="?", help="北京时间自然周，如 2026-W48，默认为上周")
     p_publish = sub.add_parser("industry-publish", help="核验后发布一期业界周报并更新栏目页面")

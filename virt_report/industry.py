@@ -1,6 +1,7 @@
 """Published industry briefs, separate from community reports and collection drafts."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from datetime import date, datetime, timedelta
@@ -121,6 +122,10 @@ def prepare(issue: dict) -> dict:
                 urls.add(url)
                 ref = dict(number=len(references)+1, url=url, title=_text(s.get("title"), "来源标题"),
                            publisher=_text(s.get("publisher"), "发布方"), date=s["date"])
+                if "date_kind" in s:
+                    if s["date_kind"] not in {"生效日", "事件日"}:
+                        raise ValueError("不支持的来源日期类型")
+                    ref["date_kind"] = s["date_kind"]
                 numbers[key] = ref
                 references.append(ref)
             refs.append(numbers[key])
@@ -158,7 +163,17 @@ def _files(config: Config) -> dict[str, Path]:
 
 
 def _read(path: Path) -> dict:
-    issue = prepare(json.loads(path.read_text(encoding="utf-8")))
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    bundled = BUNDLED / path.name
+    if path != bundled and bundled.is_file():
+        # A packaged correction may supersede exactly one known publication. An
+        # independently edited runtime issue still wins; neither file is rewritten.
+        correction = json.loads(bundled.read_text(encoding="utf-8"))
+        if replaces := correction.get("supersedes_sha256"):
+            canonical = json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            if hashlib.sha256(canonical.encode()).hexdigest() == replaces:
+                raw = correction
+    issue = prepare(raw)
     if issue["week"] != path.stem:
         raise ValueError(f"文件名与期号不符：{path.name}")
     return issue

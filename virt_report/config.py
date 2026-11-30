@@ -88,6 +88,7 @@ class Schedule:
     versions_cron: str = "35 3 * * *"
     industry_cron: str = "0 9 * * 1"
     industry_auto_publish: bool = True
+    industry_web_search: bool = True
     industry_draft_ai: bool = False
     backup_keep_count: int = 1
     backup_keep_days: int = 0  # Compatibility for explicitly configured legacy policies.

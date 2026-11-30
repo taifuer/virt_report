@@ -1,8 +1,29 @@
 {
   "week": "2026-W48",
   "published_on": "2026-11-30",
-  "lead": "AWS 预览用 durable functions 编排 Lambda MicroVMs。",
+  "supersedes_sha256": "b118acdd2d8fc786999ed07420f5b6d245b0ed927b957b1adeee1f095ea7601a",
+  "lead": "火山引擎调整了部分 GPU 云服务器的宿主机维护策略。阿里云在中卫推出真武 M890 八卡裸金属实例；AWS 开放 Lambda MicroVM 编排预览，腾讯云为沙箱镜像预热增加闲置清理设置。",
   "points": [
+    {
+      "event": "volcengine-gpu-maintenance-redeploy-48h",
+      "title": "火山引擎调整 GPU 云服务器的重新部署策略",
+      "date": "2026-11-26",
+      "refs": ["volcengine-gpu"],
+      "paragraphs": [
+        {"text": "11 月 26 日起，火山引擎按账号分批调整部分 GPU 云服务器的计划维护策略。宿主机出现 GPU 故障、CPU 过热等宕机隐患时，平台会发送重新部署通知。用户可以立即授权或预约维护时间；通知发出满 48 小时仍未处理时，平台将自动发起重新部署。"},
+        {"text": "新策略适用于生效后新产生的 `SystemMaintenance.Redeploy` 事件。重新部署可能需要关机、转移到其他宿主机并重启，未保存的 GPU 任务状态可能丢失。"}
+      ]
+    },
+    {
+      "event": "aliyun-zhenwu-m890-eight-card-bare-metal",
+      "title": "阿里云在中卫推出真武 M890 八卡裸金属实例",
+      "date": "2026-11-27",
+      "refs": ["aliyun-m890"],
+      "paragraphs": [
+        {"text": "灵骏真武 M890 超节点实例在中卫正式商用，同期首次提供八卡裸金属规格。单节点保留八张加速卡之间的 ICN 全互联，能在八卡内完成模型并行的任务可以直接使用这一规格。"},
+        {"text": "同批新增的 64 卡 M890L 超节点提供 6,144 GB 显存，面向需要跨更多加速卡进行并行计算的负载。"}
+      ]
+    },
     {
       "event": "aws-lambda-microvms-durable-functions-preview",
       "title": "AWS 预览用 durable functions 编排 Lambda MicroVMs",
@@ -20,9 +41,38 @@
           "refs": []
         }
       ]
+    },
+    {
+      "event": "tencent-agent-runtime-image-cache-idle-ttl",
+      "title": "腾讯云支持设置沙箱预热镜像的闲置清理时间",
+      "date": "2026-11-26",
+      "refs": ["tencent-agent-runtime"],
+      "paragraphs": [
+        {"text": "腾讯云 Agent Runtime 更新镜像预热 API：创建任务时可通过 `IdleTTL` 设置闲置清理时间；查询任务时可读取这一配置以及预计过期清理时间 `ExpireTime`。"}
+      ]
     }
   ],
   "sources": {
+    "volcengine-gpu": {
+      "title": "SystemMaintenance.Redeploy 事件运维策略调整公告",
+      "publisher": "火山引擎",
+      "date": "2026-11-26",
+      "date_kind": "生效日",
+      "url": "https://docs.volcengine.com/docs/ecs/maintenance-instance-redeploy-policy-adjustment?lang=zh"
+    },
+    "aliyun-m890": {
+      "title": "中卫地域灵骏真武超节点实例正式商业化",
+      "publisher": "阿里云",
+      "date": "2026-11-27",
+      "date_kind": "事件日",
+      "url": "https://help.aliyun.com/zh/document_detail/3181606.html"
+    },
+    "tencent-agent-runtime": {
+      "title": "Agent Runtime 更新历史：第 41 次发布",
+      "publisher": "腾讯云",
+      "date": "2026-11-26",
+      "url": "https://cloud.tencent.com/document/api/1814/124834"
+    },
     "s-6d867de5b644ad": {
       "title": "AWS Lambda now supports orchestrating MicroVMs with Lambda durable functions",
       "publisher": "AWS",
