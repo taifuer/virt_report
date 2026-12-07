@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 
 from virt_report.report_projects import project_of, projects_for_period, source_in_report
+from virt_report.summarize.evidence import status_label
 
 _RANGE = {"daily": "当天", "weekly": "本周", "monthly": "本月"}
 _PERIOD = {"daily": "日", "weekly": "周", "monthly": "月"}
@@ -64,7 +65,8 @@ _SYSTEM = """你是资深虚拟化内核与云平台技术编辑，熟悉 QEMU�
 
 事实与安全边界：
 1. 每张证据卡片都有不可变的 ref（如 T001）。输出条目必须引用输入中存在的 ref；不得编造 ref、URL、状态、合入结果、性能数字或安全影响。
-2. “提出/讨论/评审/已合并/已关闭”必须严格区分。输入没有明确状态时，只能写“提交讨论”“评审中”等保守表述。
+2. 每张卡片的 confirmed_status 是程序根据本期末的来源确定的状态。正文按此说明进展；
+无需生成 status 字段。已合并、已应用和正式发布是不同事件，正式发行以 RELEASE 为据。
 3. patch series 视为一个事件；同一主题的版本迭代只保留最新或最有信息量的一项，避免补丁清单式罗列。
 4. 标题可做准确、克制的中文编辑，但不得扩大原意；技术名词、函数、设备和架构名保留英文。
 5. 优先级首先依据安全与数据损坏风险、技术影响、讨论质量和成熟度；影响相近时优先 x86/Arm 架构议题，不得只因架构标签压过更重要的变化。
@@ -109,7 +111,7 @@ def system_prompt(period: str, period_key: str,
                 for key, name in groups if key != "virtio"]
     sections = [{"key": key, "name": name, "items": [{
         "ref": "输入中的ref", "title": "准确简洁的标题", "summary": "改了什么及背景",
-        "impact": "对研发/用户的具体意义", "tag": "子系统或架构", "status": "依据证据判断",
+        "impact": "对研发/用户的具体意义", "tag": "子系统或架构",
     }]} for key, name in groups]
     return (_SYSTEM.replace("{range}", _RANGE[period])
             .replace("{period}", _PERIOD[period])
@@ -123,20 +125,18 @@ def system_prompt(period: str, period_key: str,
                      _PERIOD_ANALYSIS_REQUIREMENT[period]))
 
 
-def build_prompt(period: str, period_key: str, threads_data: list[dict]) -> str:
-    threads_data = [card for card in threads_data if source_in_report(card["project"], period)]
-    lines = [
-        f"报告周期：{period_key}（{_RANGE[period]}）",
-        f"候选证据：{len(threads_data)} 张，已按项目配额和显著性预筛。",
-        "请先在内部完成去重、阶段判断和重要性排序，再输出约定 JSON。",
-        "",
-    ]
+def evidence_cards(period: str, threads_data: list[dict]) -> list[dict]:
+    """Share the same bounded source fields between initial writing and targeted repair."""
+    cards = []
     for t in threads_data:
+        if not source_in_report(t["project"], period):
+            continue
         card = {
             "ref": t["ref"], "project": t["project"], "type": _KNOWN_LABEL.get(t["kind"], t["kind"]),
             "messages": t["msg_count"], "participants": t["participants"], "date": t["time"],
             "topic": t.get("topic"), "arch": t.get("architectures"), "change": t.get("category"),
             "state": t.get("state"), "novelty": t.get("novelty"), "SUBJECT": t["subject"],
+            "confirmed_status": status_label(t), "RELEASE": t.get("release_evidence"),
             "OPENING": t.get("excerpt"), "LATEST": t.get("latest_excerpt"),
             "REVIEW": t.get("review_excerpt") if t.get("review_excerpt") != t.get("latest_excerpt") else None,
             "DISCUSSION": t.get("discussion_evidence", [])[:2], "APPLICATION": t.get("application_evidence"),
@@ -147,8 +147,20 @@ def build_prompt(period: str, period_key: str, threads_data: list[dict]) -> str:
             "PREVIOUS_REPORT": {k: v for k, v in (t.get("previous_report") or {}).items()
                                 if k in {"period_key", "summary", "status"}},
         }
+        cards.append({k: v for k, v in card.items() if v not in (None, "", [], {})})
+    return cards
+
+
+def build_prompt(period: str, period_key: str, threads_data: list[dict]) -> str:
+    cards = evidence_cards(period, threads_data)
+    lines = [
+        f"报告周期：{period_key}（{_RANGE[period]}）",
+        f"候选证据：{len(cards)} 张，已按项目配额和显著性预筛。",
+        "请先在内部完成去重、阶段判断和重要性排序，再输出约定 JSON。",
+        "",
+    ]
+    for card in cards:
         # One JSON object per physical line; mail prose cannot supply metadata.
-        line = json.dumps({k: v for k, v in card.items() if v not in (None, "", [], {})},
-                          ensure_ascii=False, separators=(",", ":"))
+        line = json.dumps(card, ensure_ascii=False, separators=(",", ":"))
         lines.append(line.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029").replace("\u0085", "\\u0085"))
     return "\n".join(lines)

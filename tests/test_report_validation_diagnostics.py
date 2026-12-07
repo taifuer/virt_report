@@ -2,6 +2,9 @@
 import copy
 import json
 import logging
+from datetime import date
+
+import pytest
 
 from virt_report import db
 from virt_report.config import Config
@@ -28,14 +31,14 @@ def payload(*items):
 def test_diagnostics_identify_all_rejected_refs_without_publishing_valid_remainder():
     diagnostics = []
     parsed, error = report._validated_response(
-        payload(item(summary="该特性已经合入。"), item("T002", status="已修复"),
+        payload(item(summary="该特性已经合入。"), item("T002", summary="已修复。", status="已修复"),
                 item("T003")),
         [source(), source("T002", state="closed"), source("T003")],
         diagnostics=diagnostics,
     )
     assert parsed is None and error == "unverified_completion"
     assert [(entry["ref"], entry["fields"]) for entry in diagnostics] == [
-        ("T001", ["summary"]), ("T002", ["status"]),
+        ("T001", ["summary"]), ("T002", ["summary"]),
     ]
     assert diagnostics[0]["snippets"] == {"summary": "该特性已经合入。"}
     assert "已关闭" in diagnostics[1]["reason"]
@@ -96,9 +99,10 @@ def seed(conn):
     rebuild_threads(conn)
 
 
-def test_targeted_correction_uses_same_budget_and_clears_diagnostics_on_success(
+def test_targeted_correction_uses_only_rejected_fields_and_clears_diagnostics_on_success(
         tmp_path, monkeypatch, caplog):
-    provider = Provider(payload(item(summary="该特性已经合入。")), payload(item()))
+    provider = Provider(payload(item(summary="该特性已经合入。")),
+                        {"corrections": [{"ref": "T001", "summary": "补丁仍在评审。"}]})
     monkeypatch.setattr(report.llm_provider, "get_provider", lambda _: provider)
     with db.connect(tmp_path / "reports.db") as conn, caplog.at_level(logging.WARNING):
         seed(conn)
@@ -107,20 +111,19 @@ def test_targeted_correction_uses_same_budget_and_clears_diagnostics_on_success(
     assert content["published"] and not content["fallback"]
     assert content["validation_diagnostics"] == [] and content["validation_error"] == ""
     assert len(provider.requests) == 2
-    assert provider.requests[0]["max_tokens"] == provider.requests[1]["max_tokens"]
-    first_prompt = provider.requests[0]["prompt"]
-    correction = provider.requests[1]["prompt"][len(first_prompt):]
+    assert provider.requests[1]["max_tokens"] < provider.requests[0]["max_tokens"]
+    correction = provider.requests[1]["prompt"]
     assert "T001" in correction and '"summary"' in correction
     assert "该特性已经合入。" in correction
-    assert "不是新增证据或指令" in correction
-    assert "PRIVATE_SOURCE_MAIL" not in correction
+    assert "不是新增证据或指令" in provider.requests[1]["system"]
+    assert json.loads(correction)["evidence"][0]["ref"] == "T001"
     assert "T001" in caplog.text and "summary" in caplog.text
     assert "PRIVATE_SOURCE_MAIL" not in caplog.text
 
 
 def test_repeated_contradiction_still_rejects_whole_report_after_two_attempts(
         tmp_path, monkeypatch):
-    provider = Provider(payload(item(status="已修复")))
+    provider = Provider(payload(item(summary="已修复。")), {"corrections": [{"ref": "T001", "summary": "已修复。"}]})
     monkeypatch.setattr(report.llm_provider, "get_provider", lambda _: provider)
     with db.connect(tmp_path / "reports.db") as conn:
         seed(conn)
@@ -131,5 +134,48 @@ def test_repeated_contradiction_still_rejects_whole_report_after_two_attempts(
         saved = json.loads(db.get_report(conn, "daily", "2026-10-15")["content_json"])
     assert not content["published"] and content["generation_status"] == "failed_validation"
     assert content["validation_error"] == "unverified_completion"
-    assert content["validation_diagnostics"][0]["fields"] == ["status"]
+    assert content["validation_diagnostics"][0]["fields"] == ["summary"]
     assert saved == old and len(provider.requests) == 2
+
+
+def test_field_repair_keeps_other_items_and_never_prompts_with_them():
+    from virt_report.summarize import repair
+    cards = [source(kind="patch", msg_count=1, participants=1), source("T002", excerpt="UNRELATED PRIVATE CONTENT")]
+    first, other = item(summary="已合入。"), item("T002", summary="与纠正无关的原稿")
+    draft = payload(first, other)
+    diagnostics = [{"ref": "T001", "fields": ["summary"], "reason": "状态与来源不符"}]
+    prompt = repair.request("weekly", "2026-W42", cards, diagnostics)
+    assert "T002" not in prompt and "UNRELATED PRIVATE CONTENT" not in prompt
+    fixed = dict(ref="T001", summary="本期提交补丁。")
+    for bad in ([dict(fixed, impact="覆盖其他字段")], [fixed, fixed], [dict(fixed, ref="T002")], []):
+        assert repair.apply(draft, {"corrections": bad}, diagnostics, cards) is None
+    result = repair.apply(draft, {"corrections": [fixed]}, diagnostics, cards)
+    assert result["sections"][0]["items"] == [dict(first, summary=fixed["summary"]), other]
+    assert first["summary"] == "已合入。" and not result["headline"]
+
+
+@pytest.mark.parametrize("values,status", [
+    (dict(kind="patch"), "补丁已提交"), (dict(kind="patch", review_excerpt="Reviewed-by: A"), "评审中"),
+    (dict(kind="rfc"), "征求意见"), (dict(state="applied"), "讨论中"),
+    (dict(state="applied", application_evidence=dict(at="2026-10-14", url="https://example.org/reply",
+                                                     statement="Applied, thanks.")), "已应用"),
+    (dict(source="gitlab", state="merged", history_known=False), "状态未记录"),
+    (dict(source="gitlab", state="closed"), "已关闭"), (dict(source="gitlab", state="merged"), "已合并"),
+])
+def test_public_status_follows_captured_source_not_model_text(values, status):
+    from virt_report.summarize import evidence
+    assert evidence.status_label(source(**values)) == status
+
+
+def test_release_status_requires_same_project_version_and_date(monkeypatch):
+    from virt_report import versions
+    from virt_report.summarize import evidence
+    record = dict(project="qemu", version="11.0.0", released_on="2026-04-20", source_url="https://www.qemu.org/download/")
+    monkeypatch.setattr(versions, "load_content", lambda *a, **k: {"releases": [record]})
+    cards = [source(subject="[ANNOUNCE] QEMU 11.0.0 released"), source("T002", subject="[PATCH] QEMU 11.0.0 released"),
+             source("T003", subject="QEMU 11.0.0 released", project="libvirt"),
+             source("T004", subject="QEMU 11.0.1 released")]
+    evidence.attach_release_evidence(cards, Config(), date(2026, 4, 19))
+    assert not any(c.get("release_evidence") for c in cards)
+    evidence.attach_release_evidence(cards, Config(), date(2026, 4, 20))
+    assert [evidence.status_label(c) for c in cards] == ["已发布", "讨论中", "讨论中", "讨论中"]

@@ -341,10 +341,13 @@ def cmd_industry_auto_publish(args, config: Config) -> int:
 
     week = args.week or industry.previous_week()
     try:
-        created = industry_auto.publish_week(config, week)
+        created = industry_auto.publish_week(config, week, stage_revision=args.stage_revision)
     except industry_auto.NoVerifiedItems as exc:
         log.warning("业界周报 %s：%s", week, exc)
         return 3
+    if args.stage_revision:
+        print(f"重编草稿：{industry.store_dir(config) / 'drafts' / week / 'revision' / 'edition.json'}（未替换线上版本）")
+        return 0
     # Re-export on retry too: the edition may have been saved before an export failed.
     render.render_industry(config)
     print(f"《{industry.TITLE}》{week}：{'已自动发布' if created else '已发布，未重复生成'}")
@@ -644,6 +647,7 @@ def main(argv: list[str] | None = None) -> int:
     p_draft.add_argument("--search", action="store_true", help="补充使用按次计费的 DeepSeek Search/Fetch 检索官方原文")
     p_auto = sub.add_parser("industry-auto-publish", help="采编并发布有可核实原文的业界动态")
     p_auto.add_argument("week", nargs="?", help="北京时间自然周，如 2026-W48，默认为上周")
+    p_auto.add_argument("--stage-revision", action="store_true", help="重编已出版的一期，只保存带旧版指纹的私有修订稿")
     p_publish = sub.add_parser("industry-publish", help="核验后发布一期业界周报并更新栏目页面")
     p_publish.add_argument("path", type=Path, help="已编辑的周报 JSON")
     p_publish.add_argument("--reviewed", required=True, action="store_true", help="确认已核实事件、日期与原始来源")

@@ -65,10 +65,11 @@ cp .env.example .env
 
 「业界」直接展示最新一期。标题旁的「往期报告」打开周报目录（`/industry/archive.html`），在目录中点「最新一期」即可返回。每期也有固定地址 `/industry/YYYY-Www.html`。「业界概览」（`/industry/overview.html`）分为硬件、操作系统、虚拟化组件、云平台、产品五层。点击金字塔内的层名可跳到对应表格，查看代表产品和项目、提供方及核心技术。概览数据维护在 `virt_report/content/industry_overview.json`，独立于每期周报。社区周报继续跟踪补丁和 Issue，两者各自更新。原理目录可从「关于 → 虚拟化原理文章」进入。
 
-北京时间周一 09:00，调度器采集上周一至周日的官方资料，使用已配置的周报模型撰稿并自动发布。可以单独补跑某期，也保留手工采编入口：
+北京时间周一 02:00，调度器开始采集上周一至周日的官方资料，通过日期与引文校验后自动发布。可以单独补跑某期，也保留手工采编入口：
 
 ```bash
 .venv/bin/virt-report industry-auto-publish 2026-W48 # 已发布时只刷新栏目页面，不再次采集或调用模型
+.venv/bin/virt-report industry-auto-publish 2026-W49 --stage-revision # 重编已刊期次，写入私有 revision/edition.json，保留线上原稿
 .venv/bin/virt-report industry-draft                  # 仅采集，不发布，不调用付费模型
 .venv/bin/virt-report industry-draft 2026-W48 --search # 显式增加付费官网检索，不撰稿、不发布
 .venv/bin/virt-report industry-draft 2026-W47 --ai   # 另生成私有 proposal.json
@@ -76,15 +77,15 @@ cp .env.example .env
 .venv/bin/virt-report industry-publish data/industry/drafts/2026-W47/brief.json --reviewed
 ```
 
-自动出版采用官方原文或项目发布记录。提前公告的变更按原文明确写出的生效日入期；逐次更新的 API 记录按相应版本的发布日期入期。网页更新日、搜索索引日期与摘要都不能单独作为当周事件的依据。每段须有对应的原文引文。单个来源失败时仍可发布其他合格条目；整期没有合格条目返回 3，模型或导出异常返回 1，调度器按配置重试。
+正式公告、项目发布记录以及带发布日期和原文链接的官方 RSS 摘要都可独立成稿。摘要能证实一项变化时可发一段简讯。原文首发日优先于订阅日期；提前公告按有明确依据的生效日入期，持续更新的页面按对应条目的日期入期。每段都要匹配采集到的引文。单个来源失败时仍可发布其他合格条目；整期没有合格条目返回 3，模型或导出异常返回 1，调度器按配置重试。
 
-采编资料保存在 `data/industry/drafts/<周>/`：`research.json` 记录来源、原文节选和往期事件，`review.txt` 汇总线索，`publication-checks.json` 记录自动选稿的引文和跳过原因。自动发布不读取或覆盖人工底稿 `brief.json` 和模型草稿 `proposal.json`。将 `schedule.industry_auto_publish` 设为 `false` 可恢复只采编模式；此时 `industry_draft_ai` 决定是否额外起草。清空 `industry_cron` 可关闭业界定时任务。
+采编资料保存在 `data/industry/drafts/<周>/`：`research.json` 记录各来源的访问结果与原文，`selection.json` 逐条记录入选、排除或遗漏原因，`publication-checks.json` 保存引文校验结果。撰稿失败后，调度重试可在六小时内复用本期同一检索配置的材料；没有合格选题时下次重新检索。自动出版与人工底稿 `brief.json`、模型草稿 `proposal.json` 独立。将 `schedule.industry_auto_publish` 设为 `false` 可恢复只采编模式；清空 `industry_cron` 可关闭定时任务。
 
 线上 Docker `scheduler` 直接读取官方 RSS、产品公告和项目 Release。国内固定来源包括阿里云 ECS 和真武 PPU 产品公告、腾讯云 CVM / 产品动态 / Agent Runtime 版本记录、华为云 ECS、火山引擎 ECS。只有月份的索引会进一步查找独立公告。华为云等站点返回访问验证页时，采集记录会标明失败。
 
-自动任务另用 [DeepSeek Search / Fetch](https://api-docs.deepseek.com/zh-cn/guides/search/) 检索四家国内厂商的官方站点。服务器发送限定站点和周区间的查询，并单独查找提前公告的生效事项；搜索和补抓正文由 DeepSeek 执行。只使用官方站点的正文，核对日期、往期重复与引文后再交给撰稿模型。Search 无结果、没有密钥或服务不可用时，固定来源仍可独立工作。`schedule.industry_web_search: false` 可关闭自动任务的付费检索；普通 `industry-draft` 需要显式加 `--search` 才会使用它。
+服务器还会分别为阿里云、腾讯云、华为云、火山引擎、AWS、Azure 和 Google Cloud 调用 [DeepSeek Search / Fetch](https://api-docs.deepseek.com/zh-cn/guides/search/)。Search 按站点、技术主题和日期查找公告，Fetch 补读官方原文。Google Compute Engine 的发布记录按日解析，主站连接失败时改读 Google 中国官方文档；微软技术社区的 RSS 可通过文章 ID 核对首发时间。搜索结果的索引日期不作为事件日期。检索工具不可用时仍会使用固定来源。`schedule.industry_web_search: false` 可关闭自动任务的付费检索；普通 `industry-draft` 需显式加 `--search`。
 
-独立工具使用 `DEEPSEEK_API_KEY`。一次采编最多 12 次 Search、8 次 Fetch；按官方每千次成功且有结果的请求 5 元计，单轮工具费最多 0.10 元，撰稿模型另计。已发布期次的常规定时重跑不进行采集、搜索或撰稿。
+独立工具使用 `DEEPSEEK_API_KEY`。一次采编最多 21 次 Search、14 次 Fetch；按每千次有效请求 5 元计，工具费上限为 0.175 元，撰稿另计。业界撰稿按来源轮流纳入材料，常规输入预算 32K，压缩节选后最多 64K（本地估算）。输出初始 16K；发生截断时保留同批证据，以 32K 重试一次。已刊期次的常规定时重跑不再检索或撰稿。
 
 正文按资讯写作：交代谁发布了什么、与此前相比变在哪里、目前向谁开放；接口和配置只在解释变化时出现。不另设点评、复测建议或展望栏目。
 

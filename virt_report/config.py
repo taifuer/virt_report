@@ -51,6 +51,10 @@ class LLMConfig:
     weekly_model: str = "deepseek-flash"
     monthly_model: str = "deepseek-flash"
     daily_top_n: int = 30
+    industry_input_tokens: int = 32768
+    industry_max_input_tokens: int = 65536
+    industry_output_tokens: int = 16384
+    industry_retry_output_tokens: int = 32768
     pricing_cny: dict[str, dict[str, float]] = field(default_factory=lambda: {
         "deepseek-v4-flash": {"cache_hit": 0.02, "cache_miss": 1.0, "output": 2.0},
         "deepseek-v4-pro": {"cache_hit": 0.025, "cache_miss": 3.0, "output": 6.0},
@@ -86,7 +90,7 @@ class Schedule:
     monthly_cron: str = "35 0 1 * *"
     backup_cron: str = "5 1 * * *"
     versions_cron: str = "35 3 * * *"
-    industry_cron: str = "0 9 * * 1"
+    industry_cron: str = "0 2 * * 1"
     industry_auto_publish: bool = True
     industry_web_search: bool = True
     industry_draft_ai: bool = False

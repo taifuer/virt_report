@@ -43,7 +43,7 @@ def test_official_api_contract_and_no_credential_on_redirect(monkeypatch):
 
 
 def test_only_official_originals_prove_the_date_not_index_or_snippet():
-    desk = web.DESKS[-1]
+    desk = next(d for d in web.DESKS if d.publisher == "火山引擎")
     base = "https://" + desk.host + "/docs/ecs/"
     calls = []
 
@@ -106,7 +106,8 @@ def test_failure_budget_and_free_mode(monkeypatch):
         def fetch(self, url):
             raise web.ToolError("fetch", 404)
 
-    statuses, rows = web.discover(EmptyPages(), START, END, desks=(web.DESKS[-1],))
+    desks = [d for d in web.DESKS if d.publisher == "火山引擎"]
+    statuses, rows = web.discover(EmptyPages(), START, END, desks=desks)
     assert not rows and statuses[0]["fetch_calls"] == 1 and statuses[0]["status"] == "partial"
 
 
@@ -138,7 +139,8 @@ def test_only_new_effective_milestone_on_a_previous_url_is_eligible(monkeypatch)
 def test_bounded_evidence_pool_keeps_sources_from_both_channels():
     rows = [dict(id=str(i), score=4, publisher="RSS") for i in range(25)]
     rows.append(dict(id="new", score=2, publisher="搜索"))
-    result = watch.evidence_pool(rows)
+    assert len(watch.evidence_pool(rows)) == 26
+    result = watch.evidence_pool(rows, limit=24)
     assert len(result) == 24 and "new" in result
 
 
@@ -150,6 +152,92 @@ def test_search_syntax_stays_within_api_limit_over_new_year_and_has_official_pat
     assert not web.DESKS[1].accepts("https://cloud.tencent.com/developer/article/123")
     assert watch._score("新增地域", "首次支持八卡裸金属实例，节点内保留全互联。")
     assert not watch._score("新增地域", "原有 GPU 实例规格在该地区开通。")
+
+
+def test_seven_search_desks_and_dated_google_fallback_without_rss():
+    weeks = industry.week_dates("2026-W49")
+    requests, fetches = [], []
+    body = ("## December 02, 2026\nPreview: a high availability controller restarts the VM in a second zone "
+            "after an outage and attaches its regional disks.\n## November 25, 2026\nOld unrelated announcement.")
+    class Tools:
+        key = "test"
+        def search(self, query):
+            requests.append(query)
+            return []
+        def fetch(self, url):
+            fetches.append(url)
+            return body
+    statuses, items = web.discover(Tools(), *weeks, need_gce=True)
+    assert len(requests) == 21 and fetches == [web.GCE_NOTES]
+    assert {s["publisher"] for s in statuses} == {"阿里云", "腾讯云", "华为云", "火山引擎", "AWS", "Azure", "Google Cloud"}
+    row, = items
+    assert row["url"] == web.GCE_NOTES + "#December_02_2026"
+    assert watch.verified_day(row) == "2026-12-02" and "unrelated" not in row["excerpt"]
+    for stamp in ("Posted on: Dec 2, 2026", "By a cloud engineer on December 2, 2026", "2 December 2026"):
+        assert web.originals("Release", stamp + "\n" + row["excerpt"].split("\n")[1], row["url"], *weeks)
+    assert not web.originals("Release", "Last updated December 2, 2026\n" + "Some text. " * 10, row["url"], *weeks)
+
+
+def test_article_publication_date_wins_even_with_only_rss_text():
+    src = next(s for s in watch.SOURCES if s.publisher == "Azure")
+    template = ('<rss version="2.0"><channel><item><title>Confidential computing VM</title>'
+                '<link>https://techcommunity.microsoft.com/blog/azurecompute/test/1234</link>'
+                '<pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate>'
+                '<description>A preview of confidential compute deployment on VMs.</description></item></channel></rss>')
+    article = ('<script type="application/ld+json">{"@graph":[{"@type":"BlogPosting",'
+               '"datePublished":"2026-11-17","dateModified":"2026-12-01"}]}</script>')
+    row, = watch.research("2026-W49", [], sources=[src],
+                          fetch=lambda _, u: (template if u == src.url else article).encode())["candidates"]
+    assert row["evidence"] == "订阅摘要" and row["feed_date"] == "2026-12-01"
+    assert watch.verified_day(row) == "2026-11-17" and watch.exclusion(row, "2026-11-30", "2026-12-06")
+
+
+def test_azure_official_post_time_overrides_rss_republication_and_checks_message_id():
+    source = next(s for s in watch.SOURCES if s.publisher == "Azure")
+    article = "https://techcommunity.microsoft.com/blog/azurecompute/test/1234"
+    calls = []
+    def fetch(_, url):
+        calls.append(url)
+        if url == source.url:
+            return (f'<rss version="2.0"><channel><item><title>Confidential VM preview</title><link>{article}</link>'
+                    '<description>Preview confidential computing on a new VM generation.</description>'
+                    '<pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>').encode()
+        if url == article:
+            return b"<html><main></main></html>"
+        return (b'<response status="success"><message href="/messages/id/1234">'
+                b'<post_time>2026-11-17T17:05:41+00:00</post_time></message></response>')
+    row, = watch.research("2026-W49", [], sources=[source], fetch=fetch)["candidates"]
+    assert calls == [source.url, article, "https://techcommunity.microsoft.com/restapi/vc/messages/id/1234"]
+    assert row["source_date"] == "2026-11-17" and watch.exclusion(row, "2026-11-30", "2026-12-06")
+    assert watch._azure_post_date(source, article.replace("1234", "4321"), fetch) is None
+
+
+def test_google_official_mirror_recovers_primary_failure_without_search():
+    source = next(s for s in watch.SOURCES if s.kind == "dated-notes")
+    calls = []
+    def fetch(src, url):
+        calls.append(url)
+        assert src.allows(url)
+        if url == source.url:
+            raise OSError("timeout")
+        return (b"<article><h2>December 02, 2026</h2><p>Preview of Compute Engine VM failover using a controller "
+                b"to reattach regional disks in a secondary zone.</p><h2>November 25, 2026</h2><p>Other</p></article>")
+    research = watch.research("2026-W49", [], sources=[source], fetch=fetch)
+    assert calls == [web.GCE_NOTES, web.GCE_REGIONAL_NOTES]
+    row, = research["candidates"]
+    assert row["url"] == web.GCE_NOTES + "#December_02_2026"
+    assert watch.verified_day(row) == "2026-12-02" and "Other" not in row["excerpt"]
+    assert research["sources"][0]["mirror_url"] == web.GCE_REGIONAL_NOTES
+
+
+def test_context_overflow_preserves_date_proof_and_limits_total_input():
+    rows = [dict(id=str(n), publisher="Cloud " + str(n % 2), date="2026-12-01", url=f"https://example.org/{n}",
+                 title=str(n), excerpt="x" * 1400 + "December 1, 2026" + "y" * 1600,
+                 date_proof="December 1, 2026") for n in range(40)]
+    pool = watch.evidence_pool(rows, soft=1, hard=4000, overhead=200)
+    assert 2 < len(pool) < 40 and {c["publisher"] for c in pool.values()} == {"Cloud 0", "Cloud 1"}
+    assert all(len(c["excerpt"]) <= 900 and c["date_proof"] in c["excerpt"] for c in pool.values())
+    assert sum(watch._input_size(watch._json(watch._card(c))) + 1 for c in pool.values()) + 200 <= 4000
 
 
 def test_table_month_is_a_lead_only_verify_linked_rollout_and_date():

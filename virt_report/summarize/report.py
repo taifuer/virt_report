@@ -9,7 +9,8 @@ import json
 import logging
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from virt_report import db
 from virt_report.config import Config
@@ -24,7 +25,7 @@ from virt_report.report_projects import (
     OVERVIEW_PROJECTS, REPORT_PROJECTS, VIRTIO_SOURCES, project_of,
     projects_for_period, reconcile_overview, source_in_report,
 )
-from . import billing, evidence as evidence_rules, llm_provider, periods, prompts
+from . import billing, evidence as evidence_rules, llm_provider, periods, prompts, repair
 
 log = logging.getLogger(__name__)
 
@@ -518,7 +519,7 @@ def _fallback(threads_data: list[dict], period: str, period_key: str,
                 "ref": t["ref"],
                 "title": t["subject"], "source": _source_label(t), "time": t["time"],
                 "summary": (t.get("excerpt") or "")[:100] or t["subject"][:60],
-                "impact": "", "status": t.get("state") or "",
+                "impact": "", "status": evidence_rules.status_label(t),
                 "url": t["url"], "tag": t.get("topic") or "",
                 "architectures": t.get("architectures", []),
                 "category": t.get("category", "other"),
@@ -568,9 +569,6 @@ def _sanitize(overview: list, sections: list,
                 seen.add(ref)
                 project_key, _ = _project_of(source)
                 canonical_state = (source.get("state") or "").lower()
-                canonical_status = {"open": "开放", "opened": "开放", "closed": "已关闭",
-                                    "merged": "已合并", "applied": "已应用",
-                                    "reopened": "重新开放"}.get(canonical_state)
                 impact = it.get("impact", "") or ""
                 if canonical_state == "closed" and any(
                     word in impact for word in ("需尽快", "需要尽快", "待修复", "尚需修复")
@@ -583,7 +581,7 @@ def _sanitize(overview: list, sections: list,
                     "source": _source_label(source), "time": source["time"],
                     "summary": it.get("summary", "") or "",
                     "impact": impact,
-                    "status": canonical_status or it.get("status", "") or "",
+                    "status": evidence_rules.status_label(source),
                     "url": source["url"],
                     "tag": it.get("tag", "") or it.get("subsystem", "") or source.get("topic", "") or "",
                     "architectures": source.get("architectures", []),
@@ -707,7 +705,7 @@ def _validation_retry_context(error: str, diagnostics: list[dict]) -> str:
 
 
 def _validated_response(parsed: object, threads_data: list[dict], *,
-                        diagnostics: list[dict] | None = None) -> tuple[dict | None, str]:
+                        diagnostics: list[dict] | None = None, diagnostic_limit: int | None = 10) -> tuple[dict | None, str]:
     """Validate after removing unknown references, before any publication decision."""
     if not isinstance(parsed, dict):
         return None, "invalid_object"
@@ -731,6 +729,7 @@ def _validated_response(parsed: object, threads_data: list[dict], *,
             if not isinstance(ref, str) or ref not in sources:
                 removed += 1
                 continue
+            item = {**item, "status": evidence_rules.status_label(sources[ref])}
             if (not all(isinstance(item.get(key, ""), str) for key in
                         ("title", "summary", "impact", "status", "tag", "subsystem"))
                     or not item.get("summary", "").strip()):
@@ -739,7 +738,7 @@ def _validated_response(parsed: object, threads_data: list[dict], *,
             contradiction = evidence_rules.consistency_error(item, sources[ref])
             if contradiction:
                 first_contradiction = first_contradiction or contradiction
-                if diagnostics is not None and len(diagnostics) < 10:
+                if diagnostics is not None and (diagnostic_limit is None or len(diagnostics) < diagnostic_limit):
                     diagnostics.append(_validation_diagnostic(item, sources[ref], contradiction))
                 continue
             items.append(item)
@@ -977,6 +976,8 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
     if period == "daily" and history:
         rows = _limit_continuing_threads(rows, history)
     threads_data = _build_threads_data(conn, rows, EXCERPT_LEN[period], history, end_iso)
+    evidence_rules.attach_release_evidence(threads_data, config,
+                                         (end_utc - timedelta(microseconds=1)).astimezone(ZoneInfo(config.timezone)).date())
     from virt_report.coverage import report_coverage
     data_coverage = report_coverage(conn, config, start_iso, end_iso, period=period)
 
@@ -992,6 +993,7 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
     validation_diagnostics: list[dict] = []
 
     parsed = None
+    repair_draft = None
     if provider and threads_data:
         user = prompts.build_prompt(period, period_key, threads_data)
         for attempt in range(2):
@@ -999,7 +1001,12 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
                 max_tokens = (MAX_TOKENS[period] if attempt == 0 or validation_error else
                               min(MAX_TOKENS[period] * 2, MAX_RETRY_TOKENS))
                 attempt_user = user
-                if attempt:
+                system = prompts.system_prompt(period, period_key, threads_data)
+                if repair_draft is not None:
+                    attempt_user = repair.request(period, period_key, threads_data, validation_diagnostics)
+                    system = repair.SYSTEM
+                    max_tokens = min(max_tokens, 4096 + 1024 * len(validation_diagnostics))
+                elif attempt:
                     if validation_error:
                         attempt_user += _validation_retry_context(
                             validation_error, validation_diagnostics)
@@ -1009,26 +1016,37 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
                             "和条目数量限制，确保在输出上限内闭合整个 JSON 对象。"
                         )
                 text = provider.complete(
-                    attempt_user, system=prompts.system_prompt(period, period_key, threads_data), model=model,
+                    attempt_user, system=system, model=model,
                     max_tokens=max_tokens, json_mode=True,
-                    thinking="enabled", reasoning_effort=REASONING_EFFORT[period],
+                    thinking="enabled", reasoning_effort="low" if repair_draft is not None else REASONING_EFFORT[period],
                 )
                 llm_attempts += 1
                 _merge_usage(aggregate_usage, getattr(provider, "last_usage", {}))
                 aggregate_reasoning_chars += getattr(provider, "last_reasoning_chars", 0)
                 parsed = llm_provider.extract_json(text)
                 finish_reason = getattr(provider, "last_finish_reason", None)
+                if repair_draft is not None:
+                    parsed = (repair.apply(repair_draft, parsed, validation_diagnostics, threads_data)
+                              if _complete_llm_json(parsed, finish_reason) else None)
+                    if parsed is None:
+                        log.warning("局部纠错未完整返回指定字段，保留原报告")
+                        break
                 if _complete_llm_json(parsed, finish_reason):
                     validation_diagnostics = []
+                    candidate = parsed
                     parsed, validation_error = _validated_response(
-                        parsed, threads_data, diagnostics=validation_diagnostics)
+                        parsed, threads_data, diagnostics=validation_diagnostics, diagnostic_limit=None)
                     if parsed:
+                        if repair_draft is not None:
+                            parsed["headline"] = "；".join(i["title"] for s in parsed["sections"]
+                                                       for i in s["items"][:1])[:160]
                         break
                     log.warning("LLM 证据校验失败 (%s), %s", validation_error,
                                 "纠正重试一次" if attempt == 0 else "不发布")
                     if validation_diagnostics:
+                        repair_draft = candidate
                         log.warning("LLM 证据校验定位: %s", json.dumps(
-                            validation_diagnostics, ensure_ascii=False))
+                            validation_diagnostics[:10], ensure_ascii=False))
                     continue
                 parsed = None
                 log.warning(

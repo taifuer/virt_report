@@ -1,7 +1,10 @@
 """Publish a weekly issue from dated first-party evidence, independently of the manual desk."""
 from __future__ import annotations
 
+import json
 import logging
+from datetime import datetime, timedelta
+from pathlib import Path
 
 from virt_report import industry, industry_watch as watch
 from virt_report.config import Config
@@ -10,12 +13,20 @@ from virt_report.locking import process_lock
 log = logging.getLogger(__name__)
 EVIDENCE = """
 这是自动出版的中文资讯。只选确有服务器虚拟化技术或部署变化的公告，跳过普通实例或地域上新、
-定价、通用 AI 服务，以及已经报道过的进展。只有原文明确说明本周发生了变化才可刊登；
+定价、通用 AI 服务，以及已经报道过的进展。实例上新若同时首发硬件隔离机制、新一代网络卸载或设备能力，
+写清该技术和部署范围；同文提到的既有能力不当作首发。除机制本身，也报道具体的生产部署变化，例如
+单虚机跨可用区故障切换、将租户的网关虚机部署到骨干网边缘、迁移时按已用块分配目标虚拟磁盘。
+只有原文明确说明本周发生了变化才可刊登；
 date 使用官方原文明确写出的事件日（date_proof），否则使用原文发布日期（source_date）。
 提前公告、本周开始实施的变更写明生效日。保留预览、正式发布的区别，省略无法确认的细节。
 每段 paragraphs 除 text 外必须提供 evidence 数组，格式为 [{"ref":"资料 id","quote":"原文连续片段"}]。
 从对应 excerpt 逐字摘取能支持该段具体变化、阶段或数字的原文，不翻译引文，不用省略号拼接。
+官方订阅摘要也是一手资料；摘要能核实一项技术或部署变化时，写一段简讯并引用它。无需凑满两段或补写未披露的机制。
 每条标题 refs 都要有正文引文支撑。引文仅用于内部校验，不写入中文正文。无合适要点时返回空 points。
+检查每一家来源。另用 omitted 数组简记未选资料及理由，格式为 [{"ref":"资料 id","reason":"例行地域扩展"}]；
+同一事件的多个公告合并在一条新闻中。不能因来自同一厂商，就把彼此独立的变化合并或舍弃。
+重编时，revision_topics 来自正在替换的同一期，不属于往期。保留其中经本次证据核实的实质进展，
+再加入本周其他独立变化；只有 history 用于跨期去重。
 """
 
 
@@ -58,22 +69,63 @@ def _verified_point(point: dict, usable: dict) -> tuple[dict, dict, list]:
                  refs=refs, paragraphs=body), cited, evidence)
 
 
-def publish_week(config: Config, week: str) -> bool:
-    """Return True for a new edition; an existing publication never incurs another model call."""
+def _retry_material(base: Path, week: str, search: bool) -> dict | None:
+    """A scheduler retry after a writer failure reuses only this desk's recent inputs."""
+    try:
+        saved = json.loads((base / "writer-input.json").read_text(encoding="utf-8"))
+        age = datetime.now(industry.BEIJING) - datetime.fromisoformat(saved["saved_at"])
+        if (saved["week"] == week and saved["web_search"] is search and saved.get("version") == 1
+                and timedelta(0) <= age < timedelta(hours=6)):
+            return saved["material"]
+    except (OSError, KeyError, TypeError, ValueError):
+        pass
+    return None
+
+
+def publish_week(config: Config, week: str, *, stage_revision: bool = False) -> bool:
+    """Publish once, or explicitly stage a replacement without altering a public edition."""
     base = watch.desk_path(config, week)
     with process_lock(base / "collect.lock"):
-        if industry.get(config, week):
+        if stage_revision:
+            published_on, predecessor = industry.revision_target(config, week)
+            base = base / "revision"
+        elif industry.get(config, week):
             return False
-        history = industry.issues(config)
-        material, raw = watch.refresh_desk(base, week, history, use_search=config.schedule.industry_web_search)
-        usable = watch.evidence_pool(c for c in material["candidates"]
-                                     if c["evidence"] in {"原文节选", "发布记录原文"} and not c["previously_cited_url"]
-                                     and (day := watch.verified_day(c)) and material["start"] <= day <= material["end"]
-                                     and len(c["excerpt"].strip()) >= 60)
+        history = [ed for ed in industry.issues(config) if ed["week"] != week]
+        search = config.schedule.industry_web_search
+        material = _retry_material(base, week, search)
+        reused = material is not None
+        if not reused:
+            material, raw = watch.refresh_desk(base, week, history, use_search=search)
+        else:
+            raw = dict(week=week, published_on=datetime.now(industry.BEIJING).date().isoformat(),
+                       lead="", points=[], sources={})
+        if stage_revision:
+            raw.update(published_on=published_on, supersedes_sha256=predecessor)
+            material["revision_topics"] = [p["title"] for p in industry.get(config, week)["points"]]
+        rows = material["candidates"]
+        rejected = {c["id"]: why for c in rows
+                    if (why := watch.exclusion(c, material["start"], material["end"]))}
+        usable = watch.proposal_pool(config, material, (c for c in rows if c["id"] not in rejected), EVIDENCE)
+        audit = {c["id"]: dict(publisher=c["publisher"], title=c["title"],
+                               reason=rejected.get(c["id"], "未进入输入预算" if c["id"] not in usable else "待选"))
+                 for c in rows}
+        industry.write_json(base / "selection.json", audit)
         if not usable:
             industry.write_json(base / "publication-checks.json", [])
-            raise NoVerifiedItems("未取得本周有日期的官方原文，未发布")
+            raise NoVerifiedItems("未取得本周有日期的官方材料，未发布")
+        checkpoint = base / "writer-input.json"
+        if not reused:
+            industry.write_json(checkpoint, dict(version=1, week=week, web_search=search,
+                                saved_at=datetime.now(industry.BEIJING).isoformat(), material=material))
         result = watch.write_proposal(config, material, usable, EVIDENCE)
+        for key in usable:
+            audit[key]["reason"] = "模型未选，未给出理由"
+        omitted = result.get("omitted")
+        for entry in omitted if isinstance(omitted, list) else ():
+            if (isinstance(entry, dict) and isinstance(entry.get("ref"), str) and entry["ref"] in usable
+                    and isinstance(entry.get("reason"), str) and entry["reason"].strip()):
+                audit[entry["ref"]]["reason"] = entry["reason"].strip()[:160]
         events = {p["event"] for edition in history for p in edition["points"]}
         urls: set[str] = set()
         checks = []
@@ -89,17 +141,29 @@ def publish_week(config: Config, week: str) -> bool:
                     raise ValueError("与已收录的事件或来源重复")
             except ValueError as exc:
                 checks.append(dict(item=i, skipped=str(exc)))
+                refs = candidate.get("refs") if isinstance(candidate, dict) else None
+                for key in refs if isinstance(refs, list) else ():
+                    if isinstance(key, str) and key in usable and audit[key]["reason"] != "入选":
+                        audit[key]["reason"] = "校验未通过：" + str(exc)
                 continue
             raw["points"].append(point)
             raw["sources"].update(sources)
             events.add(point["event"])
             urls.update(links)
             checks.append(dict(item=i, event=point["event"], evidence=quotes))
+            for key in sources:
+                audit[key]["reason"] = "入选"
         # Do not leak a discarded claim through a model-written lead.
         industry.write_json(base / "publication-checks.json", checks)
+        industry.write_json(base / "selection.json", audit)
+        checkpoint.unlink(missing_ok=True)
         if not raw["points"]:
             raise NoVerifiedItems("本期没有通过选题与原文校验的要点，未发布")
         raw["lead"] = "。".join(p["title"].rstrip("。") for p in raw["points"][:3]) + "。"
+        if stage_revision:
+            industry.prepare(raw)
+            industry.write_json(base / "edition.json", raw)
+            return True
         industry.publish(config, raw)
         log.info("业界周报 %s 已发布 %d 条，采集失败来源 %d 个", week, len(raw["points"]),
                  sum(s["status"] == "failed" for s in material["sources"]))

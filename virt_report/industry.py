@@ -162,7 +162,12 @@ def _files(config: Config) -> dict[str, Path]:
     return found
 
 
-def _read(path: Path) -> dict:
+def fingerprint(raw: dict) -> str:
+    canonical = json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _raw(path: Path) -> dict:
     raw = json.loads(path.read_text(encoding="utf-8"))
     bundled = BUNDLED / path.name
     if path != bundled and bundled.is_file():
@@ -170,10 +175,22 @@ def _read(path: Path) -> dict:
         # independently edited runtime issue still wins; neither file is rewritten.
         correction = json.loads(bundled.read_text(encoding="utf-8"))
         if replaces := correction.get("supersedes_sha256"):
-            canonical = json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-            if hashlib.sha256(canonical.encode()).hexdigest() == replaces:
+            if fingerprint(raw) == replaces:
                 raw = correction
-    issue = prepare(raw)
+    return raw
+
+
+def revision_target(config: Config, week: str) -> tuple[str, str]:
+    """Keep the original publication day and pin a correction to its on-disk predecessor."""
+    path = _files(config).get(week)
+    if not path:
+        raise ValueError("只有已出版的期次可以重编")
+    current = _read(path)
+    return current["published_on"], fingerprint(json.loads(path.read_text(encoding="utf-8")))
+
+
+def _read(path: Path) -> dict:
+    issue = prepare(_raw(path))
     if issue["week"] != path.stem:
         raise ValueError(f"文件名与期号不符：{path.name}")
     return issue

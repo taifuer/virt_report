@@ -1,4 +1,4 @@
-"""Find official Chinese cloud announcements with DeepSeek's standalone web tools."""
+"""Find dated first-party cloud announcements with DeepSeek's standalone web tools."""
 from __future__ import annotations
 
 import hashlib
@@ -19,11 +19,12 @@ class Desk:
     paths: tuple[str, ...]
     topic: str
     alternates: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    language: str = "zh"
 
     def accepts(self, url: object) -> bool:
         try:
             p = urlsplit(industry.source_url(url))
-            return p.port in (443, None) and any(p.hostname == host and p.path.startswith(paths)
+            return p.port in (443, None) and any(p.hostname == host and p.path.lower().startswith(paths)
                                                 for host, paths in ((self.host, self.paths), *self.alternates))
         except ValueError:
             return False
@@ -37,13 +38,31 @@ DESKS = (
          (("www.huaweicloud.com", ("/notice/", "/news/")),)),
     Desk("火山引擎", "docs.volcengine.com", ("/docs/ecs/",), "GPU 云服务器 宿主机 维护 重新部署",
          (("www.volcengine.com", ("/docs/6396/",)),)),
+    Desk("AWS", "aws.amazon.com", ("/about-aws/whats-new/", "/blogs/aws/", "/blogs/compute/"),
+         "EC2 Nitro virtualization", language="en"),
+    Desk("Azure", "azure.microsoft.com", ("/en-us/blog/", "/en-us/updates/"), "Azure VM hypervisor",
+         (("techcommunity.microsoft.com", ("/blog/azurecompute/", "/blog/azureconfidentialcomputingblog/",
+           "/blog/azureinfrastructureblog/", "/t5/azure-compute-blog/", "/t5/azure-confidential-computing/")),), "en"),
+    Desk("Google Cloud", "cloud.google.com", ("/blog/products/compute/", "/blog/products/containers-kubernetes/",
+         "/compute/docs/release-notes"), "Compute Engine virtualization",
+         (("docs.cloud.google.com", ("/compute/docs/release-notes",)),), "en"),
 )
-FETCH_LIMIT = 8
+FETCH_LIMIT = 14  # Up to two missing originals per desk.
+GCE_NOTES = "https://docs.cloud.google.com/compute/docs/release-notes"
+GCE_REGIONAL_NOTES = "https://docs.cloud.google.cn/compute/docs/release-notes?hl=en"
 RESULTS_PER_QUERY = 5
 STAMP = re.compile(r"(?<!\d)(20\d{2})\s*[-./年]\s*(\d{1,2})\s*[-./月]\s*(\d{1,2})(?!\d)\s*日?")
 ACTION = re.compile(r"生效|正式商[用业]|商业化|首发|正式发布|发布了|上线|推出|新增|开放.{0,8}预览|开始.{0,12}(?:部署|提供|支持)|起.{0,12}(?:启用|执行)")
 UPDATED = re.compile(r"最近更新|更新时间|更新日期|最后修改|最后编辑|上次更新|last updated", re.I)
 PUBLISHED = re.compile(r"^\s*(?:发布日期|发布时间|公告发布日)[：:]\s*")
+MONTHS = "January February March April May June July August September October November December".split()
+MONTH_NUMBER = {m[:3].lower(): i for i, m in enumerate(MONTHS, 1)}
+MONTH = "(?:" + "|".join(m + "|" + m[:3] for m in MONTHS) + r")\.?"
+EN_STAMP = re.compile(rf"\b(?:({MONTH})\s+(\d{{1,2}})(?:st|nd|rd|th)?[,]?\s+|"
+                      rf"(\d{{1,2}})(?:st|nd|rd|th)?\s+({MONTH})[,]?\s+)(20\d{{2}})\b", re.I)
+EN_PUBLISHED = re.compile(r"^(?:(?:posted|published)(?:\s+on)?\s*[:–-]?|by .{1,100}?\bon)$", re.I)
+EN_EVENT = re.compile(r"\b(?:effective|generally available|public preview|released|launched|announced|"
+                      r"introduc(?:ed|es)|now supports?|now available)\b", re.I)
 RELEASE = re.compile(r"^[ \t]*(?:#{1,6}[ \t]*)?(第[ \t]*\d+[ \t]*次发布)[ \t]*$", re.M)
 
 
@@ -86,6 +105,12 @@ class WebTools:
 def queries(desk: Desk, start: date, end: date) -> tuple[str, ...]:
     # Publication filters use open boundaries. A second query finds advance notices
     # by effective month, independently of when the search engine indexed them.
+    if desk.language == "en":
+        dates = f"after:{start - timedelta(days=1)} before:{end + timedelta(days=1)}"
+        secondary = desk.alternates[0][0] if desk.alternates else desk.host
+        return (f"{desk.topic} site:{desk.host} lang:en {dates}",
+                f"VM migration confidential computing site:{secondary} lang:en {dates}",
+                f"GPU network storage offload site:{desk.host} lang:en {dates}")
     scope = " OR ".join(f"site:{host}" for host in (desk.host, *(h for h, _ in desk.alternates))) + " lang:zh"
     months = " ".join(dict.fromkeys(f"{d.year}年{d.month}月" for d in (start, end)))
     window = f"{scope} after:{start - timedelta(days=1)} before:{end + timedelta(days=1)}"
@@ -94,12 +119,14 @@ def queries(desk: Desk, start: date, end: date) -> tuple[str, ...]:
 
 
 def stated_date(text: str) -> str | None:
-    match = STAMP.search(text)
-    if match:
-        try:
+    try:
+        if match := STAMP.search(text):
             return date(*map(int, match.groups())).isoformat()
-        except ValueError:
-            pass
+        if match := EN_STAMP.search(text):
+            month, day, day_first, month_last, year = match.groups()
+            return date(int(year), MONTH_NUMBER[(month or month_last)[:3].lower()], int(day or day_first)).isoformat()
+    except ValueError:
+        pass
     return None
 
 
@@ -110,15 +137,20 @@ def _clean(text: str) -> str:
 
 def _dated_lines(body: str) -> list[tuple[str, str, str]]:
     found = []
-    for line in re.split(r"[\n。；]+", body):
+    for index, line in enumerate(re.split(r"[\n。；]+", body)):
         line = line.strip(" #\t")
-        if (not line or len(line) > 400 or "|" in line or UPDATED.search(line) or line.startswith(("示例", "例如："))
-                or len(STAMP.findall(line)) != 1 or not (day := stated_date(line))):
+        if (not line or len(line) > 400 or UPDATED.search(line) or line.startswith(("示例", "例如："))
+                or len(STAMP.findall(line)) + len(EN_STAMP.findall(line)) != 1 or not (day := stated_date(line))):
             continue
-        if PUBLISHED.match(line):
+        stamp = EN_STAMP.search(line) or STAMP.search(line)
+        prefix = line[:stamp.start()].strip()
+        if "|" not in line and (PUBLISHED.match(line) or EN_PUBLISHED.fullmatch(prefix)
+                                or (index < 16 and EN_STAMP.fullmatch(line))):
             found.append((day, "发布日期", line))
-        elif ACTION.search(line):
-            found.append((day, "生效日" if "生效" in line else "事件日", line))
+        elif "|" not in line and (ACTION.search(line) or (EN_EVENT.search(line) and
+                (prefix.lower() in {"", "on", "effective", "effective on", "starting", "as of"}
+                 or re.search(r"\b(?:effective|launched|released|announced) (?:on |from )?$", line[:stamp.start()], re.I)))):
+            found.append((day, "生效日" if "生效" in line or "effective" in line.lower() else "事件日", line))
     return found
 
 
@@ -136,6 +168,8 @@ def originals(title: str, body: str, url: str, start: date, end: date) -> list[d
     rows = []
     for heading, block in blocks:
         dates = _dated_lines(block)
+        if len({d[0] for d in dates if d[1] == "发布日期"}) > 1:
+            continue  # An index listing several articles is not a dated individual announcement.
         events = [d for d in dates if d[1] != "发布日期"]
         pub = next((d[0] for d in dates if d[1] == "发布日期"), None)
         if not sections and len({d[0] for d in events}) > 1:
@@ -155,11 +189,32 @@ def originals(title: str, body: str, url: str, start: date, end: date) -> list[d
     return rows
 
 
+def compute_notes(body: str, start: date, end: date) -> list[dict]:
+    """Split the official Compute Engine log at its date headings; keep each day's permalink."""
+    header = re.compile(rf"^[ \t]*(?:#{{1,4}}\s*)?({MONTH}\s+\d{{1,2}},\s+20\d{{2}})[ \t]*$", re.I | re.M)
+    body = _clean(body[:350000])
+    headings = list(header.finditer(body))
+    rows = []
+    for i, h in enumerate(headings):
+        label = h[1]
+        day = stated_date(label)
+        if not day or not start.isoformat() <= day <= end.isoformat():
+            continue
+        section = body[h.end():headings[i + 1].start() if i + 1 < len(headings) else None].strip()
+        if len(section) < 60:
+            continue
+        url = GCE_NOTES + "#" + label.replace(",", "").replace(" ", "_")
+        rows.append(dict(title=f"Compute Engine release notes · {day}", date=day, source_date=day,
+                         date_basis="发布日期", date_proof=label, url=url, evidence="发布记录原文",
+                         excerpt=label + "\n" + section[:3000]))
+    return rows
+
+
 def _candidate_id(url: str, row: dict) -> str:
     return "s-" + hashlib.sha256(f"{url}\n{row['title']}\n{row['date']}".encode()).hexdigest()[:14]
 
 
-def discover(tools: WebTools, start: date, end: date, *, desks=DESKS) -> tuple[list, list]:
+def discover(tools: WebTools, start: date, end: date, *, desks=DESKS, verify_dates=(), need_gce=False) -> tuple[list, list]:
     """Bound costs and isolate provider failures. Summaries and index dates are never evidence."""
     statuses, candidates = [], []
     remaining = FETCH_LIMIT
@@ -172,6 +227,34 @@ def discover(tools: WebTools, start: date, end: date, *, desks=DESKS) -> tuple[l
             stat.update(status="failed", error=disabled or "未配置 DEEPSEEK_API_KEY")
             continue
         seen = set()
+        def fetch_page(url, log):
+            nonlocal remaining
+            if not remaining or stat["fetch_calls"] >= 2:
+                log["fetch_budget_exhausted"] = True
+                return ""
+            remaining -= 1
+            stat["fetch_calls"] += 1
+            try:
+                return tools.fetch(url)
+            except (ValueError, requests.RequestException) as exc:
+                log.setdefault("fetch_errors", []).append(dict(url=url, error=str(exc)[:200]))
+                return ""
+
+        if desk.publisher == "Google Cloud" and need_gce:
+            for row in compute_notes(fetch_page(GCE_NOTES, stat), start, end):
+                candidates.append(dict(row, publisher=desk.publisher, related="", via="DeepSeek",
+                                       id=_candidate_id(row["url"], row)))
+                stat["matched"] += 1
+        if desk.publisher == "Azure":
+            # Tech Community sometimes republishes an older post with a new RSS pubDate.
+            for url in dict.fromkeys(verify_dates):
+                if stat["fetch_calls"] >= 2:
+                    break
+                if desk.accepts(url):
+                    content = fetch_page(url, stat)
+                    dates = {d for d, basis, _ in _dated_lines(_clean(content[:30000])) if basis == "发布日期"}
+                    if len(dates) == 1:
+                        stat.setdefault("article_dates", {})[url] = dates.pop()
         for query in queries(desk, start, end):
             log = dict(query=query)
             stat["queries"].append(log)
@@ -192,23 +275,20 @@ def discover(tools: WebTools, start: date, end: date, *, desks=DESKS) -> tuple[l
                     continue
                 content = hit.get("content")
                 if not isinstance(content, str) or len(content.strip()) < 60:
-                    if not remaining or stat["fetch_calls"] >= 2:
-                        log["fetch_budget_exhausted"] = True
-                        continue
-                    remaining -= 1
-                    stat["fetch_calls"] += 1
-                    try:
-                        content = tools.fetch(url)
-                    except (ValueError, requests.RequestException) as exc:
-                        log.setdefault("fetch_errors", []).append(dict(url=url, error=str(exc)[:200]))
+                    content = fetch_page(url, log)
+                    if not content:
                         continue
                 seen.add(url)
-                for row in originals(title, content, url, start, end):
-                    candidates.append(dict(row, publisher=desk.publisher, url=url, related="",
-                                           id=_candidate_id(url, row), via="DeepSeek"))
+                rows = (compute_notes(content, start, end) if desk.publisher == "Google Cloud"
+                        and urlsplit(url).path.rstrip("/") == "/compute/docs/release-notes"
+                        else originals(title, content, url, start, end))
+                for row in rows:
+                    permalink = row.get("url", url)
+                    candidates.append(dict(row, publisher=desk.publisher, url=permalink, related="",
+                                           id=_candidate_id(permalink, row), via="DeepSeek"))
                     stat["matched"] += 1
         if all("error" in query for query in stat["queries"]):
             stat.update(status="failed", error=stat["queries"][0]["error"])
-        elif any(q.get("error") or q.get("fetch_errors") for q in stat["queries"]):
+        elif stat.get("fetch_errors") or any(q.get("error") or q.get("fetch_errors") for q in stat["queries"]):
             stat["status"] = "partial"
     return statuses, candidates

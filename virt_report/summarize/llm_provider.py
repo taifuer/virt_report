@@ -94,9 +94,14 @@ class OpenAICompatibleProvider(LLMProvider):
             call = {
                 "call_id": uuid4().hex,
                 "requested_model": body["model"], "response_model": None,
+                "max_tokens": body["max_tokens"],
                 "started_at": datetime.now(timezone.utc).isoformat(),
                 "usage": {}, "status": "error",
             }
+            if "thinking" in body:
+                call["thinking"] = body["thinking"]["type"]
+            if "reasoning_effort" in body:
+                call["reasoning_effort"] = body["reasoning_effort"]
             if self.record_call:
                 self.record_call({**call, "status": "started"})
             try:

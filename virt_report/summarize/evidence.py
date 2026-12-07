@@ -4,7 +4,11 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from datetime import date
 from email.utils import parseaddr
+
+from virt_report.config import Config
+from virt_report.report_projects import project_of
 
 
 _APPLICATION_REPLY = re.compile(
@@ -129,6 +133,56 @@ def enrich_series(conn: sqlite3.Connection, evidence: list[dict], end: str) -> N
                 )
 
 
+_ANNOUNCEMENT = re.compile(r"^(?:re:\s*)*(?:\[(?:announce(?:ment)?|release)\]\s*)?"
+                           r"(qemu|libvirt|linux)\s+(?:version\s+)?v?(\d+\.\d+(?:\.\d+)?)\s+"
+                           r"(?:(?:is |has been )?released|is (?:now )?available|is out)[.!]?$", re.I)
+
+
+def attach_release_evidence(cards: list[dict], config: Config, as_of: date) -> None:
+    """Only a matching release announcement can inherit the dated official version record."""
+    matches = [(card, m) for card in cards if card.get("source") == "ml"
+               and (m := _ANNOUNCEMENT.fullmatch(card.get("subject", "").strip()))]
+    if not matches:
+        return
+    from virt_report import versions
+    releases = {(r["project"], r["version"]): r for r in versions.load_content(config, today=as_of)["releases"]
+                if r["released_on"] <= as_of.isoformat()}
+    for card, m in matches:
+        project = "kvm" if m[1].lower() == "linux" else m[1].lower()
+        release = releases.get((project, m[2]))
+        if release and project_of(card["project"])[0] == project:
+            card["release_evidence"] = {k: release[k] for k in ("version", "released_on", "source_url")}
+
+
+def _applied(source: dict) -> bool:
+    proof = source.get("application_evidence") or {}
+    return (source.get("state") == "applied" and source.get("source") == "ml"
+            and isinstance(proof, dict) and bool(proof.get("at") and proof.get("url"))
+            and bool(_APPLICATION_REPLY.fullmatch(proof.get("statement") or "")))
+
+
+def status_label(source: dict) -> str:
+    """Derive the public status from evidence known at period end, never from model prose."""
+    if source.get("release_evidence"):
+        return "已发布"
+    if _applied(source):
+        return "已应用"
+    if source.get("source") != "ml" and source.get("history_known", True):
+        label = {"open": "开放", "opened": "开放", "closed": "已关闭", "merged": "已合并",
+                 "reopened": "重新开放"}.get((source.get("state") or "").lower())
+        if label:
+            return label
+    if source.get("source") == "ml":
+        if re.search(r"\[[^\]]*\bPULL\b", source.get("subject", ""), re.I):
+            return "已发出 PULL 请求"
+        if source.get("kind") == "rfc":
+            return "征求意见"
+        if source.get("kind") == "patch":
+            return "评审中" if source.get("review_excerpt") else "补丁已提交"
+        return "讨论中"
+    return "状态未记录"
+
+
 def consistency_error(item: dict, source: dict) -> str | None:
     """Catch narrow, evidence-checkable contradictions; not a semantic fact checker."""
     state = source.get("state", "").casefold()
@@ -153,20 +207,16 @@ def consistency_error(item: dict, source: dict) -> str | None:
         return any(re.search(pattern, item.get(field, "") or "")
                    for field in ("title", "summary", "impact"))
 
-    application = source.get("application_evidence") or {}
-    mail_applied = (state == "applied" and source.get("source") == "ml"
-                    and isinstance(application, dict)
-                    and bool(application.get("at") and application.get("url"))
-                    and bool(_APPLICATION_REPLY.fullmatch(application.get("statement") or "")))
-    if state != "merged" and not mail_applied and (
+    merged = state == "merged" and source.get("source") != "ml" and source.get("history_known", True)
+    if not merged and not _applied(source) and (
         claimed_status in {"已合并", "已合入", "已应用"}
         or current_claim("合入|合并|应用")
     ):
         return "unverified_completion"
     # Closing an issue proves neither a fix nor a shipped release. A merged MR
     # also does not establish which public release contains it.
-    if (claimed_status in {"已修复", "已发布", "可用"}
-            or current_claim("修复|发布|上线")):
+    if (claimed_status in {"已修复", "可用"} or current_claim("修复|上线")
+            or ((claimed_status == "已发布" or current_claim("发布")) and not source.get("release_evidence"))):
         return "unverified_completion"
     if claims(r"可(?:以)?(?:直接|立即)(?:使用|启用|部署)"):
         if not re.search(r"(?:合入|合并|发布|版本要求|条件).{0,18}(?:后|才|时)", text):

@@ -60,6 +60,11 @@ llm:
   monthly_model: deepseek-flash
   # 单次喂给模型的线程数上限 (上下文 1M；仍需控制噪声与成本)
   daily_top_n: 50
+  # 业界周报按材料估算输入；max_tokens 同时包含推理与成稿。
+  industry_input_tokens: 32768
+  industry_max_input_tokens: 65536
+  industry_output_tokens: 16384
+  industry_retry_output_tokens: 32768
   # 人民币/百万 tokens；保留未记录费率快照的历史报告估算口径
   # https://api-docs.deepseek.com/zh-cn/quick_start/pricing
   pricing_cny:
@@ -85,7 +90,7 @@ schedule:
   fetch_cron: "7 */4 * * *"       # 每 4 小时增量采集
   daily_cron: "15 0 * * *"        # 00:15 生成前一日日报
   weekly_cron: "25 0 * * 1"       # 周一 00:25 生成上一周周报
-  industry_cron: "0 9 * * 1"      # 北京时间周一 09:00 采编上一完整自然周
+  industry_cron: "0 2 * * 1"      # 北京时间周一 02:00 采编上一完整自然周
   industry_auto_publish: true     # 有可核实的官方原文时自动撰稿、发布；无合格条目时重试
   industry_web_search: true       # 自动采编同时用 DeepSeek Search 检索官网；正文缺失时限量 Fetch
   industry_draft_ai: false        # 仅在关闭自动发布时生效：是否额外生成私有模型草稿

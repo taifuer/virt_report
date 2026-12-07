@@ -35,7 +35,8 @@ def test_previous_week_and_monday_schedule_use_beijing_even_with_utc_host():
     assert industry.previous_week(datetime(2025, 1, 5, 15, 59, tzinfo=timezone.utc)) == "2024-W52"
     assert industry.previous_week(datetime(2025, 1, 5, 16, 0, tzinfo=timezone.utc)) == "2025-W01"
     cfg = Config(timezone="UTC")
-    monday = datetime(2025, 1, 6, 1, tzinfo=timezone.utc)
+    monday = datetime(2025, 1, 5, 18, tzinfo=timezone.utc)
+    assert "industry" not in dict(scheduler.scheduled_commands(cfg, datetime(2025, 1, 6, 1, tzinfo=timezone.utc)))
     assert ("industry", ["industry-auto-publish", "2025-W01"]) in scheduler.scheduled_commands(cfg, monday)
     cfg.schedule.industry_auto_publish = False
     assert ("industry", ["industry-draft", "2025-W01"]) in scheduler.scheduled_commands(cfg, monday)
@@ -462,14 +463,15 @@ def test_recent_update_does_not_make_an_old_article_a_new_release(config, monkey
                 + 'Older results. ' * 15 + '</p></article>').encode()
     material = watch.research("2025-W01", [], sources=[src], fetch=fetch)
     candidate, = material["candidates"]
-    assert candidate["date"] == "2025-01-04" and candidate["source_date"] == "2024-10-12"
+    assert candidate["date"] == candidate["source_date"] == "2024-10-12"
+    assert candidate["feed_date"] == "2025-01-04"
     from virt_report.summarize import llm_provider
     monkeypatch.setattr(llm_provider, "get_provider", lambda *_: object())
     with pytest.raises(ValueError, match="没有已读取原文"):
         watch._propose(config, material, {})
 
 
-@pytest.mark.parametrize("week", ["2026-W44", "2026-W45", "2026-W46", "2026-W47", "2026-W48"])
+@pytest.mark.parametrize("week", ["2026-W44", "2026-W45", "2026-W46", "2026-W47", "2026-W48", "2026-W49"])
 def test_bundled_edition_and_static_snapshot_agree(week):
     cfg = Config()
     editions = [industry.prepare(json.loads(p.read_text())) for p in industry.BUNDLED.glob("*.json")]

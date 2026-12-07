@@ -180,6 +180,7 @@ def test_provider_records_models_and_usage_without_prompts_secrets_or_reasoning(
     assert "temperature" not in bodies[0]
     record = provider.call_history[0]
     assert record["response_model"] == "deepseek-v4.1-flash"
+    assert (record["thinking"], record["reasoning_effort"], record["max_tokens"]) == ("enabled", "high", 2048)
     assert record["usage"] == USAGE
     assert record["started_at"] <= record["finished_at"]
     assert not any(text in json.dumps(record) for text in ("secret", "private-evidence", "private-reasoning"))

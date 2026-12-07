@@ -147,3 +147,64 @@ def test_weekly_dedup_recognizes_alternate_official_urls_but_keeps_new_milestone
         host + "/t5/azure-compute-blog/guest-rdma/ba-p/4573027?utm_source=rss")
     assert watch.source_identity("https://cloud.example/release/2/?utm_medium=feed") == "https://cloud.example/release/2"
     assert watch.source_identity("https://cloud.example/notes#new") != watch.source_identity("https://cloud.example/notes#old")
+
+
+def test_official_rss_can_publish_a_brief_without_readable_article(cfg, monkeypatch):
+    source = next(s for s in watch.SOURCES if s.publisher == "AWS")
+    url = "https://aws.amazon.com/about-aws/whats-new/2025/01/device-preview/"
+    summary = candidate(evidence="订阅摘要", publisher=source.publisher, url=url, feed_url=source.url)
+    for bad in (dict(url=source.url), dict(url="https://elsewhere.test/notice"), dict(feed_url=None),
+                dict(excerpt=summary["title"]), dict(date_basis="更新时间"), dict(source_date=None)):
+        assert watch.exclusion(dict(summary, **bad), "2024-12-30", "2025-01-05")
+    materials(monkeypatch, [summary, candidate("b")])
+    monkeypatch.setattr(watch, "write_proposal", lambda *a: dict(points=[point()],
+                        omitted=[dict(ref="b", reason="例行地域扩展")]))
+    assert cli.main(["industry-auto-publish", WEEK]) == 0
+    story = industry.get(cfg, WEEK)
+    assert story["sources"][0]["url"] == url and len(story["points"][0]["paragraphs"]) == 1
+    audit = json.loads((watch.desk_path(cfg, WEEK) / "selection.json").read_text())
+    assert audit["a"]["reason"] == "入选" and audit["b"]["reason"] == "例行地域扩展"
+
+
+@pytest.mark.parametrize("reason,budgets", [("length", [16384, 32768]), ("stop", [16384, 16384])])
+def test_industry_writer_retries_once_with_same_evidence(cfg, monkeypatch, reason, budgets):
+    from virt_report.summarize import llm_provider
+    prompts, calls = [], []
+    class Writer:
+        def complete(self, prompt, **options):
+            prompts.append(prompt)
+            calls.append(options)
+            self.last_finish_reason = reason if len(calls) == 1 else "stop"
+            return '{"points":[]}' if reason == "length" or len(calls) == 2 else " "
+    monkeypatch.setattr(llm_provider, "get_provider", lambda *_: Writer())
+    material = dict(start="2024-12-30", end="2025-01-05", recent_events=[])
+    assert watch.write_proposal(cfg, material, {"a": candidate()}) == {"points": []}
+    assert prompts[1].startswith(prompts[0])
+    assert [opts["max_tokens"] for opts in calls] == budgets
+    assert all(opts["json_mode"] and opts["reasoning_effort"] == "high" for opts in calls)
+
+
+def test_writer_checkpoint_reused_then_explicit_revision_preserves_original(cfg, monkeypatch):
+    from virt_report import industry_auto as auto
+    materials(monkeypatch, [candidate()])
+    base = watch.desk_path(cfg, WEEK)
+    with monkeypatch.context() as m:
+        def unavailable(*a):
+            raise ValueError("unavailable")
+        m.setattr(watch, "write_proposal", unavailable)
+        with pytest.raises(ValueError, match="unavailable"):
+            auto.publish_week(cfg, WEEK)
+    with monkeypatch.context() as m:
+        m.setattr(watch, "research", lambda *a: pytest.fail("unnecessary repeat search"))
+        m.setattr(watch, "write_proposal", lambda *a: dict(points=[point()]))
+        assert auto.publish_week(cfg, WEEK) and not (base / "writer-input.json").exists()
+    before = (industry.store_dir(cfg) / "published" / (WEEK + ".json")).read_bytes()
+    def revision(config, material, *args):
+        assert material["revision_topics"] == [point()["title"]]
+        return dict(points=[point(title="修订后的标题")])
+    monkeypatch.setattr(watch, "write_proposal", revision)
+    assert cli.main(["industry-auto-publish", WEEK, "--stage-revision"]) == 0
+    revised = json.loads((base / "revision/edition.json").read_text())
+    assert revised["supersedes_sha256"] == industry.fingerprint(json.loads(before))
+    assert revised["published_on"] == json.loads(before)["published_on"]
+    assert industry.get(cfg, WEEK)["points"][0]["title"] == point()["title"]

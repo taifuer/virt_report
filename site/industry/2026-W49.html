@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>虚拟化业界周报 · 2026 年第 49 周（11.30–12.6） - virt-report</title>
+  <meta name="description" content="按周整理虚拟化产品与技术动态，附发布说明和原始资料。">
+  <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
+  <link rel="shortcut icon" href="../favicon.ico?v=d777025ee40d">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=d777025ee40d">
+  <link rel="stylesheet" href="../assets/site.css?v=d777025ee40d">
+<link rel="stylesheet" href="../assets/industry.css?v=c3c179b370d5"><link rel="alternate" type="application/rss+xml" title="业界周报 RSS" href="../industry/feed.xml"><link rel="canonical" href="https://virt.taifua.com/industry/2026-W49.html"><meta property="og:url" content="https://virt.taifua.com/industry/2026-W49.html"><meta property="og:title" content="虚拟化业界周报 · 2026 年第 49 周（11.30–12.6） - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="按周整理虚拟化产品与技术动态，附发布说明和原始资料。"></head>
+<body id="top">
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header class="site-head"><div class="wrap head-row">
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=d777025ee40d" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="mobile-head-tools">
+      <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+      <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="head-actions" id="site-navigation">
+      <nav class="main-nav" aria-label="主导航">
+        <a href="../index.html" class="">首页</a>
+        <details class="nav-reports" data-report-menu>
+          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="report-subnav">
+            <a href="../daily/index.html" class="">日报</a>
+            <a href="../weekly/index.html" class="">周报</a>
+            <a href="../monthly/index.html" class="">月报</a>
+          </div>
+        </details>
+        <a href="../topics.html" class="">专题</a>
+        <a href="../conferences.html" class="">会议</a>
+        <a href="../versions.html" class="">版本</a>
+        <a href="../industry/index.html" class="on" aria-current="page">业界</a>
+        <a href="../about.html" class="">关于</a>
+        <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+      </nav>
+    </div>
+  </div></header>
+  <main id="main"><div class="wrap"><article class="industry-brief">
+  <header class="industry-heading">
+    <div class="industry-title-row">
+      <h1>虚拟化业界周报</h1>
+<a href="archive.html">往期报告</a>    </div>
+    <div class="industry-period">
+<time datetime="2026-W49">2026 年第 49 周（11.30–12.6）</time>      <a href="overview.html">业界概览</a>
+    </div>
+  </header>
+    <p class="industry-lead">Google Cloud 开放单台有状态虚拟机的跨可用区故障切换预览。AWS 首次在 EC2 计算实例上采用 Nitro v7 网卡，并将 Nitro 隔离引擎扩展到更多实例；边缘网络设备的部署和虚拟磁盘迁移也有了新的选择。</p>
+<ol class="industry-points">      <li id="gce-high-availability-controller-preview"><h2>Google Cloud 开放单虚机跨可用区故障切换预览&nbsp;<a href="https://docs.cloud.google.com/compute/docs/release-notes#December_02_2026" target="_blank" rel="noopener noreferrer" title="在新标签页打开" class="industry-ref" aria-label="来源 1：Compute Engine release notes · December 02, 2026">[1]</a></h2>
+        <time datetime="2026-12-02">2026-12-02</time>
+<p>对运行在单台 Compute Engine 虚拟机上的有状态应用，现在可以配置高可用控制器。当主可用区发生故障，或管理员主动触发切换时，控制器会在备用可用区强制挂载原有的区域磁盘，按原配置启动虚拟机，并把网络流量转向新启动的实例。这项能力处于预览阶段。</p>      </li>      <li id="aws-ec2-c9gn-nitro-v7-preview"><h2>EC2 C9gn 首次采用 Nitro v7 网卡，网络带宽最高达 600 Gbps&nbsp;<a href="https://aws.amazon.com/about-aws/whats-new/2026/12/ec2-c9gn-instances-preview/" target="_blank" rel="noopener noreferrer" title="在新标签页打开" class="industry-ref" aria-label="来源 2：Amazon EC2 C9gn instances powered by AWS Graviton5 now in preview">[2]</a></h2>
+        <time datetime="2026-12-01">2026-12-01</time>
+<p>C9gn 是 AWS 首批配备 Nitro v7 网卡的 EC2 计算实例，采用 Graviton5 处理器，面向网络设备和高吞吐服务。AWS 公布的网络带宽上限为 600 Gbps；较大规格还支持第五代 Elastic Fabric Adapter（EFA），供需要低延迟通信的多实例负载使用。预览首先在美国东部（弗吉尼亚北部）开放。</p>      </li>      <li id="aws-nitro-isolation-engine-x9g-i9g-ga"><h2>EC2 内存和存储优化实例采用 Nitro 隔离引擎&nbsp;<a href="https://aws.amazon.com/about-aws/whats-new/2026/12/memory-optimized-ec2-x9g-x9gd-instances/" target="_blank" rel="noopener noreferrer" title="在新标签页打开" class="industry-ref" aria-label="来源 3：Introducing memory-optimized Amazon EC2 X9g and X9gd instances">[3]</a><a href="https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-ec2-i9g-and-i9ge-instances/" target="_blank" rel="noopener noreferrer" title="在新标签页打开" class="industry-ref" aria-label="来源 4：Introducing storage-optimized Amazon EC2 I9g and I9ge instances">[4]</a></h2>
+        <time datetime="2026-12-01">2026-12-01</time>
+<p>内存优化型 X9g、X9gd 和存储优化型 I9g、I9ge 均已在弗吉尼亚北部和俄勒冈正式可用。四种实例使用第六代 Nitro 平台。AWS 将其中经过形式化验证的隔离机制称为 Nitro Isolation Engine，用来隔离不同客户的工作负载，以及客户工作负载与 AWS 运维方。I9g、I9ge 是首批提供这项能力的 EC2 存储优化实例。</p><p>面向高单核性能负载的 X9gdz 也采用这一隔离引擎，目前在俄勒冈开放预览。&nbsp;<a href="https://aws.amazon.com/about-aws/whats-new/2026/12/high-frequency-graviton5-ec2-x9gdz/" target="_blank" rel="noopener noreferrer" title="在新标签页打开" class="industry-ref" aria-label="来源 5：Introducing High-Frequency Graviton5-based Amazon EC2 X9gdz instances">[5]</a></p>      </li>      <li id="aws-ec2-at-edge-gated-preview"><h2>AWS 开放在网络边缘部署 EC2 虚拟网关的预览申请&nbsp;<a href="https://aws.amazon.com/about-aws/whats-new/2026/11/announces-amazon-ec2-at-the-edge-preview/" target="_blank" rel="noopener noreferrer" title="在新标签页打开" class="industry-ref" aria-label="来源 6：AWS announces gated preview of Amazon EC2 at the edge">[6]</a></h2>
+        <time datetime="2026-11-30">2026-11-30</time>
+<p>客户可以申请在 AWS 网络边缘运行自己的虚拟边缘网络和 M8iden-edge 实例，部署对等互联路由器或安全网关。网络支持 BGP 动态路由、ECMP 等价多路径负载均衡，以及基于 BFD 的亚秒级故障切换。首批四个地点为弗吉尼亚、旧金山、都柏林和新加坡。</p>      </li>      <li id="aws-transform-ebs-adaptive-volumes-migration"><h2>AWS Transform 支持将虚拟磁盘直接迁入按用量计费的 EBS 卷&nbsp;<a href="https://aws.amazon.com/about-aws/whats-new/2026/11/aws-transform-ebs-adaptive-volumes/" target="_blank" rel="noopener noreferrer" title="在新标签页打开" class="industry-ref" aria-label="来源 7：AWS Transform now supports EBS Adaptive Volumes">[7]</a></h2>
+        <time datetime="2026-11-30">2026-11-30</time>
+<p>本地 VMware 虚拟机常使用精简置备：给虚拟机分配 500 GB 的磁盘，如果只写入 180 GB，底层存储也只占用 180 GB。AWS Transform 现在可以逐卷推荐 EBS Adaptive Volumes（gp3a、io2a），经用户确认后，迁移数据直接写入目标卷。迁入后按已用容量计费，无需在切换后再转换卷。该功能已在 AWS 商业区域和 GovCloud 提供。</p>      </li></ol><nav class="industry-issue-nav" aria-label="业界周报翻页">
+<a rel="prev" href="2026-W48.html" aria-label="上一期：2026 年第 48 周（11.23–11.29）">← 上一期</a>    </nav><section class="industry-sources"><h2>来源</h2><ol>      <li><span>[1]</span> <a href="https://docs.cloud.google.com/compute/docs/release-notes#December_02_2026" target="_blank" rel="noopener noreferrer" title="在新标签页打开">Compute Engine release notes · December 02, 2026</a> · Google Cloud · <time datetime="2026-12-02">2026-12-02</time></li>      <li><span>[2]</span> <a href="https://aws.amazon.com/about-aws/whats-new/2026/12/ec2-c9gn-instances-preview/" target="_blank" rel="noopener noreferrer" title="在新标签页打开">Amazon EC2 C9gn instances powered by AWS Graviton5 now in preview</a> · AWS · <time datetime="2026-12-01">2026-12-01</time></li>      <li><span>[3]</span> <a href="https://aws.amazon.com/about-aws/whats-new/2026/12/memory-optimized-ec2-x9g-x9gd-instances/" target="_blank" rel="noopener noreferrer" title="在新标签页打开">Introducing memory-optimized Amazon EC2 X9g and X9gd instances</a> · AWS · <time datetime="2026-12-01">2026-12-01</time></li>      <li><span>[4]</span> <a href="https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-ec2-i9g-and-i9ge-instances/" target="_blank" rel="noopener noreferrer" title="在新标签页打开">Introducing storage-optimized Amazon EC2 I9g and I9ge instances</a> · AWS · <time datetime="2026-12-01">2026-12-01</time></li>      <li><span>[5]</span> <a href="https://aws.amazon.com/about-aws/whats-new/2026/12/high-frequency-graviton5-ec2-x9gdz/" target="_blank" rel="noopener noreferrer" title="在新标签页打开">Introducing High-Frequency Graviton5-based Amazon EC2 X9gdz instances</a> · AWS · <time datetime="2026-12-01">2026-12-01</time></li>      <li><span>[6]</span> <a href="https://aws.amazon.com/about-aws/whats-new/2026/11/announces-amazon-ec2-at-the-edge-preview/" target="_blank" rel="noopener noreferrer" title="在新标签页打开">AWS announces gated preview of Amazon EC2 at the edge</a> · AWS · <time datetime="2026-11-30">2026-11-30</time></li>      <li><span>[7]</span> <a href="https://aws.amazon.com/about-aws/whats-new/2026/11/aws-transform-ebs-adaptive-volumes/" target="_blank" rel="noopener noreferrer" title="在新标签页打开">AWS Transform now supports EBS Adaptive Volumes</a> · AWS · <time datetime="2026-11-30">2026-11-30</time></li></ol></section></article>
+</div></main>
+  <footer class="site-foot"><div class="wrap foot-row">
+    <div class="foot-brand">
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=d777025ee40d" width="16" height="16" alt=""></a>
+    </div>
+    <span class="foot-note"><a href="https://virt.taifua.com/metrics.html">运行状态</a></span>
+  </div></footer>
+  <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+  <script defer src="../assets/site.js?v=d777025ee40d"></script>
+</body>
+</html>
