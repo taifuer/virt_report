@@ -98,9 +98,10 @@ def card_with_proof():
 
 def test_application_allows_completion_but_never_release_or_immediate_availability():
     source = card_with_proof()
-    for status in ('已应用', '已合入', '已合并'):
-        assert evidence.consistency_error({'status': status}, source) is None
-        assert evidence.consistency_error({'status': status}, {}) == 'unverified_completion'
+    assert evidence.consistency_error({'status': '已应用'}, source) is None
+    for status in ('已合入', '已合并'):
+        assert evidence.consistency_error({'status': status}, source) == 'unverified_completion'
+    assert evidence.consistency_error({'status': '已应用'}, {}) == 'unverified_completion'
     for status in ('已修复', '已发布', '可用'):
         assert evidence.consistency_error({'status': status}, source) == 'unverified_completion'
     assert evidence.consistency_error({'summary': '已正式发布。'}, source) == 'unverified_completion'

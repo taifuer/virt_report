@@ -135,3 +135,11 @@ def test_replaced_issue_keeps_displaced_anchors_without_adding_editorial_items()
     for url in ("old", "keep"):
         fragment = report_item_anchor("qemu", "https://example.org/" + url)
         assert page.count('id="' + fragment + '"') == 1
+
+
+def test_real_draft_headlines_cannot_claim_an_unconfirmed_application():
+    from virt_report.summarize.evidence import consistency_error
+    pending = {"source": "ml", "kind": "patch", "state": "", "review_excerpt": "Reviewed-by: reviewer"}
+    for title in ["TDX CPUID 可配置位校验系列已应用", "TDX KVM selftests v16 应用"]:
+        assert consistency_error({"title": title}, pending) == "unverified_completion"
+    assert consistency_error({"summary": "若已应用补丁，可进一步更新。"}, pending) is None

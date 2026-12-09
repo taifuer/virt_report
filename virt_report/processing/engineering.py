@@ -35,7 +35,7 @@ _SOURCE_MIGRATION = re.compile(r"migrat\w* (?:to (?:meson|git|python)|build |(?:
 _MAINTENANCE = re.compile(
     r"\b(?:docs?/|documentation|README(?:\.rst)?|(?<!virtio-)comments?\b|test (?:fixture|case|helper|suite|expectation)|"
     r"unit tests?|build (?:system|script)|meson\.build|rename\b|refactor(?:ing)?\b|(?:local )?variable name|"
-    r"add (?:a |an )?(?:regression |unit |q)?tests?\b|tests?/|selftests?:|checkpatch|CI (?:job|script))", re.I)
+    r"add (?:a |an )?(?:regression |unit |q)?tests?\b|tests?/|selftests?\b|checkpatch|CI (?:job|script))", re.I)
 _FAULT = re.compile(
     r"\b(?:data loss|(?:data|guest memory|file system|image|state) corruption|corrupt(?:s|ed|ing)? (?:the |guest |disk |host )?"
     r"(?:data|memory|image|state|file|pages?)|deadlock\w*|lock (?:order )?inversion|livelock|use.after.free|double.free|"

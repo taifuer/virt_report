@@ -90,6 +90,8 @@ def _applied(source: dict) -> bool:
 
 def status_label(source: dict) -> str:
     """Derive the public status from evidence known at period end, never from model prose."""
+    if source.get("production_evidence"):
+        return "生产部署"
     if source.get("release_evidence"):
         return "已发布"
     if _applied(source):
@@ -102,7 +104,7 @@ def status_label(source: dict) -> str:
     if source.get("source") == "ml":
         if re.search(r"\[[^\]]*\bPULL\b", source.get("subject", ""), re.I):
             return "已发出 PULL 请求"
-        if source.get("kind") == "rfc":
+        if source.get("kind") == "rfc" or re.match(r"^\[[^\]]*\bRFC\b", source.get("subject", ""), re.I):
             return "征求意见"
         if source.get("kind") == "patch":
             return "评审中" if source.get("review_excerpt") else "补丁已提交"
@@ -135,10 +137,16 @@ def consistency_error(item: dict, source: dict) -> str | None:
                    for field in ("title", "summary", "impact"))
 
     merged = state == "merged" and source.get("source") != "ml" and source.get("history_known", True)
-    if not merged and not _applied(source) and (
-        claimed_status in {"已合并", "已合入", "已应用"}
-        or current_claim("合入|合并|应用")
-    ):
+    # Embedded subjects in real headlines ("TDX ... 系列已应用") are claims too.
+    # Exclude applications (应用程序), conditional clauses and historical versions.
+    applied = _applied(source)
+    if (not merged and (claimed_status in {"已合并", "已合入"} or current_claim("合入|合并")
+                        or claims(r"(?:系列|补丁|此项修复|该变更)(?:已经|已)(?:合并|合入)(?!的)"))):
+        return "unverified_completion"
+    if (not applied and not merged and (claimed_status == "已应用" or current_claim("应用(?!程序|层)")
+            or claims(r"(?:已经|已)应用(?!的|程序|层|于此前)|(?:系列|补丁|修复集|v\d+)\s*应用(?:到|至|[，。；]|$)"))):
+        return "unverified_completion"
+    if not source.get("production_evidence") and (claimed_status == "生产部署" or claims(r"(?:已|已经)(?:在生产(?:环境|集群)部署|投入生产)")):
         return "unverified_completion"
     # Closing an issue proves neither a fix nor a shipped release. A merged MR
     # also does not establish which public release contains it.
