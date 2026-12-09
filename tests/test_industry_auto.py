@@ -94,6 +94,9 @@ def test_automation_leaves_last_issue_untouched_when_evidence_or_model_fails(cfg
     assert cli.main(["industry-auto-publish", WEEK]) == (1 if mode == "model-error" else 3)
     assert industry.get(cfg)["week"] == previous and industry.get(cfg, WEEK) is None
     assert (cfg.output_dir / "industry/index.html").read_bytes() == before
+    desk = json.loads((watch.desk_path(cfg, WEEK) / "source-coverage.json").read_text())
+    assert desk["Unavailable"]["routes"] == {"failed": 1}
+    assert desk["Cloud"]["eligible"] == int(mode != "no-original") and desk["Cloud"]["cited"] == 0
 
 
 def test_raw_github_releases_use_official_permalink_and_retry_only_failed_endpoint():

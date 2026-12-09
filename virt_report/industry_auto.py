@@ -11,14 +11,18 @@ from virt_report.config import Config
 from virt_report.locking import process_lock
 
 log = logging.getLogger(__name__)
+DESK_POLICY_VERSION = 2
 EVIDENCE = """
-这是自动出版的中文资讯。只选确有服务器虚拟化技术或部署变化的公告，跳过普通实例或地域上新、
+这是自动出版的中文资讯。优先交代 CPU、内存、磁盘、网络、GPU 直通和中断路径上的实际变化，
+或启动、迁移、热升级、超分和故障恢复的部署进展。产品明示的能力、开放范围和阶段分别写清；
+不按厂商数量或处理器品牌分配版面。只选确有服务器虚拟化技术或部署变化的公告，跳过普通实例或地域上新、
 定价、通用 AI 服务，以及已经报道过的进展。实例上新若同时首发硬件隔离机制、新一代网络卸载或设备能力，
 写清该技术和部署范围；同文提到的既有能力不当作首发。除机制本身，也报道具体的生产部署变化，例如
 单虚机跨可用区故障切换、将租户的网关虚机部署到骨干网边缘、迁移时按已用块分配目标虚拟磁盘。
 只有原文明确说明本周发生了变化才可刊登；
 date 使用官方原文明确写出的事件日（date_proof），否则使用原文发布日期（source_date）。
 提前公告、本周开始实施的变更写明生效日。保留预览、正式发布的区别，省略无法确认的细节。
+引用性能数字时注明测试方、比较基线、负载与公开配置。未公布基线时改写为已核实的能力或部署变化。
 每段 paragraphs 除 text 外必须提供 evidence 数组，格式为 [{"ref":"资料 id","quote":"原文连续片段"}]。
 从对应 excerpt 逐字摘取能支持该段具体变化、阶段或数字的原文，不翻译引文，不用省略号拼接。
 官方订阅摘要也是一手资料；摘要能核实一项技术或部署变化时，写一段简讯并引用它。无需凑满两段或补写未披露的机制。
@@ -32,6 +36,25 @@ date 使用官方原文明确写出的事件日（date_proof），否则使用�
 
 class NoVerifiedItems(ValueError):
     """No publishable items; the scheduler can retry without producing an empty issue."""
+
+
+def desk_counts(material: dict, usable: dict, rejected: dict, audit: dict) -> dict:
+    """Internal funnel; a failed route is never reported as a publisher with no news."""
+    result = {}
+    def desk(name):
+        return result.setdefault(name, dict(routes={}, candidates=0, eligible=0, considered=0, cited=0))
+    for source in material.get("sources", []):
+        if source.get("publisher"):
+            routes = desk(source["publisher"])["routes"]
+            key = source["status"]
+            routes[key] = routes.get(key, 0) + 1
+    for key, entry in audit.items():
+        counts = desk(entry["publisher"])
+        counts["candidates"] += 1
+        counts["eligible"] += key not in rejected
+        counts["considered"] += key in usable
+        counts["cited"] += entry["reason"] == "入选"
+    return result
 
 
 def _verified_point(point: dict, usable: dict) -> tuple[dict, dict, list]:
@@ -74,7 +97,7 @@ def _retry_material(base: Path, week: str, search: bool) -> dict | None:
     try:
         saved = json.loads((base / "writer-input.json").read_text(encoding="utf-8"))
         age = datetime.now(industry.BEIJING) - datetime.fromisoformat(saved["saved_at"])
-        if (saved["week"] == week and saved["web_search"] is search and saved.get("version") == 1
+        if (saved["week"] == week and saved["web_search"] is search and saved.get("version") == DESK_POLICY_VERSION
                 and timedelta(0) <= age < timedelta(hours=6)):
             return saved["material"]
     except (OSError, KeyError, TypeError, ValueError):
@@ -111,12 +134,13 @@ def publish_week(config: Config, week: str, *, stage_revision: bool = False) -> 
                                reason=rejected.get(c["id"], "未进入输入预算" if c["id"] not in usable else "待选"))
                  for c in rows}
         industry.write_json(base / "selection.json", audit)
+        industry.write_json(base / "source-coverage.json", desk_counts(material, usable, rejected, audit))
         if not usable:
             industry.write_json(base / "publication-checks.json", [])
             raise NoVerifiedItems("未取得本周有日期的官方材料，未发布")
         checkpoint = base / "writer-input.json"
         if not reused:
-            industry.write_json(checkpoint, dict(version=1, week=week, web_search=search,
+            industry.write_json(checkpoint, dict(version=DESK_POLICY_VERSION, week=week, web_search=search,
                                 saved_at=datetime.now(industry.BEIJING).isoformat(), material=material))
         result = watch.write_proposal(config, material, usable, EVIDENCE)
         for key in usable:
@@ -156,6 +180,7 @@ def publish_week(config: Config, week: str, *, stage_revision: bool = False) -> 
         # Do not leak a discarded claim through a model-written lead.
         industry.write_json(base / "publication-checks.json", checks)
         industry.write_json(base / "selection.json", audit)
+        industry.write_json(base / "source-coverage.json", desk_counts(material, usable, rejected, audit))
         checkpoint.unlink(missing_ok=True)
         if not raw["points"]:
             raise NoVerifiedItems("本期没有通过选题与原文校验的要点，未发布")

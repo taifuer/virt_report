@@ -9,7 +9,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from itertools import islice, zip_longest
+from itertools import groupby, islice, zip_longest
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 from xml.etree import ElementTree as ET
@@ -20,6 +20,7 @@ import requests
 from virt_report import industry, industry_discovery as discovery
 from virt_report.config import Config
 from virt_report.locking import process_lock
+from virt_report.processing import engineering
 from virt_report.versions import Document, Node
 
 
@@ -68,16 +69,17 @@ SOURCES = (
     Source("Cloud Hypervisor", "https://www.cloudhypervisor.org/blog/index.xml"),
     Source("Intel", "https://github.com/intel/confidential-computing.tdx.tdx-module/releases.atom"),
     Source("AMD", "https://github.com/amd/MxGPU-Virtualization/releases.atom"),
+    Source("NVIDIA", "https://developer.nvidia.com/blog/tag/vgpu/feed/"),
 )
 MECHANISM = re.compile(r"hypervisor|virtio|vhost|vfio|sr-iov|vDPA|microvm|kubevirt|nested virtualization|"
                        r"direct virtualization|live migration|guest.memfd|guest rdma|confidential comput|"
-                       r"secure avic|\b(?:KVM|QEMU|DPU|SEV|TDX|TDISP|SNP|CXL|IOMMU|MxGPU)\b|"
+                       r"secure avic|\b(?:KVM|QEMU|DPU|SmartNIC|SEV|TDX|TDISP|SNP|CXL|IOMMU|MxGPU|vGPU)\b|"
                        r"热迁移|虚拟化|直通|机密计算|热升级", re.I)
 PLATFORM = re.compile(r"\b(?:accelerated instance[s]?|compute engine|VMs?|virtual machines?)\b|"
-                      r"(?<![a-z0-9_])(?:EC2|ECS|CVM|GPU)(?![a-z0-9_])|虚机|虚拟机|云服务器|裸金属|超节点|沙箱|Agent Runtime", re.I)
+                      r"(?<![a-z0-9_])(?:EC2|ECS|CVM|GPU)(?![a-z0-9_])|OpenShift Virtualization|Proxmox VE|虚机|虚拟机|云服务器|裸金属|超节点|沙箱|Agent Runtime", re.I)
 ENGINEERING = re.compile(r"interrupt|latency|offload|recovery|isolation|performance|failover|passthrough|"
                          r"migration|networking|memory|PreCacheImage|中断|卸载|故障|隔离|延迟|内存|性能|"
-                         r"全互联|卡间互联|显存池|镜像预热|预热镜像|重新部署", re.I)
+                         r"全互联|卡间互联|显存池|镜像预热|预热镜像|重新部署|源 IP|共享磁盘|拥塞控制|嵌套|收发队列|实例合并|释放闲置实例", re.I)
 DAY = discovery.STAMP
 LIMIT = 3 * 1024 * 1024
 
@@ -181,11 +183,26 @@ def _entries(source: Source, payload: bytes) -> list[tuple]:
     return rows
 
 
+_REGIONAL = re.compile(r"now available in |expand(?:s|ed)? to .{0,20}regions?|新增地域|新开地域|价格下调", re.I)
+_NEW_CAPABILITY = re.compile(r"首次支持|首发|新增.{0,16}(?:裸金属|互联|热迁移|卸载)|adds? support for|introduc(?:es|ing)", re.I)
+_PROMOTION = re.compile(r"^(?:register (?:now )?for|last chance to register|限时折扣|报名提醒|培训报名)", re.I)
+_DELIVERY = re.compile(r"\b(?:adds?|introduc\w*|supports?|launch\w*|enabl\w*|releas\w*|preview|generally available|rollout|redeploy\w*|failover)\b|上线|新增|商用|发布|支持|交付|预览|调整|故障切换|公布|接入", re.I)
+
+
+def _routine_notice(title: str, text: str) -> bool:
+    return bool(_PROMOTION.search(title) or (_REGIONAL.search(title) and not _NEW_CAPABILITY.search(text)))
+
+
 def _score(title: str, body: str) -> int:
     text = title + " " + body[:1100]
-    if re.search(r"(?:now available in |expand(?:s|ed)? to .{0,20}regions?|新增地域|新开地域|价格下调)", title, re.I):
-        if not re.search(r"首发|首次支持|新增.{0,16}(?:裸金属|互联|热迁移|卸载)|adds? support for|introduc(?:es|ing)", text, re.I):
-            return 0
+    if _routine_notice(title, text):
+        return 0
+    signals = engineering.assess(title, body[:1100])
+    scoped = bool(MECHANISM.search(text) or PLATFORM.search(text))
+    technical = bool(signals["paths"] or signals["operations"] or ENGINEERING.search(text))
+    # Publisher coverage is a discovery obligation, never a per-company publishing quota.
+    if scoped and technical and signals["tier"] and _DELIVERY.search(text):
+        return 8 + int(signals["tier"])
     return (3 * bool(MECHANISM.search(title)) + bool(MECHANISM.search(text))
             + 2 * bool(PLATFORM.search(text) and ENGINEERING.search(text)))
 
@@ -386,14 +403,13 @@ def source_identity(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path.rstrip("/"), query, parts.fragment))
 
 
-def _balanced(ranked: list, publisher, limit: int) -> list:
-    """Reserve reading capacity across publishers only when the input exceeds its budget."""
-    if len(ranked) <= limit:
-        return ranked
-    groups = {}
-    for item in ranked:
-        groups.setdefault(publisher(item), []).append(item)
-    return list(islice((x for batch in zip_longest(*groups.values()) for x in batch if x is not None), limit))
+def _reading_order(ranked, publisher, score):
+    """Read concrete engineering changes first, interleaving desks within each band."""
+    for _, batch in groupby(ranked, key=lambda row: score(row) >= 8):
+        groups = {}
+        for row in batch:
+            groups.setdefault(publisher(row), []).append(row)
+        yield from (x for row in zip_longest(*groups.values()) for x in row if x is not None)
 
 
 def research(week: str, history: list[dict], web: discovery.WebTools | None = None, *, sources=SOURCES, fetch=download) -> dict:
@@ -425,7 +441,8 @@ def research(week: str, history: list[dict], web: discovery.WebTools | None = No
                     unique[key] = (source, row)
         ranked = sorted(unique.values(), key=lambda pair: (-pair[1]["score"], pair[1]["date"], pair[1]["title"]))
         # Limit extra article GETs, not the number of already collected official notices.
-        selected = {id(row) for _, row in _balanced(ranked, lambda pair: pair[0].publisher, 24)}
+        order = _reading_order(ranked, lambda pair: pair[0].publisher, lambda pair: pair[1]["score"])
+        selected = {id(row) for _, row in islice(order, 24)}
 
         def read(pair: tuple[Source, dict]) -> dict:
             source, item = pair
@@ -502,6 +519,8 @@ def research(week: str, history: list[dict], web: discovery.WebTools | None = No
                 continue
             candidates = [c for c in candidates if c not in matching]
             candidates.append(dict(row, score=score, previously_cited_url=identity in seen_urls))
+    for c in candidates:
+        c["score"] = _score(c["title"], c["excerpt"]) or min(c["score"], 1)
     # A changelog can be cited on successive weeks, but not twice for the same dated release.
     cited_days = {(source_identity(ref["url"]), p["date"]) for ed in history if ed["week"] < week
                   for p in ed["points"] for ref in p.get("refs", []) if isinstance(ref, dict)}
@@ -569,6 +588,8 @@ def exclusion(c: dict, start: str, end: str) -> str:
         return "缺少可引用的官方材料"
     if c.get("previously_cited_url"):
         return "往期已刊登"
+    if _routine_notice(c["title"], c["title"] + " " + excerpt[:1100]):
+        return "例行地域、价格或报名通知"
     day = verified_day(c)
     return "" if day and start <= day <= end else "没有本期事件日或发布日期"
 
@@ -601,30 +622,26 @@ def evidence_pool(items, limit: int | None = None, *, soft: int = 32768, hard: i
     if not 0 < soft <= hard:
         raise ValueError("业界输入预算须满足 0 < 常规预算 <= 最大预算")
     ranked = sorted(items, key=lambda c: -c.get("score", 0))
-    groups = {}
-    for row in ranked:
-        groups.setdefault(row["publisher"], []).append(row)
     out, seen, size = {}, set(), overhead
-    for batch in zip_longest(*groups.values()):
-        for row in batch:
-            if row is None or (limit is not None and len(out) >= limit):
-                continue
-            identity = (source_identity(row["url"]), row["date"]) if row.get("url") else row["id"]
-            if row.get("date_proof") and discovery.RELEASE.fullmatch(row["title"].split(" · ")[-1]):
-                identity = (identity, row["title"])
-            if identity in seen:
-                continue
+    for row in _reading_order(ranked, lambda c: c["publisher"], lambda c: c.get("score", 0)):
+        if limit is not None and len(out) >= limit:
+            break
+        identity = (source_identity(row["url"]), row["date"]) if row.get("url") else row["id"]
+        if row.get("date_proof") and discovery.RELEASE.fullmatch(row["title"].split(" · ")[-1]):
+            identity = (identity, row["title"])
+        if identity in seen:
+            continue
+        cost = _input_size(_json(_card(row))) + 1
+        excerpt = row.get("excerpt", "")
+        if size + cost > soft and len(excerpt) > 900:
+            proof = row.get("date_proof") or ""
+            start = max(0, excerpt.find(proof) - 100)
+            row = dict(row, excerpt=excerpt[start:start + max(900, 100 + len(proof))])
             cost = _input_size(_json(_card(row))) + 1
-            excerpt = row.get("excerpt", "")
-            if size + cost > soft and len(excerpt) > 900:
-                proof = row.get("date_proof") or ""
-                start = max(0, excerpt.find(proof) - 100)
-                row = dict(row, excerpt=excerpt[start:start + max(900, 100 + len(proof))])
-                cost = _input_size(_json(_card(row))) + 1
-            if size + cost <= hard:
-                out[row["id"]] = row
-                size += cost
-                seen.add(identity)
+        if size + cost <= hard:
+            out[row["id"]] = row
+            size += cost
+            seen.add(identity)
     return out
 
 

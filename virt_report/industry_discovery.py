@@ -109,12 +109,12 @@ def queries(desk: Desk, start: date, end: date) -> tuple[str, ...]:
         dates = f"after:{start - timedelta(days=1)} before:{end + timedelta(days=1)}"
         secondary = desk.alternates[0][0] if desk.alternates else desk.host
         return (f"{desk.topic} site:{desk.host} lang:en {dates}",
-                f"VM migration confidential computing site:{secondary} lang:en {dates}",
-                f"GPU network storage offload site:{desk.host} lang:en {dates}")
+                f"VM live migration memory confidential computing site:{secondary} lang:en {dates}",
+                f"GPU network storage offload virtualization site:{desk.host} lang:en {dates}")
     scope = " OR ".join(f"site:{host}" for host in (desk.host, *(h for h, _ in desk.alternates))) + " lang:zh"
     months = " ".join(dict.fromkeys(f"{d.year}年{d.month}月" for d in (start, end)))
     window = f"{scope} after:{start - timedelta(days=1)} before:{end + timedelta(days=1)}"
-    return (f"{desk.publisher} 云计算 虚拟化 技术发布 {window}", f"{desk.topic} {window}",
+    return (f"{desk.publisher} 云服务器 虚拟化 迁移 存储 网络 {window}", f"{desk.topic} {window}",
             f"{desk.publisher} 云服务器 {months} 起 生效 运维 {scope}")
 
 
