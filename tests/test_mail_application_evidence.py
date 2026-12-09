@@ -19,6 +19,7 @@ def message(key, body='', *, parent=None, at='2026-10-15T01:00:00Z', **extra):
 
 @pytest.mark.parametrize('body', [
     'Applied, thanks.', 'Applied.', 'APPLIED, THANKS.',
+    'Applied to kvm-x86 vmx, thanks!', 'Applied to kvm-x86 mmu, with the tweaked comment in patch 1.  Thanks!',
     'Reviewed-by: Reviewer <reviewer@example.org>\n\nand pushed to git.',
     'On 15/10/26 14:20, Author wrote:\n\nApplied, thanks.\n\nr~',
 ])
@@ -112,6 +113,18 @@ def test_application_allows_completion_but_never_release_or_immediate_availabili
     assert item['status'] == '已应用'
     assert item['url'] == source['url']
     assert item['application_evidence']['url'] == 'https://example.org/reply'
+
+
+def test_fix_only_reply_does_not_apply_the_entire_series():
+    items = [message("root"), message("reply", "Applied the fix to kvm-x86 generic.  The selftest still needs review.", parent="root")]
+    assert not evidence.mail_application_evidence(items, "root")
+    part = evidence.mail_application_evidence(items, "root", fix_only=True)
+    assert part["statement"] == "Applied the fix to kvm-x86 generic."
+    source = dict(source="ml", partial_application=part)
+    assert evidence.status_label(source) == "部分已应用"
+    assert evidence.consistency_error({"summary": "修复补丁已应用，测试尚在评审。"}, source) is None
+    assert evidence.consistency_error({"title": "该系列已应用。"}, source) == "unverified_completion"
+    assert not evidence.mail_application_evidence([items[0], message("reply", "Applied to kvm-x86 generic except patch 1.", parent="root")], "root")
 
 
 def test_as_of_application_survives_later_reply_but_cannot_leak_into_earlier_report(tmp_path):

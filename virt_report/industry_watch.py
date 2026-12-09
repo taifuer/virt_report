@@ -190,7 +190,8 @@ _DELIVERY = re.compile(r"\b(?:adds?|introduc\w*|supports?|launch\w*|enabl\w*|rel
 _DEPLOYMENT_OBJECT = re.compile(
     r"\b(?:live (?:migration|update)|(?:zone|VM|instance) failover|cross[- ]zone|interrupt (?:remapping|injection)|"
     r"(?:device|GPU) assignment|(?:network|storage|I/O) offload|peer[- ]to[- ]peer DMA|guest RDMA|"
-    r"(?:guest|hardware|memory) isolation|nested virtualization|DMA mapping|interrupt delivery|thin provision\w*)\b|"
+    r"(?:guest|hardware|memory) isolation|nested virtualization|DMA mapping|interrupt delivery|thin[- ]provision\w*|"
+    r"EBS Adaptive Volumes|high availability controller|virtual edge network|(?:new|next.generation) Nitro (?:network )?card)\b|"
     r"热迁移|热升级|跨(?:可用区|区)故障切换|硬件隔离|(?:网络|存储)卸载|设备直通|显存池|节点内.{0,6}全互联|"
     r"镜像预热|预热镜像|重新部署|按已用块|设备状态保留", re.I)
 

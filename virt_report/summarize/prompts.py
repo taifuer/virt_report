@@ -145,6 +145,7 @@ def evidence_cards(period: str, threads_data: list[dict]) -> list[dict]:
             "OPENING": t.get("excerpt"), "LATEST": t.get("latest_excerpt"),
             "REVIEW": t.get("review_excerpt") if t.get("review_excerpt") != t.get("latest_excerpt") else None,
             "DISCUSSION": t.get("discussion_evidence", [])[:2], "APPLICATION": t.get("application_evidence"),
+            "FIX_ONLY": t.get("partial_application"),
             "opening_at": t.get("opening_at"), "latest_at": t.get("latest_at"), "review_at": t.get("review_at"),
             "active_version": t.get("series_version"), "latest_known_version": t.get("latest_known_version"),
             "SERIES_NOTE": t.get("series_note"), "EVIDENCE_LIMIT": t.get("evidence_note"),

@@ -266,6 +266,8 @@ def _thread_context(conn: sqlite3.Connection, row,
     except (TypeError, ValueError):
         raw = {}
     application = evidence_rules.mail_application_evidence(items, _parse_root(row["thread_key"]))
+    partial = (evidence_rules.mail_application_evidence(items, _parse_root(row["thread_key"]), fix_only=True)
+               if not application and row["source"] == "ml" else {})
     state = (raw.get("state", "") or "") if items[-1].get("history_known", True) else ""
     if application:
         state = "applied"
@@ -283,6 +285,7 @@ def _thread_context(conn: sqlite3.Connection, row,
         "review_at": (review_item.get("activity_at") or review_item["created_at"]) if review_item else "",
         "state": state,
         "application_evidence": application,
+        "partial_application": partial,
         "author": items[0].get("author") or "",
         "history_known": items[-1].get("history_known", True),
         "evidence_note": items[-1].get("history_note") or "",
@@ -366,6 +369,7 @@ def _build_threads_data(conn: sqlite3.Connection, rows, excerpt_len: int = 300,
             "review_at": context.get("review_at", ""),
             "state": context["state"],
             "application_evidence": context.get("application_evidence", {}),
+            "partial_application": context.get("partial_application", {}),
             "history_known": context.get("history_known", True),
             "evidence_note": context.get("evidence_note", ""),
             "architectures": architectures,

@@ -7,11 +7,13 @@ import re
 
 APPLICATION_REPLY = re.compile(
     r"(?:applied(?:[,.!]\s*(?:thanks|thank you))?[.!]?|"
+    r"applied to kvm-x86 [\w/-]+(?:,\s*(?:thanks|thank you)!?|,\s*with the tweaked comment in patch \d+\.\s*thanks!)?[.!]?|"
     r"(?:and |I have |I've )?pushed to git[.!]?)", re.I,
 )
+FIX_ONLY_REPLY = re.compile(r"applied (?:only )?the fix to kvm-x86 [\w/-]+\.", re.I)
 
 
-def mail_application_evidence(items: list[dict], root: str) -> dict:
+def mail_application_evidence(items: list[dict], root: str, *, fix_only: bool = False) -> dict:
     """Recognize a direct application reply, never infer a release from mail."""
     def message_id(value: str | None) -> str:
         return (value or "").strip().strip("<>")
@@ -60,7 +62,9 @@ def mail_application_evidence(items: list[dict], root: str) -> dict:
             if line.startswith(("diff --git", "---", "+++", "@@")):
                 break
             statement = line.strip()
-            if APPLICATION_REPLY.fullmatch(statement):
+            if fix_only:
+                statement = statement.partition(".")[0] + "." if "." in statement else ""
+            if (FIX_ONLY_REPLY if fix_only else APPLICATION_REPLY).fullmatch(statement):
                 confirmed = {
                     "statement": statement, "author": item.get("author") or "",
                     "at": item.get("created_at") or "", "url": item.get("url") or "",

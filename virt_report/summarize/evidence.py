@@ -96,6 +96,8 @@ def status_label(source: dict) -> str:
         return "已发布"
     if _applied(source):
         return "已应用"
+    if source.get("partial_application"):
+        return "部分已应用"
     if source.get("source") != "ml" and source.get("history_known", True):
         label = {"open": "开放", "opened": "开放", "closed": "已关闭", "merged": "已合并",
                  "reopened": "重新开放"}.get((source.get("state") or "").lower())
@@ -140,6 +142,8 @@ def consistency_error(item: dict, source: dict) -> str | None:
     # Embedded subjects in real headlines ("TDX ... 系列已应用") are claims too.
     # Exclude applications (应用程序), conditional clauses and historical versions.
     applied = _applied(source)
+    if source.get("partial_application"):
+        text = re.sub(r"(?:仅|只有)?(?:修复补丁|其中的修复|修复部分|补丁\s*1|首个补丁)(?:已经|已)应用", "单项应用", text)
     if (not merged and (claimed_status in {"已合并", "已合入"} or current_claim("合入|合并")
                         or claims(r"(?:系列|补丁|此项修复|该变更)(?:已经|已)(?:合并|合入)(?!的)"))):
         return "unverified_completion"
