@@ -241,7 +241,7 @@ def test_live_check_harness_isolates_original_reports_with_mocked_api(tmp_path, 
     evidence = {"ref": "T001", "project": "qemu", "subject": "migration fix",
                 "time": "2026-09-09", "url": "https://example.com/evidence", "source": "mailing_list",
                 "kind": "patch", "msg_count": 2, "participants": 2}
-    monkeypatch.setattr(report, "_build_threads_data", lambda *args: [evidence])
+    monkeypatch.setattr(report, "_build_threads_data", lambda *args, **kwargs: [evidence])
     payload = {"overview": [{"project": "QEMU", "summary": "迁移改进仍在讨论中。"}],
                "sections": [{"key": "qemu", "items": [{"ref": "T001", "summary": "迁移改进。"}]}]}
     monkeypatch.setattr(llm_provider.requests, "post", lambda *args, **kwargs: response(json.dumps(payload)))
@@ -267,7 +267,7 @@ def test_report_saves_usage_and_tariff_for_truncated_and_successful_response(tmp
                 "time": "2026-09-09", "url": "https://example.com/evidence", "source": "mailing_list",
                 "kind": "patch", "msg_count": 2, "participants": 2,
                 "excerpt": "migration fix under review"}
-    monkeypatch.setattr(report, "_build_threads_data", lambda *args: [evidence])
+    monkeypatch.setattr(report, "_build_threads_data", lambda *args, **kwargs: [evidence])
     data = {"overview": [{"project": "QEMU", "summary": "迁移改进仍在讨论中。"}],
             "sections": [{"key": "qemu", "items": [{"ref": "T001", "summary": "修正迁移状态处理。"}]}]}
     replies = iter([response('{"overview":', finish="length"), response(json.dumps(data))])

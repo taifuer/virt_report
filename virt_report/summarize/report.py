@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from virt_report import db
 from virt_report.config import Config
+from virt_report.processing import engineering, events
 from virt_report.processing.architecture import (
     detect_architectures,
     focus_priority,
@@ -41,7 +42,8 @@ REASONING_EFFORT = {"daily": "high", "weekly": "high", "monthly": "high"}
 # 采集层单段证据上限为 600 字；V4 Flash 的 1M 上下文足以让长周期报告保留
 # 完整的 opening/latest/review 证据，不再为月报额外截成 250 字。
 EXCERPT_LEN = {"daily": 600, "weekly": 600, "monthly": 600}
-ITEM_LIMIT = {"daily": 30, "weekly": 27, "monthly": 36}
+ITEM_LIMIT = engineering.ITEM_LIMIT
+LEGACY_ITEM_LIMIT = {"daily": 30, "weekly": 27, "monthly": 36}
 DAILY_CONTINUING_LIMIT = 5
 PERIOD_ANALYSIS_LIMIT = {"weekly": 3, "monthly": 4}
 PERIOD_ANALYSIS_REF_LIMIT = 5
@@ -257,9 +259,7 @@ def _thread_context(conn: sqlite3.Connection, row,
         return {"excerpt": "", "latest_excerpt": "", "review_excerpt": "",
                 "state": ""}
     excerpts = [mail_context.excerpt(mail_context.body(it), excerpt_len) for it in items]
-    review_item = next((item for item in reversed(items)
-                        if any(signal in mail_context.body(item).lower()
-                               for signal in ("reviewed-by:", "acked-by:", "tested-by:"))), None)
+    review_item = next((item for item in reversed(items) if mail_context.has_review(mail_context.body(item))), None)
     try:
         raw = json.loads(items[-1]["raw_json"] or "{}")
     except (TypeError, ValueError):
@@ -270,8 +270,8 @@ def _thread_context(conn: sqlite3.Connection, row,
         state = "applied"
     return {
         "excerpt": excerpts[0],
-        "message_ids": sorted({item["message_id"].strip().strip("<>")
-                               for item in items if item["source"] == "ml" and item.get("message_id")}),
+        "message_ids": (sorted({item["message_id"].strip().strip("<>") for item in items})
+                        if all(item["source"] == "ml" and item.get("message_id") for item in items) else []),
         "latest_excerpt": excerpts[-1] if len(excerpts) > 1 else "",
         "review_excerpt": mail_context.excerpt(mail_context.body(review_item), excerpt_len) if review_item else "",
         "discussion_evidence": mail_context.discussion_evidence(
@@ -302,41 +302,33 @@ def _daily_report_history(conn: sqlite3.Connection, period_key: str,
             continue
         if content.get("fallback"):
             continue
+        cards = {t.get("ref"): t for t in content.get("top_threads", [])}
         for section in content.get("sections", []):
             for item in section.get("items", []):
                 url = item.get("url")
                 if url and url not in history:
+                    card = cards.get(item.get("ref"), {})
                     history[url] = {
                         "period_key": row["period_key"],
                         "summary": item.get("summary", "") or "",
                         "impact": item.get("impact", "") or "",
                         "status": item.get("status", "") or "",
+                        "update_id": card.get("update_id"),
+                        "series_version": card.get("series_version"),
                     }
+                    identity = events.series_key(card.get("project", ""), card.get("subject", ""),
+                                                 card.get("author", ""))
+                    if identity:
+                        history.setdefault(identity[0], history[url])
+                    if card.get("event_key"):
+                        history.setdefault(card["event_key"], history[url])
+                    archives = list(card.get("crossposts", []))
+                    for version in card.get("related_versions", []):
+                        archives.extend([version, *version.get("sources", [])])
+                    for archive in archives:
+                        if archive.get("url"):
+                            history.setdefault(archive["url"], history[url])
     return history
-
-
-def _limit_continuing_threads(rows: list, history: dict[str, dict],
-                              limit: int = DAILY_CONTINUING_LIMIT) -> list:
-    """Keep all unseen threads and only a small, project-balanced update set."""
-    fresh = [row for row in rows if row["url"] not in history]
-    continuing = [row for row in rows if row["url"] in history]
-    selected = []
-    selected_keys = set()
-    for _key, _name, projects in _PROJECT_GROUPS:
-        match = next((row for row in continuing if row["project"] in projects), None)
-        if match is not None and len(selected) < limit:
-            selected.append(match)
-            selected_keys.add(match["thread_key"])
-    for row in continuing:
-        if len(selected) >= limit:
-            break
-        if row["thread_key"] not in selected_keys:
-            selected.append(row)
-            selected_keys.add(row["thread_key"])
-    combined = fresh + selected
-    combined.sort(key=lambda row: (row["salience_score"], row["message_count"]),
-                  reverse=True)
-    return combined
 
 
 def _build_threads_data(conn: sqlite3.Connection, rows, excerpt_len: int = 300,
@@ -348,8 +340,9 @@ def _build_threads_data(conn: sqlite3.Connection, rows, excerpt_len: int = 300,
         if not context.get("history_known", True):
             # A timestamp alone is not enough evidence for a technical summary.
             continue
-        architectures = detect_architectures((r["subject"], r["topic_tag"]))
-        previous = (history or {}).get(r["url"])
+        architectures = (r.get("engineering", {}).get("architectures")
+                         or detect_architectures((r["subject"], r["topic_tag"])))
+        previous = r.get("previous") or (history or {}).get(r["url"])
         data.append({
             "ref": f"T{i:03d}",
             "rank": i,
@@ -378,6 +371,10 @@ def _build_threads_data(conn: sqlite3.Connection, rows, excerpt_len: int = 300,
             "time": (r["last_seen"] or "")[:10],
             "novelty": "updated" if previous else "new",
             "previous_report": previous or {},
+            "engineering": r.get("engineering", {}), "update_id": r.get("update_id"),
+            "milestone": r.get("milestone"), "release_evidence": r.get("release_evidence"),
+            "event_key": r.get("event_key"), "related_versions": r.get("related_versions", []),
+            "crossposts": r.get("sources", []),
             "message_ids": context.get("message_ids", []),
         })
     data = _deduplicate_crossposts(data)
@@ -402,7 +399,7 @@ def _deduplicate_crossposts(cards: list[dict]) -> list[dict]:
             if provenance not in target["crossposts"]:
                 target["crossposts"].append(provenance)
             continue
-        card["crossposts"] = [provenance]
+        card["crossposts"] = card.get("crossposts") or [provenance]
         if key:
             seen[key] = card
         result.append(card)
@@ -591,6 +588,7 @@ def _sanitize(overview: list, sections: list,
                     "novelty_label": ("有新进展" if source.get("novelty") == "updated"
                                       else "首次出现"),
                     "previous_report": source.get("previous_report", {}),
+                    "engineering": source.get("engineering", {}),
                     "series_version": source.get("series_version"),
                     "latest_known_version": source.get("latest_known_version"),
                     "latest_version_url": source.get("latest_version_url", ""),
@@ -600,10 +598,7 @@ def _sanitize(overview: list, sections: list,
                     "crossposts": source.get("crossposts", []),
                 })
         for items in buckets.values():
-            items.sort(key=lambda item: (
-                focus_priority(item.get("architectures", [])),
-                int((item.get("ref") or "T999")[1:] or 999),
-            ))
+            items.sort(key=_item_order)
         secs = [
             {"key": key, "name": name, "items": buckets[key]}
             for key, name, _members in _PROJECT_GROUPS
@@ -747,6 +742,14 @@ def _validated_response(parsed: object, threads_data: list[dict], *,
         # Collect useful correction feedback, but never publish the remainder of
         # a report by silently discarding evidence-contradicting claims.
         return None, first_contradiction
+    if parsed.get("editorial_decision") == "no_highlights":
+        refs = parsed.get("reviewed_refs")
+        if (not parsed["sections"] and isinstance(refs, list) and all(isinstance(ref, str) for ref in refs)
+                and len(refs) == len(sources) and set(refs) == set(sources) and sources):
+            return {"editorial_decision": "no_highlights", "sections": [], "overview": [],
+                    "evidence_validation": {"candidate_count": len(sources), "valid_item_count": 0,
+                                            "discarded_item_count": 0}}, ""
+        return None, "invalid_editorial_empty"
     overview, sections = _sanitize(parsed.get("overview", []), sections, threads_data)
     valid_count = sum(len(section["items"]) for section in sections)
     if threads_data and not valid_count:
@@ -757,8 +760,22 @@ def _validated_response(parsed: object, threads_data: list[dict], *,
                                     "discarded_item_count": removed}}, ""
 
 
+def _item_order(item: dict) -> tuple:
+    ref = str(item.get("ref") or "")
+    position = int(ref[1:]) if re.fullmatch(r"T\d+", ref) else 99999
+    if item.get("engineering"):
+        return (0, position)  # Ref order already includes engineering priority and soft source balance.
+    return (int(focus_priority(item.get("architectures", [])) > 1), position)
+
+
 def _limit_sections(sections: list[dict], limit: int) -> list[dict]:
-    """硬限制展示条数：先保留项目覆盖，再按架构关注度和证据排名筛选。"""
+    ordered = sorted((it for sec in sections for it in sec.get("items", [])), key=_item_order)
+    keep = {id(it) for it in ordered[:limit]}
+    return [{**sec, "items": [it for it in sec.get("items", []) if id(it) in keep]} for sec in sections]
+
+
+def _legacy_limit(sections: list[dict], limit: int) -> list[dict]:
+    """Frozen pre-refactor display rules preserve existing anchors in historical reports."""
     candidates: list[tuple[int, int, int, int, dict]] = []
     selected_ids: set[int] = set()
     selected: list[tuple[int, dict]] = []
@@ -775,7 +792,7 @@ def _limit_sections(sections: list[dict], limit: int) -> list[dict]:
             except (TypeError, ValueError):
                 evidence_rank = 9999
             candidates.append((
-                focus_priority(item.get("architectures", [])),
+                int(focus_priority(item.get("architectures", [])) > 1),
                 evidence_rank, section_index, position, item,
             ))
     for _priority, _rank, section_index, _position, item in sorted(candidates):
@@ -868,7 +885,7 @@ def _sanitize_period_analysis(raw_analysis: object, threads_data: list[dict],
         progress = entry["progress"].strip()
         unresolved = entry["unresolved"].strip()
         raw_refs = entry.get("refs", [])
-        if not topic or not progress or not unresolved or not isinstance(raw_refs, list):
+        if not topic or not progress or not isinstance(raw_refs, list):
             continue
 
         refs: list[str] = []
@@ -914,7 +931,7 @@ def enrich_architectures(content: dict) -> dict:
     _order_report_projects(content)
     evidence: dict[str, tuple[list[str], str]] = {}
     for thread in content.get("top_threads", []):
-        architectures = detect_architectures((
+        architectures = thread.get("architectures") if "architectures" in thread else detect_architectures((
             thread.get("subject"), thread.get("topic"),
         ))
         thread["architectures"] = architectures
@@ -931,53 +948,47 @@ def enrich_architectures(content: dict) -> dict:
             item["architectures"] = normalize_architectures(architectures)
             item["category"] = category
             item["category_label"] = category_label(category)
-            item["topic_links"] = topic_links_for_item(item)
-        section["items"].sort(key=lambda item: (
-            focus_priority(item.get("architectures", [])),
-            int((item.get("ref") or "T9999")[1:] or 9999),
-        ))
+            item["topic_links"] = topic_links_for_item(item, legacy=not content.get("editorial_policy"))
+        section["items"].sort(key=_item_order)
     period = content.get("period")
     if period in ITEM_LIMIT:
-        content["sections"] = _limit_sections(content.get("sections", []), ITEM_LIMIT[period])
+        modern = bool(content.get("editorial_policy"))
+        limiter = _limit_sections if modern else _legacy_limit
+        content["sections"] = limiter(content.get("sections", []),
+                                      (ITEM_LIMIT if modern else LEGACY_ITEM_LIMIT)[period])
     content["watchlist"] = _complete_watchlist(
         content.get("watchlist", []), content.get("sections", [])
     )
     return content
 
 
-def generate(conn: sqlite3.Connection, config: Config, period: str,
-             period_key: str, *, publish_fallback: bool = True) -> dict:
-    """生成某个周期报告；自动任务可选择只在 AI 成功时发布。"""
+def candidate_pool(conn: sqlite3.Connection, config: Config, period: str,
+                   period_key: str) -> tuple[list[dict], dict, str, str]:
+    """Shared read-only selection for the publisher and offline before/after audits."""
     start_utc, end_utc = periods.window(period, period_key, config.timezone)
     start_iso, end_iso = _iso(start_utc), _iso(end_utc)
 
     top_n = TOP_N[period] if TOP_N[period] else config.llm.daily_top_n
-    # 每个项目组独立配额，避免 qemu-devel 的邮件量吞掉 Libvirt/KVM。
-    quotas = {
-        "qemu": (top_n + 1) // 2,
-        "libvirt": (top_n + 3) // 4,
-        "kvm": top_n - ((top_n + 1) // 2) - ((top_n + 3) // 4),
-    }
-    quotas["virtio"] = 0
-    protocol_rows = []
-    if period in {"weekly", "monthly"} and any(
-            source.name in VIRTIO_SOURCES for source in config.sources.mailing_lists):
-        protocol_rows = db.get_top_threads_for_projects(
-            conn, start_iso, end_iso, VIRTIO_SOURCES, min(5, quotas["qemu"] // 4),
-        )
-        quotas["qemu"] -= len(protocol_rows)
-    rows = list(protocol_rows)
-    for key, _name, members in projects_for_period(period):
-        rows.extend(db.get_top_threads_for_projects(
-            conn, start_iso, end_iso, members, quotas[key]
-        ))
-    rows.sort(key=lambda r: (r["salience_score"], r["message_count"]), reverse=True)
+    protocol = {s.name for s in config.sources.mailing_lists} & set(VIRTIO_SOURCES)
+    members = tuple(m for _, _, sources in projects_for_period(period) for m in sources
+                    if m not in VIRTIO_SOURCES or m in protocol)
+    rows = db.get_top_threads_for_projects(conn, start_iso, end_iso, members, -1)
+    last_day = (end_utc - timedelta(microseconds=1)).astimezone(ZoneInfo(config.timezone)).date()
+    first_day = start_utc.astimezone(ZoneInfo(config.timezone)).date()
+    evidence_rules.attach_release_evidence(rows, config, last_day)
+    for row in rows:
+        if (release := row.get("release_evidence")) and release["released_on"] >= first_day.isoformat():
+            row["milestone"] = "已发布"
     history = _daily_report_history(conn, period_key) if period == "daily" else {}
-    if period == "daily" and history:
-        rows = _limit_continuing_threads(rows, history)
-    threads_data = _build_threads_data(conn, rows, EXCERPT_LEN[period], history, end_iso)
-    evidence_rules.attach_release_evidence(threads_data, config,
-                                         (end_utc - timedelta(microseconds=1)).astimezone(ZoneInfo(config.timezone)).date())
+    rows, selection = events.select(rows, top_n, history, continuing_limit=DAILY_CONTINUING_LIMIT, period=period)
+    return rows, selection, start_iso, end_iso
+
+
+def generate(conn: sqlite3.Connection, config: Config, period: str,
+             period_key: str, *, publish_fallback: bool = True) -> dict:
+    """生成某个周期报告；自动任务只发布已通过校验的稿件。"""
+    rows, selection, start_iso, end_iso = candidate_pool(conn, config, period, period_key)
+    threads_data = _build_threads_data(conn, rows, EXCERPT_LEN[period], end_iso=end_iso)
     from virt_report.coverage import report_coverage
     data_coverage = report_coverage(conn, config, start_iso, end_iso, period=period)
 
@@ -1062,6 +1073,12 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
     stats = _stats(conn, start_iso, end_iso, period=period)
     no_activity = (not threads_data and not stats["total_items"]
                    and data_coverage["status"] == "complete")
+    reviewed_empty = bool(parsed and parsed.get("editorial_decision") == "no_highlights")
+    screened_empty = (not threads_data and selection["threads"] > 0 and
+                      selection["events"] == selection.get("out_of_scope", 0) + selection.get("unchanged", 0))
+    no_highlights = ((reviewed_empty or screened_empty) and data_coverage["status"] == "complete"
+                     and not selection.get("budget") and not selection.get("continuing_budget")
+                     and selection["threads"] == stats["total_threads"])
     overview, sections = [], []
     headline = ""
     watchlist: list[dict] = []
@@ -1071,18 +1088,16 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
         overview = parsed.get("overview", []) or []
         sections = parsed.get("sections", []) or []
         raw_watchlist = parsed.get("watchlist", [])
-        if isinstance(raw_watchlist, list):
-            watchlist = [{
-                "project": w.get("project", "") or "",
-                "topic": w.get("topic", "") or "",
-                "reason": w.get("reason", "") or "",
-            } for w in raw_watchlist if isinstance(w, dict)][:4]
+        if period == "daily" and isinstance(raw_watchlist, list):
+            watchlist = [w for w in raw_watchlist if isinstance(w, dict)]
         raw_period_analysis = parsed.get("period_analysis", [])
     if no_activity:
         overview = [{"project": name, "summary": "本期未采集到新的社区活动。"}
                     for _key, name, _members in OVERVIEW_PROJECTS]
         sections = []
         headline = "本期无新增社区动态"
+    elif no_highlights:
+        headline = "本期有社区活动，无需单列的工程进展"
     elif not parsed or (not overview and not sections):
         fallback = True
         overview, sections = _fallback(threads_data, period, period_key, config.llm.api_key_env)
@@ -1090,11 +1105,23 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
     overview, sections = _sanitize(overview, sections, threads_data if parsed else None)
     sections = _limit_sections(sections, ITEM_LIMIT[period])
     overview = reconcile_overview(overview, sections, threads_data)
-    watchlist = _complete_watchlist(watchlist, sections)
+    if no_highlights:
+        overview, sections = [], []
+    elif not no_activity and not fallback:
+        included = {s["name"] for s in sections if s["items"]}
+        overview = [o for o in overview if o["project"] in included]
+    selected_projects = {i["ref"]: section["name"] for section in sections for i in section["items"]}
+    final_refs = set(selected_projects)
+    watchlist = [dict(project=selected_projects[w["ref"]], ref=w["ref"], topic=w["topic"].strip(),
+                      reason=w["reason"].strip()) for w in watchlist if isinstance(w.get("ref"), str)
+                 and w["ref"] in final_refs and all(isinstance(w.get(k), str) and w[k].strip()
+                                                  for k in ("topic", "reason"))][:2]
+    leads = (parsed or {}).get("lead_refs", [])
+    lead_refs = list(dict.fromkeys(ref for ref in leads if isinstance(ref, str) and ref in final_refs))[:3] if isinstance(leads, list) else []
     period_analysis = _sanitize_period_analysis(
         raw_period_analysis if not fallback else [], threads_data, period
     )
-    used_model = "none" if no_activity else ("fallback" if fallback else model)
+    used_model = "none" if no_activity or (no_highlights and not reviewed_empty) else ("fallback" if fallback else model)
     calls = [billing.snapshot_call(call, config.llm)
              for call in getattr(provider, "call_history", [])]
     if calls:
@@ -1112,7 +1139,8 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
         "top_threads": threads_data, "model": used_model, "fallback": fallback,
         "generated_at": db.now_utc_iso(),
         "llm_usage": aggregate_usage,
-        "llm_requested_model": None if no_activity else model,
+        "editorial_policy": engineering.POLICY, "selection": selection, "lead_refs": lead_refs,
+        "llm_requested_model": None if used_model == "none" else model,
         "llm_response_models": list(dict.fromkeys(
             call["response_model"] for call in calls if call.get("response_model")
         )),
@@ -1121,7 +1149,8 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
         "llm_finish_reason": getattr(provider, "last_finish_reason", None) if provider else None,
         "reasoning_chars": aggregate_reasoning_chars,
         "data_coverage": data_coverage,
-        "generation_status": ("no_activity" if no_activity else
+        "generation_status": ("no_activity" if no_activity else "no_highlights" if no_highlights else
+                              "data_unavailable" if reviewed_empty else
                               "failed_validation" if validation_error and not parsed else
                               "data_unavailable" if not threads_data else
                               "failed_ai" if fallback else "ready"),
@@ -1130,10 +1159,10 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
         "evidence_validation": parsed.get("evidence_validation", {}) if parsed else {},
     }
     published = not fallback or publish_fallback
-    if validation_error and not parsed:
+    if (validation_error and not parsed) or ((reviewed_empty or screened_empty) and not no_highlights):
         published = False
     previous = db.get_report(conn, period, period_key)
-    if fallback and previous:
+    if previous and (fallback or (no_highlights and previous["item_count"])):
         try:
             if not json.loads(previous["content_json"]).get("fallback"):
                 published = False

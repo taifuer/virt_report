@@ -18,6 +18,12 @@ def body(item: dict) -> str:
     return item.get("body_text") or item.get("body_excerpt") or ""
 
 
+def has_review(text: str) -> bool:
+    """A quoted trailer or a line in a diff does not record review of this revision."""
+    prose = re.split(r"(?m)^(?:---\s*$|diff --git |@@ )", text, maxsplit=1)[0]
+    return bool(_REVIEW.search(prose))
+
+
 def priority(text: str) -> int:
     return 2 if _WITHDRAWAL.search(text) else 1 if _DISCUSSION.search(text) else 0
 

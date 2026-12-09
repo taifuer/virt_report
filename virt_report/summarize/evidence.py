@@ -1,94 +1,17 @@
 """Conservative series metadata derived from source mail, not model guesses."""
 from __future__ import annotations
 
-import json
 import re
 import sqlite3
 from datetime import date
 from email.utils import parseaddr
 
 from virt_report.config import Config
+from virt_report.processing.events import series_identity, series_key
+from virt_report.processing.mail_proof import APPLICATION_REPLY as _APPLICATION_REPLY, mail_application_evidence
 from virt_report.report_projects import project_of
 
-
-_APPLICATION_REPLY = re.compile(
-    r"(?:applied(?:[,.!]\s*(?:thanks|thank you))?[.!]?|"
-    r"(?:and |I have |I've )?pushed to git[.!]?)", re.I,
-)
-
-
-def mail_application_evidence(items: list[dict], root: str) -> dict:
-    """Recognize a direct application reply, never infer a release from mail."""
-    def message_id(value: str | None) -> str:
-        return (value or "").strip().strip("<>")
-
-    def is_root(item: dict) -> bool:
-        if message_id(root) in {message_id(item.get("native_id")),
-                               message_id(item.get("message_id"))}:
-            return True
-        # HyperKitty groups by the root's archive hash but stores Message-ID
-        # in native_id. Use collector metadata, not list order or a guessed ID.
-        try:
-            raw = item.get("raw_json") or {}
-            raw = json.loads(raw) if isinstance(raw, str) else raw
-        except (TypeError, ValueError):
-            return False
-        return (isinstance(raw, dict) and raw.get("official_api") is True
-                and raw.get("message_hash") == root == raw.get("thread_hash"))
-
-    root_item = next((item for item in items if is_root(item)), None)
-    if not root_item or root_item.get("source") != "ml":
-        return {}
-    root_ids = {message_id(root_item.get(field)) for field in ("native_id", "message_id")}
-    root_ids.discard("")
-    def subject(value: str | None) -> str:
-        value = re.sub(r"^(?:\s*re:\s*)+", "", value or "", flags=re.I)
-        return " ".join(value.split()).casefold()
-
-    confirmed = {}
-    for item in items:
-        if item is root_item or item.get("source") != "ml":
-            continue
-        body = item.get("body_text") or item.get("body_excerpt") or ""
-        # A later withdrawal makes the earlier application insufficient.
-        if re.search(r"^\s*(?:(?:but|however)[,\s]+)?(?:(?:I have|I've|I|we have|we)\s+)?"
-                     r"(?:reverted|unapplied|dropped)\b", body, re.I | re.M):
-            confirmed = {}
-            continue
-        if message_id(item.get("in_reply_to")) not in root_ids:
-            continue  # Applying one patch cannot complete its whole series.
-        if subject(item.get("subject")) != subject(root_item.get("subject")):
-            continue
-        if re.search(r"\bfw(?:d)?\s*:|forwarded message|original message|<blockquote",
-                     (item.get("subject") or "") + "\n" + body, re.I):
-            continue
-        for line in body.splitlines():
-            if line.startswith(("diff --git", "---", "+++", "@@")):
-                break
-            statement = line.strip()
-            if _APPLICATION_REPLY.fullmatch(statement):
-                confirmed = {
-                    "statement": statement, "author": item.get("author") or "",
-                    "at": item.get("created_at") or "", "url": item.get("url") or "",
-                }
-                break
-    return confirmed
-
-
-def series_identity(subject: str) -> tuple[str, int] | None:
-    """Only compare cover letters or single patches with the same exact topic."""
-    # Replies are activity on a version, never proof that a new version was sent.
-    if re.match(r"\s*(?:re|fwd?):", subject, re.I):
-        return None
-    match = re.match(r"^\s*\[([^\]]+)\]\s*(.+)$", subject)
-    if not match or not re.search(r"\b(?:PATCH|RFC)\b", match[1], re.I):
-        return None
-    part = re.search(r"\b(\d+)/(\d+)\b", match[1])
-    if part and int(part[1]) != 0:
-        return None
-    version = re.search(r"\bv(\d+)\b", match[1], re.I)
-    topic = re.sub(r"\s+", " ", match[2].strip().casefold())
-    return topic, int(version[1]) if version else 1
+__all__ = ["attach_release_evidence", "consistency_error", "enrich_series", "mail_application_evidence", "status_label"]
 
 
 def enrich_series(conn: sqlite3.Connection, evidence: list[dict], end: str) -> None:
@@ -117,6 +40,10 @@ def enrich_series(conn: sqlite3.Connection, evidence: list[dict], end: str) -> N
         if not identity:
             continue
         for card in identities.get((row["project"], identity[0]), []):
+            if card.get("event_key"):
+                candidate = series_key(row["project"], row["subject"], row["author"])
+                if not candidate or candidate[0] != card["event_key"]:
+                    continue
             original_author = parseaddr(card.get("author", ""))[1].casefold()
             candidate_author = parseaddr(row["author"] or "")[1].casefold()
             if original_author and candidate_author and original_author != candidate_author:

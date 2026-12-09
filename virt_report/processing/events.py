@@ -1,0 +1,144 @@
+"""Period-local editorial events. Original threads, URLs and revision states stay independent."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections import Counter, defaultdict, deque
+from email.utils import parseaddr
+from itertools import groupby
+
+from virt_report.report_projects import project_of
+from .engineering import original_prose
+
+
+def series_identity(subject: str) -> tuple[str, int] | None:
+    subject = " ".join((subject or "").split())
+    match = re.fullmatch(r"\[([^\]]+)\]\s*(.+)", subject)
+    if not match or not re.search(r"\b(?:patch|rfc)\b", match[1], re.I):
+        return None
+    part = re.search(r"\b(\d+)/\d+\b", match[1])
+    if part and int(part[1]):
+        return None
+    version = re.search(r"\bv(\d+)\b", match[1], re.I)
+    return match[2].casefold(), int(version[1]) if version else 1
+
+
+def series_key(project: str, subject: str, author: str) -> tuple[str, int] | None:
+    revision = series_identity(subject)
+    address = parseaddr(author or "")[1].casefold()
+    if not revision or not address:
+        return None
+    # A backport and a mainline proposal may have the same author and title.
+    track = re.findall(r"\b(?:for[- ]\d+(?:\.\d+)*|stable(?:[- ]\d+(?:\.\d+)*)?|\d+(?:\.\d+)+\.y|net-next|net)\b",
+                       subject.split("]", 1)[0].casefold())
+    identity = "\n".join([project, address, *track, revision[0]])
+    return hashlib.sha256(identity.encode()).hexdigest(), revision[1]
+
+
+_PING = re.compile(r"(?:ping|any updates?|gentle reminder|thanks?(?: you)?|\+1|lgtm)[.!?\s]*", re.I)
+_MILESTONE = re.compile(r"^(?:Reviewed|Tested|Acked)-by:|^(?:I(?:'ve| have)? )?(?:applied|pushed|withdrawn|reverted)\b", re.I | re.M)
+
+
+def progress_marker(active: list[dict]) -> tuple[str, bool]:
+    """Fingerprints authored updates, not quotes, refreshed metadata, or reply counts."""
+    substantive = []
+    for item in active:
+        body = item.get("body_text") or item.get("body_excerpt") or ""
+        prose = original_prose(body, 65536)
+        # Trailers quoted by a reply do not describe new review.
+        authored = re.split(r"(?m)^(?:---\s*$|diff --git |@@ )", body, maxsplit=1)[0]
+        milestone = next((line.strip() for line in authored.splitlines()
+                          if _MILESTONE.match(line.strip())), "")
+        if item["source"] == "gitlab":
+            raw = item.get("raw_json") or {}
+            if isinstance(raw, str):
+                raw = json.loads(raw)
+            prose = "|".join((item.get("subject", ""), prose, str(raw.get("state", "")),
+                              str(raw.get("merged", False))))
+        if milestone or (prose and not _PING.fullmatch(prose)):
+            substantive.append((prose, milestone))
+    return (hashlib.sha256(repr(substantive).encode()).hexdigest(), bool(substantive))
+
+
+def select(rows: list[dict], limit: int, history: dict, *, continuing_limit: int = 5,
+           period: str = "daily") -> tuple[list, dict]:
+    """Merge exact events *before* spending slots. Balance sources only within equal-value bands."""
+    groups: dict[str, list] = defaultdict(list)
+    exact: dict[str, dict] = {}
+    counts = Counter()
+    for original in rows:
+        row = dict(original)
+        source = {"project": row["project"], "url": row["url"]}
+        digest = row.get("crosspost_key")
+        if digest and digest in exact:
+            exact[digest]["sources"].append(source)
+            counts["crossposts"] += 1
+            continue
+        row["sources"] = [source]
+        if digest:
+            exact[digest] = row
+        groups[row.get("event_key") or row["thread_key"]].append(row)
+
+    candidates = []
+    events = []
+    for key, rows_by_key in groups.items():
+        revisions = [r.get("revision", 0) for r in rows_by_key]
+        # An ambiguous resend (same revision but non-identical archive evidence)
+        # has no unique successor. Keep all sources and reviews independent.
+        if len(set(revisions)) != len(revisions):
+            events.extend((r["thread_key"], [r]) for r in rows_by_key)
+        else:
+            events.append((key, rows_by_key))
+    for key, versions in events:
+        versions.sort(key=lambda r: (r.get("revision", 0), r["last_seen"], r["thread_key"]), reverse=True)
+        counts["revisions"] += len(versions) - 1
+        row = next((r for r in versions if not r.get("window_carryover")), None)
+        if row is None:
+            counts["unchanged"] += 1
+            continue
+        row["related_versions"] = [{"version": r["revision"], "subject": r["subject"], "url": r["url"],
+                                    "time": r["last_seen"], "sources": r["sources"],
+                                    "update": original_prose(r.get("revision_update", ""), 240)}
+                                    for r in versions if r is not row and not r.get("window_carryover")]
+        if not row["engineering"]["tier"]:
+            counts["out_of_scope"] += 1
+            continue
+        previous = history.get(key) or next((history[s["url"]] for r in versions for s in r["sources"]
+                                              if s["url"] in history), None)
+        if previous:
+            if not row["has_update"] or row["update_id"] == previous.get("update_id"):
+                counts["unchanged"] += 1
+                continue
+            row["previous"] = previous
+        candidates.append(row)
+
+    def band(r: dict) -> tuple:
+        parts = r["engineering"]["parts"]
+        a = r["engineering"]
+        milestone = int(bool(r.get("milestone") and a["tier"] >= 2 and (a.get("paths") or a.get("operations"))))
+        # A proven transition on a core path merits a monthly slot alongside
+        # major fixes. A version number, an RFC, or a mailbox ping is not a transition.
+        impact = max(parts["impact"], 300) if period == "monthly" and milestone else parts["impact"]
+        return impact, milestone if period in {"weekly", "monthly"} else 0, parts["operation"], parts["architecture"]
+
+    candidates.sort(key=lambda r: (band(r), r["salience_score"], r["last_seen"], r["thread_key"]), reverse=True)
+    selected, by_source = [], Counter()
+    updates = 0
+    for _, batch in groupby(candidates, key=band):
+        queues = defaultdict(deque)
+        for row in batch:
+            queues[project_of(row["project"])[0]].append(row)
+        while queues and len(selected) < limit:
+            name = min(queues, key=lambda k: (by_source[k], -queues[k][0]["salience_score"], k))
+            row = queues[name].popleft()
+            if not queues[name]:
+                del queues[name]
+            if row.get("previous") and updates >= continuing_limit and row["engineering"]["tier"] < 3:
+                counts["continuing_budget"] += 1
+                continue
+            updates += bool(row.get("previous"))
+            by_source[name] += 1
+            selected.append(row)
+    counts["budget"] = len(candidates) - len(selected) - counts["continuing_budget"]
+    return selected, dict(threads=len(rows), events=len(events), candidates=len(selected), **counts)

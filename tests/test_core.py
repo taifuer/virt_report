@@ -11,7 +11,7 @@ from virt_report import __version__, access, cli, conferences, db, kvm_forum
 from virt_report import maintenance, metrics, rss
 from virt_report.collectors import base, hyperkitty, mbox
 from virt_report.config import Config, MailingListSource, Sources, Storage
-from virt_report.processing import architecture, category, classify, threads, topics
+from virt_report.processing import architecture, category, classify, events, threads, topics
 from virt_report.render import render as html_render
 from virt_report import server as web_server
 from virt_report import scheduler
@@ -80,14 +80,14 @@ def test_period_analysis_prompt_is_only_requested_for_weekly_and_monthly():
     assert '"period_analysis": [' not in daily
     assert "日报不得输出 period_analysis 字段" in daily
     assert '"watchlist": [' in daily
-    assert '"period_analysis": [' in weekly and "2-3 条" in weekly
+    assert '"period_analysis": [' in weekly and "周报最多 3 条" in weekly
     assert '"watchlist": [' not in weekly
     assert "周报不输出 watchlist" in weekly
-    assert "100-140 个汉字" in weekly
-    assert '"period_analysis": [' in monthly and "3-4 条" in monthly
+    assert "无可核实关联时留空" in weekly
+    assert '"period_analysis": [' in monthly and "月报最多 4 条" in monthly
     assert '"watchlist": [' not in monthly
     assert "月报不输出 watchlist" in monthly
-    assert "140-200 个汉字" in monthly
+    assert "只写有证据的阶段转变" in monthly
 
 
 # ---------- base: 时间解析/规范化 ----------
@@ -190,9 +190,10 @@ def test_detect_architectures_from_subsystem_and_feature_names():
 
 def test_focus_architecture_priority():
     assert architecture.normalize_architectures(["ARM", "Arm", "x86"]) == ["Arm", "x86"]
-    assert architecture.focus_priority(["ARM"]) == 0
+    assert architecture.focus_priority(["ARM"]) == 1
     assert architecture.focus_priority(["x86", "RISC-V"]) == 0
-    assert architecture.focus_priority(["RISC-V"]) == 1
+    assert architecture.focus_priority(["RISC-V"]) == architecture.focus_priority([]) == 2
+    assert architecture.detect_architectures(["KVM: support GICv5"]) == ["Arm"]
 
 
 def test_change_category_is_conservative():
@@ -352,7 +353,7 @@ def test_sanitize_uses_evidence_architecture_and_prioritizes_focus():
     assert sections[1]["items"][0]["architectures"] == ["x86"]
 
 
-def test_limit_sections_keeps_project_coverage_and_focus_architectures():
+def test_legacy_limit_keeps_project_coverage_and_focus_architectures():
     sections = [
         {"key": "qemu", "items": [
             {"ref": "T001", "architectures": []},
@@ -364,12 +365,12 @@ def test_limit_sections_keeps_project_coverage_and_focus_architectures():
             {"ref": "T010", "architectures": ["Arm"]},
         ]},
     ]
-    limited = report._limit_sections(sections, 4)
+    limited = report._legacy_limit(sections, 4)
     refs = {item["ref"] for section in limited for item in section["items"]}
     assert {"T001", "T002", "T003"}.issubset(refs)
     assert refs.intersection({"T009", "T010"})
     assert sum(len(section["items"]) for section in limited) == 4
-    assert report.ITEM_LIMIT["daily"] == 30
+    assert report.LEGACY_ITEM_LIMIT["daily"] == 30
 
 
 def test_enrich_architectures_upgrades_old_report_content():
@@ -718,7 +719,7 @@ def test_archive_and_topic_pages_render(tmp_db):
         "model": "deepseek-v4-flash", "generated_at": "2026-07-14T00:00:00Z",
     }])
     assert "2026-07-13.html" in archive
-    _insert(tmp_db, "topic-1", subject="Improve live migration performance",
+    _insert(tmp_db, "topic-1", subject="Reduce live migration downtime with zero-copy",
             url="https://example.org/topic-1")
     threads.rebuild_threads(tmp_db)
     _save_report_mentions(tmp_db, "weekly", "2026-W28", ["https://example.org/topic-1"])
@@ -1189,10 +1190,12 @@ def test_daily_continuing_threads_are_capped_but_new_threads_remain():
     rows = [{
         "url": f"https://e/{index}", "thread_key": f"t{index}",
         "project": "qemu-devel", "salience_score": 100 - index,
-        "message_count": index,
+        "engineering": {"tier": 2, "parts": {"impact": 200, "operation": 2, "architecture": 0}},
+        "last_seen": "2026-07-12", "has_update": True, "update_id": "fresh",
     } for index in range(10)]
     history = {row["url"]: {"summary": "旧摘要"} for row in rows[:8]}
-    selected = report._limit_continuing_threads(rows, history, limit=3)
+    selected, counts = events.select(rows, 10, history, continuing_limit=3)
+    assert counts["continuing_budget"] == 5
     assert {row["url"] for row in rows[8:]}.issubset({row["url"] for row in selected})
     assert sum(row["url"] in history for row in selected) == 3
 
@@ -1858,7 +1861,7 @@ def test_hyperkitty_author_and_parent_hash():
 
 
 # ---------- 报表项目配额端到端 ----------
-def test_report_selection_reserves_each_project(tmp_db):
+def test_report_selection_balances_sources_at_equal_engineering_value(tmp_db):
     created = "2026-07-12T00:00:00Z"
     projects = ["qemu-devel"] * 8 + ["libvir-list", "kvm"]
     for idx, project in enumerate(projects):

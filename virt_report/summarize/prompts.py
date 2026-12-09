@@ -3,18 +3,18 @@ from __future__ import annotations
 
 import json
 
+from virt_report.processing.engineering import ITEM_LIMIT
 from virt_report.report_projects import project_of, projects_for_period, source_in_report
 from virt_report.summarize.evidence import status_label
 
 _RANGE = {"daily": "当天", "weekly": "本周", "monthly": "本月"}
 _PERIOD = {"daily": "日", "weekly": "周", "monthly": "月"}
-_ITEM_COUNT = {"daily": "20-30", "weekly": "18-27", "monthly": "24-36"}
 _KNOWN_LABEL = {"patch": "补丁", "rfc": "RFC", "issue": "Issue", "mr": "MR",
                 "bug": "缺陷", "security": "安全", "discussion": "讨论"}
 
 _WATCHLIST_SCHEMA = {
     "daily": """  \"watchlist\": [
-    {\"project\":\"KVM\",\"topic\":\"短主题\",\"reason\":\"后续值得观察的原因\"}
+    {\"ref\":\"T001\",\"topic\":\"短主题\",\"reason\":\"证据明确的待定事项\"}
   ],
 """,
     "weekly": "",
@@ -36,25 +36,25 @@ _PERIOD_ANALYSIS_SCHEMA = {
 _PERIOD_ANALYSIS_REQUIREMENT = {
     "daily": (
         "- 日报不得输出 period_analysis 字段。\n"
-        "- watchlist 选 2-4 个尚未尘埃落定且有延续价值的主题，不得把已完成事项写入"
-        "观察列表；project、topic 和 reason 都必须为非空字符串。\n"
-        "- 有多个项目存在仍在讨论的重要事项时，watchlist 尽量覆盖至少两个项目，"
-        "避免被单一高流量项目垄断。"
+        "- 日报只写当天新增的故障、修复、测试结果、接口变化或阶段进展。仅有催办、转发或版本号变化就省略。"
+        "watchlist 最多 2 个有明确待定事项的主题，也可以为空。不得把已完成事项写入"
+        "观察列表；每项引用正文已选 ref，topic 和 reason 都必须为非空字符串。\n"
+        "- 同一故障在不同项目上的处理可在摘要中说明，分别注明来源；保持本次变化和前情的区别。"
     ),
     "weekly": (
         "- period_analysis 用于关联同一技术链上的多个议题：progress 说明本周已经"
         "发生的具体推进及其关系，unresolved 只写证据明确显示的仍在讨论或待确认的"
         "事项；不得重复 overview 或单条摘要，也不得为了凑数强行关联。\n"
-        "- 周报输出 2-3 条 period_analysis；每条必须关联至少 2 个不同且存在的 ref，"
-        "progress 与 unresolved 合计控制在 100-140 个汉字。\n"
+        "- 周报最多 3 条 period_analysis，无可核实关联时留空；每条必须关联至少 2 个不同且存在的 ref。"
+        "写清同一问题在协议、VMM、内核或驱动之间如何推进。没有明确遗留问题时 unresolved 留空。\n"
         "- 周报不输出 watchlist；下一周期需要关注的内容统一写入 unresolved。"
     ),
     "monthly": (
         "- period_analysis 用于关联同一技术链上的多个议题：progress 说明本月已经"
         "发生的具体推进及其关系，unresolved 只写证据明确显示的仍在讨论或待确认的"
         "事项；不得重复 overview 或单条摘要，也不得为了凑数强行关联。\n"
-        "- 月报输出 3-4 条 period_analysis；每条必须关联至少 2 个不同且存在的 ref，"
-        "progress 与 unresolved 合计控制在 140-200 个汉字。\n"
+        "- 月报最多 4 条 period_analysis，无里程碑时留空；每条必须关联至少 2 个不同且存在的 ref。"
+        "区分提案、评审、上游合入、正式发布和生产使用。只写有证据的阶段转变；没有遗留问题时 unresolved 留空。\n"
         "- 月报不输出 watchlist；下一周期需要关注的内容统一写入 unresolved。"
     ),
 }
@@ -69,7 +69,7 @@ _SYSTEM = """你是资深虚拟化内核与云平台技术编辑，熟悉 QEMU�
 无需生成 status 字段。已合并、已应用和正式发布是不同事件，正式发行以 RELEASE 为据。
 3. patch series 视为一个事件；同一主题的版本迭代只保留最新或最有信息量的一项，避免补丁清单式罗列。
 4. 标题可做准确、克制的中文编辑，但不得扩大原意；技术名词、函数、设备和架构名保留英文。
-5. 优先级首先依据安全与数据损坏风险、技术影响、讨论质量和成熟度；影响相近时优先 x86/Arm 架构议题，不得只因架构标签压过更重要的变化。
+5. 先看服务器的 CPU、内存、磁盘、网络、中断和 GPU/设备直通，重点看启动、迁移、热升级、恢复、资源超分。解释具体故障、兼容条件、性能或成本变化。工程影响相当时优先 x86，其次 Arm 服务器；跨架构的共享后端与主路径同等参选。板级模拟和通用维护只在影响这些路径时收录。工程分类仅供选题，不是部署证据。
 6. overview 只归纳 QEMU、KVM、Libvirt 的议题与当前阶段；这些项目有条目时不得写“未观察到显著动态”。Virtio 正文已有精选点评，不再输出 Virtio 概览。未选入条目时不得推断上游没有活动；采集覆盖情况由系统另行呈现。
 7. 周期措辞必须与报告一致：日报只能写“当日/当天”，周报写“本周”，月报写“本月”，不得混用。
 8. 对 closed/已关闭事项，写明历史影响和本期关闭动作。有修复提交或明确关闭原因时再写处置结果；缺少处置记录时写到“已关闭”即可。
@@ -82,20 +82,24 @@ _SYSTEM = """你是资深虚拟化内核与云平台技术编辑，熟悉 QEMU�
 
 只输出一个合法 JSON 对象，不要 Markdown 围栏或解释。JSON 结构示例：
 {
-  "headline": "本期最值得关注的一句话判断",
+  "editorial_decision": "selected",
+  "headline": "本期最重要的具体变化",
+  "lead_refs": ["本期重点对应的已精选 ref，最多三个"],
   "overview": {overview_schema},
 {watchlist_schema}{period_analysis_schema}  "sections": {sections_schema}
 }
 
 输出要求：
 - 本次输入的项目为：{project_names}。sections 按此顺序呈现；overview 沿用该顺序并省略 Virtio，其他项目不凭空补写。JSON 示例中的 ref 仅说明格式，实际必须引用输入证据。
-- items 总数约 {item_count}；质量优先，证据不足可以更少。优先覆盖有实质进展的 QEMU、KVM、Libvirt 议题。
+- items 最多 {item_count} 条，不设下限和项目配额。以运行路径、工程后果和本期增量决定取舍。
+- lead_refs 只引用最终刊登的事项，按对工程人员的重要程度排序，不要求凑满三个。
+- 全部材料均不足以单列时，仅返回 {"editorial_decision":"no_highlights","sections":[],"reviewed_refs":[所有输入 ref]}。不要用这一结果代替证据矛盾或跳过未读材料。
 - Virtio 独立议题仅用于周报、月报，选择有明确机制变化、兼容性影响、实现反馈或评审结论的讨论。仅有重复转发、催办或排版修订时可以不选；没有入选条目就省略整个 Virtio section，不写空栏目或“无显著动态”。
 - Virtio 周报说明本周新增的变化、影响和当前阶段；月报合并同一提案的跨周往返及版本迭代，梳理累计进展与未决问题。依据本周期原始证据整理，不拼接或复述日报、周报，也不把邮件数量当成进展。
 - summary 说明事实，impact 解释意义；二者不要重复，均控制在 80 个汉字以内。
 - 使用平实的技术表述，直接说明改动、原因和影响；避免“不是……而是……”式铺垫、反复设问及“赋能、颠覆、真正”等空泛强调。写出具体测试条件、实测范围和仍待确认的状态，省去提醒读者如何理解证据的套话。
 {period_analysis_requirement}
-- 输入的 arch 字段由原始证据确定；x86/Arm 条目可在技术影响相近时优先纳入，但不得因此夸大其影响。
+- 输入的 arch 字段由原始证据确定。不要从厂商名、架构名、营销说法推断使用某项技术或已经生产部署。
 - tag 不超过 12 个字符，优先使用 migration、virtio、VFIO、安全、CI 等社区常用子系统名称；架构会由系统单独展示，无需重复占用 tag。
 """
 
@@ -115,7 +119,7 @@ def system_prompt(period: str, period_key: str,
     }]} for key, name in groups]
     return (_SYSTEM.replace("{range}", _RANGE[period])
             .replace("{period}", _PERIOD[period])
-            .replace("{item_count}", _ITEM_COUNT[period])
+            .replace("{item_count}", str(ITEM_LIMIT[period]))
             .replace("{watchlist_schema}", _WATCHLIST_SCHEMA[period])
             .replace("{period_analysis_schema}", _PERIOD_ANALYSIS_SCHEMA[period])
             .replace("{overview_schema}", json.dumps(overview, ensure_ascii=False))
@@ -136,13 +140,18 @@ def evidence_cards(period: str, threads_data: list[dict]) -> list[dict]:
             "messages": t["msg_count"], "participants": t["participants"], "date": t["time"],
             "topic": t.get("topic"), "arch": t.get("architectures"), "change": t.get("category"),
             "state": t.get("state"), "novelty": t.get("novelty"), "SUBJECT": t["subject"],
-            "confirmed_status": status_label(t), "RELEASE": t.get("release_evidence"),
+            "confirmed_status": status_label(t), "period_milestone": t.get("milestone"), "RELEASE": t.get("release_evidence"),
             "OPENING": t.get("excerpt"), "LATEST": t.get("latest_excerpt"),
             "REVIEW": t.get("review_excerpt") if t.get("review_excerpt") != t.get("latest_excerpt") else None,
             "DISCUSSION": t.get("discussion_evidence", [])[:2], "APPLICATION": t.get("application_evidence"),
             "opening_at": t.get("opening_at"), "latest_at": t.get("latest_at"), "review_at": t.get("review_at"),
             "active_version": t.get("series_version"), "latest_known_version": t.get("latest_known_version"),
             "SERIES_NOTE": t.get("series_note"), "EVIDENCE_LIMIT": t.get("evidence_note"),
+            "earlier_active_revisions": [dict(version=r["version"], subject=r["subject"], time=r["time"],
+                                              update=r.get("update", ""))
+                                         for r in t.get("related_versions", [])[:4]],
+            "editorial_signals": {k: t["engineering"][k] for k in ("paths", "operations", "impact")
+                                  if (t.get("engineering") or {}).get(k)},
             "crosspost_lists": [x["project"] for x in t.get("crossposts", [])] if len(t.get("crossposts", [])) > 1 else None,
             "PREVIOUS_REPORT": {k: v for k, v in (t.get("previous_report") or {}).items()
                                 if k in {"period_key", "summary", "status"}},
@@ -155,7 +164,7 @@ def build_prompt(period: str, period_key: str, threads_data: list[dict]) -> str:
     cards = evidence_cards(period, threads_data)
     lines = [
         f"报告周期：{period_key}（{_RANGE[period]}）",
-        f"候选证据：{len(cards)} 张，已按项目配额和显著性预筛。",
+        f"候选证据：{len(cards)} 张，已按工程影响跨项目遴选，同一系列的修订共用一个候选位置。",
         "请先在内部完成去重、阶段判断和重要性排序，再输出约定 JSON。",
         "",
     ]

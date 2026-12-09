@@ -73,10 +73,11 @@ def main() -> None:
         old = json.loads(row[4])
         refs = {t["ref"]: t["url"] for t in content["top_threads"]}
         items = [item for section in content["sections"] for item in section["items"]]
-        valid = not content["fallback"] and bool(items) and all(
+        empty = content["generation_status"] in {"no_activity", "no_highlights"} and not items
+        valid = content["published"] and not content["fallback"] and (empty or bool(items)) and all(
             item.get("url") == refs.get(item.get("ref")) for item in items
         )
-        result = {"period": period, "key": key, "valid": valid,
+        result = {"period": period, "key": key, "valid": valid, "status": content["generation_status"],
                   "seconds": round(time.monotonic() - started, 1),
                   "model": content["model"], "response_models": content["llm_response_models"],
                   "items": len(items), "previous_items": sum(len(s.get("items", [])) for s in old.get("sections", [])),

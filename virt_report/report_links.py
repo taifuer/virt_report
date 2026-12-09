@@ -65,10 +65,10 @@ def visible_report_anchors(content: dict) -> set[str]:
     contain more entries than current rendering exposes; their extra search
     references must point to the report page, not a nonexistent fragment.
     """
-    from virt_report.summarize.report import ITEM_LIMIT, enrich_architectures
+    from virt_report.summarize.report import ITEM_LIMIT, LEGACY_ITEM_LIMIT, enrich_architectures
 
     sections = content.get("sections", [])
-    limit = ITEM_LIMIT.get(content.get("period"))
+    limit = (ITEM_LIMIT if content.get("editorial_policy") else LEGACY_ITEM_LIMIT).get(content.get("period"))
     if limit and sum(len(section.get("items", [])) for section in sections) > limit:
         sections = enrich_architectures(deepcopy(content)).get("sections", [])
     evidence = {item.get("ref"): item for item in content.get("top_threads", [])
@@ -120,16 +120,43 @@ def prepare_report_links(content: dict) -> dict:
             anchor = report_item_anchor(project, url)
             entry = dict(item, url=url, anchor=anchor if anchor not in selected else "",
                          latest_version_url=source_url(item.get("latest_version_url")))
+            if content.get("editorial_policy"):
+                card = evidence.get(item.get("ref"), {})
+                entry["revision_links"] = [
+                    {"version": r["version"], "url": href}
+                    for r in card.get("related_versions", [])
+                    if isinstance(r.get("version"), int) and (href := source_url(r.get("url")))
+                ]
             if anchor:
                 selected.setdefault(anchor, entry)
             entries.append(entry)
         sections.append(dict(section, items=entries))
     prepared["sections"] = sections
     prepared["selected_count"] = sum(len(section["items"]) for section in sections)
+    if content.get("editorial_policy") and not content.get("fallback"):
+        # Rank is assigned by the collector across all project sections; never
+        # link a model-provided URL or point at an item removed by the limit.
+        highlights = []
+        leads = {ref: i for i, ref in enumerate(content.get("lead_refs", []))}
+        for section in sections:
+            for item in section["items"]:
+                card = evidence.get(item.get("ref"), {})
+                if (not item.get("url") or not card or (leads and item.get("ref") not in leads)
+                        or (not leads and card.get("engineering", {}).get("tier", 0) < 2)):
+                    continue
+                anchor = item.get("anchor")
+                highlights.append(dict(rank=(leads.get(item["ref"], 3), card.get("rank", 9999)),
+                                       title=item["title"], project=section["name"],
+                                       url="#" + anchor if anchor else item["url"], external=not anchor))
+        prepared["highlights"] = sorted(highlights, key=lambda i: i["rank"])[:3] if prepared["selected_count"] > 1 else []
     for field, text_fields in (("overview", ("summary",)), ("watchlist", ("reason",)),
                                ("period_analysis", ("progress", "unresolved"))):
         values = []
         for item in content.get(field, []):
+            if (field == "overview" and content.get("editorial_policy") and not content.get("fallback")
+                    and content.get("generation_status") != "no_activity"
+                    and (prepared["selected_count"] == 1 or item.get("summary_source") == "items")):
+                continue
             entry = dict(item)
             for text_field in text_fields:
                 entry[text_field + "_parts"] = reference_parts(item.get(text_field), evidence, selected)

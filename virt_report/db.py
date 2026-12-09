@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
@@ -832,7 +833,7 @@ def get_top_threads_for_projects(
     conn: sqlite3.Connection, start_utc: str, end_utc: str,
     projects: tuple[str, ...], limit: int,
 ) -> list[dict[str, Any]]:
-    """按项目组独立取 Top 线程，避免高流量项目挤掉其他项目。"""
+    """Rank the supplied sources together; a negative limit returns every eligible thread."""
     return _top_threads_in_window(conn, start_utc, end_utc, projects, limit)
 
 
@@ -841,7 +842,8 @@ def _top_threads_in_window(
     projects: tuple[str, ...] | None, limit: int,
 ) -> list[dict[str, Any]]:
     # Local import keeps the storage/processing module dependency acyclic.
-    from .processing import classify, rank
+    from .collectors.base import norm_utc_iso
+    from .processing import classify, events, mail_proof, rank
 
     if limit == 0:
         return []
@@ -880,18 +882,31 @@ def _top_threads_in_window(
             "summary_cached": None,
             "url": root_item["url"],
         })
-        score_items = active
-        if source == "gitlab":
-            # API note/upvote counters are lifetime totals, not this window's
-            # comments or participants. Keep as-of state, discard these ranking
-            # bonuses rather than pretending we fetched individual notes.
-            score_items = []
-            for item in active:
-                raw = json.loads(item["raw_json"] or "{}")
-                raw.pop("user_notes_count", None)
-                raw.pop("upvotes", None)
-                score_items.append({**item, "raw_json": json.dumps(raw)})
-        thread["salience_score"] = rank.score(thread, score_items)
+        latest = active[-1]
+        assessment = rank.evaluate(thread, active, opening=root_item.get("body_text") or root_item["body_excerpt"],
+                                   update=latest.get("body_text") or latest["body_excerpt"])
+        thread.update(engineering=assessment, salience_score=assessment["score"])
+        thread["revision_update"] = (latest.get("body_excerpt") or "")[:320]
+        thread["update_id"], thread["has_update"] = events.progress_marker(active)
+        thread["window_carryover"] = bool(source == "ml" and root_item["created_at"] < start_utc
+                                         and not thread["has_update"])
+        if source == "ml":
+            if any(re.search(r"(?im)^\s*(?:applied\b|(?:and |I have |I've )?pushed to git\b)",
+                             m.get("body_text") or m["body_excerpt"] or "") for m in active):
+                proof = mail_proof.mail_application_evidence(context, root)
+                if start_utc <= proof.get("at", "") < end_utc:
+                    thread["milestone"] = "已应用"
+            series = events.series_key(project, subject, root_item["author"])
+            if series:
+                thread["event_key"], thread["revision"] = series
+            ids = sorted({item["message_id"].strip().strip("<>") for item in context if item["message_id"]})
+            if ids and all(item["message_id"] for item in context):
+                thread["crosspost_key"] = hashlib.sha256("\n".join(ids).encode()).hexdigest()
+        elif source == "gitlab":
+            metadata = json.loads(latest["raw_json"] or "{}")
+            merged = norm_utc_iso(metadata.get("merged_at")) if metadata.get("merged_at") else ""
+            if metadata.get("state") == "merged" and merged and start_utc <= merged < end_utc:
+                thread["milestone"] = "已合并"
         ranked.append(thread)
     ranked.sort(key=lambda row: (-row["salience_score"], -row["message_count"],
                                 row["first_seen"], row["thread_key"]))

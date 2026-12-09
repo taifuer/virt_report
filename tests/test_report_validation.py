@@ -169,11 +169,83 @@ def test_fallback_never_overwrites_existing_good_report(conn, monkeypatch):
     assert json.loads(db.get_report(conn, "daily", "2026-10-11")["content_json"]) == old
 
 
+@pytest.mark.parametrize("kind", ["screened", "reviewed"])
+def test_no_highlights_requires_both_coverage_and_an_explicit_exhaustive_screen(conn, monkeypatch, kind):
+    config = Config(sources=Sources(mailing_lists=[MailingListSource(
+        name="qemu-devel", type="mbox", url="https://example.org")]))
+    title = "[PATCH] hw/arm: STM32L496G-DISCO QuadSPI support" if kind == "screened" else "[PATCH] QEMU: open question"
+    mail(conn, "root", subject=title)
+    provider = Provider({"editorial_decision": "no_highlights", "sections": [], "reviewed_refs": ["T001"]})
+    first = generate(conn, monkeypatch, provider, config, publish_fallback=False)
+    assert not first["published"] and first["generation_status"] == "data_unavailable"
+    coverage.start_batch(conn, "q", datetime(2026, 10, 10, tzinfo=timezone.utc),
+                         datetime(2026, 10, 12, tzinfo=timezone.utc))
+    coverage.record_scan(conn, key="q", source="ml", project="qemu-devel", start="2026-10-10T00:00:00Z",
+                         end="2026-10-12T00:00:00Z", started_at="2026-10-12T00:00:00Z", status="complete", page_limit=8)
+    final = generate(conn, monkeypatch, provider, config, publish_fallback=False)
+    assert final["published"] and final["generation_status"] == "no_highlights" and not final["fallback"]
+    assert final["stats"]["total_threads"] == 1 and final["sections"] == []
+    assert final["llm_attempts"] == int(kind == "reviewed")
+    old = {"headline": "已刊工程变更", "fallback": False}
+    db.save_report(conn, "daily", "2026-10-11", old, "Asia/Shanghai", item_count=1)
+    assert not generate(conn, monkeypatch, provider, config)["published"]
+    assert json.loads(db.get_report(conn, "daily", "2026-10-11")["content_json"]) == old
+    if kind == "reviewed":
+        mail(conn, "other", subject="[PATCH] another project decision")
+        config.llm.daily_top_n = 1
+        limited = generate(conn, monkeypatch, provider, config)
+        assert limited["selection"]["budget"] == 1 and not limited["published"]
+
+
+@pytest.mark.parametrize("refs,sections", [([], []), (["T999"], []), (["T001", "T001"], []),
+                                         (["T001"], [{"key": "qemu", "items": []}])])
+def test_unsubstantiated_empty_decisions_are_validation_failures(conn, monkeypatch, refs, sections):
+    mail(conn, "root")
+    response = {"editorial_decision": "no_highlights", "reviewed_refs": refs, "sections": sections}
+    final = generate(conn, monkeypatch, Provider(response))
+    assert not final["published"] and final["validation_error"] == "invalid_editorial_empty"
+
+
 def test_gitlab_opened_status_uses_trusted_canonical_label():
     source = {"ref": "T001", "project": "libvirt", "subject": "Fix issue",
               "state": "opened", "url": "https://example.org/issue", "time": "2026-10-11"}
     _, sections = report._sanitize([], payload(status="评审中")["sections"], [source])
     assert next(section for section in sections if section["items"])["items"][0]["status"] == "开放"
+
+
+def test_revision_budget_keeps_the_real_fix_and_does_not_inherit_old_review(conn, monkeypatch):
+    title = "net: Don't assert when net_socket_send() hits EWOULDBLOCK"
+    for i in range(1, 4):
+        mail(conn, f"rev{i}", subject=f"[PATCH for-11.2 v{i}] {title}",
+             body="Reviewed-by: A" if i == 1 else "> Reviewed-by: old version")
+    mail(conn, "disk", subject="[PATCH] block: fix FUA flush ordering")
+    cfg = Config()
+    cfg.llm.daily_top_n = 2
+    final = generate(conn, monkeypatch, Provider(payload()), cfg)
+    assert final["selection"]["revisions"] == 2 and len(final["top_threads"]) == 2
+    card = next(t for t in final["top_threads"] if t["url"].endswith("rev3"))
+    assert [v["version"] for v in card["related_versions"]] == [2, 1]
+    assert evidence.status_label(card) == "补丁已提交"
+    assert any(t["url"].endswith("disk") for t in final["top_threads"])
+
+
+def test_late_application_is_not_a_prior_week_milestone(conn):
+    title = "[PATCH v4] virtio-net: enable queue reset"
+    mail(conn, "queue", at="2026-10-04T00:00:00Z", subject=title)
+    mail(conn, "review", at="2026-10-04T03:00:00Z", subject="Re: " + title, parent="queue",
+         body="Reviewed-by: R")
+    mail(conn, "apply", at="2026-10-05T01:00:00Z", subject="Re: " + title, parent="queue", body="Applied, thanks.")
+    early = report.candidate_pool(conn, Config(), "weekly", "2026-W40")[0]
+    late = report.candidate_pool(conn, Config(), "weekly", "2026-W41")[0]
+    assert not early[0].get("milestone") and late[0]["milestone"] == "已应用"
+
+
+def test_only_a_ping_on_an_old_thread_is_not_a_new_event_even_without_a_previous_report(conn):
+    title = "[PATCH] virtio-blk: fix flush ordering"
+    mail(conn, "prior", at="2026-10-09T00:00:00Z", subject=title)
+    mail(conn, "nudge", subject="Re: " + title, parent="prior", body="Ping!\n> Tested-by: old review")
+    rows, counts, _, _ = report.candidate_pool(conn, Config(), "daily", "2026-10-11")
+    assert not rows and counts["unchanged"] == 1
 
 
 def test_coverage_wait_is_not_presented_as_ai_running(conn):

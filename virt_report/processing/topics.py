@@ -14,10 +14,10 @@ from virt_report import db
 from virt_report.report_links import (
     report_item_anchor, report_item_href, selected_item_source, source_url, visible_report_anchors,
 )
-from . import architecture, category
+from . import architecture, category, engineering
 
 
-RULE_VERSION = 9
+RULE_VERSION = 10
 TOPIC_RULES = (
     ("migration", "热迁移", "迁移链路、停机窗口、脏页收敛与跨主机兼容性", (
         "热迁移", "migration", "migrate", "multifd", "postcopy", "precopy", "post-copy", "pre-copy",
@@ -137,7 +137,7 @@ def _security_evidence(title_text: str, cve_text: str,
     return None, []
 
 
-def classify_item(item: dict) -> list[str]:
+def classify_item(item: dict, *, legacy: bool = False) -> list[str]:
     """返回条目命中的专题键；安全类型可由调用方预先提供。"""
     text = " ".join(
         " ".join(str(item.get(field, "")).split())
@@ -154,7 +154,10 @@ def classify_item(item: dict) -> list[str]:
         if key == "migration" and (
                 _NON_VM_MIGRATION_RE.search(text) or not _VM_MIGRATION_RE.search(text)):
             continue
-        if key != "migration" and not any(word in text for word in words):
+        if key == "performance" and not legacy:
+            if not engineering.performance_topic(engineering.assess(text, item.get("body_excerpt", ""))):
+                continue
+        elif key != "migration" and not any(word in text for word in words):
             continue
         # 裸机板卡/SoC 固件启动不等同于虚机启动与生命周期。
         if (key == "lifecycle" and _BOARD_BOOT_RE.search(text)
@@ -164,12 +167,12 @@ def classify_item(item: dict) -> list[str]:
     return keys
 
 
-def topic_links_for_item(item: dict) -> list[dict[str, str]]:
+def topic_links_for_item(item: dict, *, legacy: bool = False) -> list[dict[str, str]]:
     """Return stable public topic links for a report item."""
     names = {key: name for key, name, _description, _words in TOPIC_RULES}
     return [
         {"key": key, "name": names[key]}
-        for key in classify_item(item)
+        for key in classify_item(item, legacy=legacy)
         if key in names
     ]
 
@@ -381,13 +384,15 @@ def _canonical_title(item: dict) -> str:
 
 
 def _priority(item: dict, reference: datetime) -> tuple[float, list[str]]:
-    score = float(item.get("salience_score") or 0)
-    reasons = []
+    assessment = item.pop("_source_assessment", None) or engineering.assess(item.get("title", ""))
+    item["engineering_tier"] = assessment["tier"]
+    score = 100 * assessment["tier"]
+    reasons = [assessment["impact"]] if assessment["impact"] else []
     if item.get("curated_mentions"):
-        score += 35
+        score += 2
         reasons.append("周月报精选")
     elif item.get("daily_mentions"):
-        score += 18
+        score += 1
         reasons.append("日报观察")
     security_type = item.get("security_type")
     if security_type == "cve":
@@ -403,20 +408,9 @@ def _priority(item: dict, reference: datetime) -> tuple[float, list[str]]:
         reasons.append("安全缺陷")
     elif security_type == "enhancement":
         score += 12
-    if item.get("category") == "bug":
-        score += 12
-    elif item.get("category") == "feature":
-        score += 5
-    focus_arch = {"x86", "Arm"}.intersection(item.get("architectures") or [])
-    if focus_arch:
-        score += 10 * len(focus_arch)
-        reasons.append("架构重点")
-    if item.get("status") in {"处理中", "评审中"}:
-        score += 8
-    elif item.get("status") == "已关闭":
-        score -= 8
+    score += (2 - architecture.focus_priority(item.get("architectures") or [])) / 2
     try:
-        activity = datetime.fromisoformat(item["activity_at"].replace("Z", "+00:00"))
+        activity = datetime.fromisoformat((item.get("activity_at") or "").replace("Z", "+00:00"))
         age = max(0, (reference - activity).days)
         score += 16 if age <= 2 else 10 if age <= 7 else 4 if age <= 30 else 0
     except (AttributeError, TypeError, ValueError):
@@ -588,7 +582,7 @@ def _merge_series(items: list[dict], name: str) -> list[dict]:
 
 
 def _load_topic_items(conn: sqlite3.Connection, topic_key: str, name: str,
-                      report_mentions: dict[str, list[dict]]) -> list[dict]:
+                      report_mentions: dict[str, list[dict]], reference: datetime) -> list[dict]:
     rows = conn.execute(
         "SELECT e.*,t.salience_score FROM topic_entries e LEFT JOIN threads t "
         "ON t.thread_key=e.thread_key WHERE e.topic_key=?", (topic_key,),
@@ -596,6 +590,9 @@ def _load_topic_items(conn: sqlite3.Connection, topic_key: str, name: str,
     items = []
     for row in rows:
         item = dict(row)
+        # topic_entries.summary is the archived opening, before authored report
+        # summaries and rule-based display text are attached by _merge_series.
+        item["_source_assessment"] = engineering.assess(item["title"], item.get("summary") or "")
         item["project"] = _PROJECT_LABELS.get(item["project"], item["project"])
         item["architectures"] = architecture.normalize_architectures(
             json.loads(item["architectures"] or "[]")
@@ -608,9 +605,6 @@ def _load_topic_items(conn: sqlite3.Connection, topic_key: str, name: str,
         item["report_mentions"] = list(mentions)
         items.append(item)
     items = _merge_series(items, name)
-    reference = max((datetime.fromisoformat(item["activity_at"].replace("Z", "+00:00"))
-                     for item in items if item.get("activity_at")),
-                    default=datetime.now(timezone.utc))
     for item in items:
         item["priority_score"], item["priority_reasons"] = _priority(item, reference)
     return items
@@ -628,16 +622,15 @@ def _deduplicate(items: list[dict]) -> list[dict]:
     return result
 
 
-def _partition_items(items: list[dict], topic_key: str) -> tuple[list[dict], list[dict]]:
+def _partition_items(items: list[dict], topic_key: str, reference: datetime) -> tuple[list[dict], list[dict]]:
     """Split the raw candidate index into durable curation and short-lived watch items."""
     # 安全能力建设不等同于漏洞。SEV/TDX/Arm CCA 等增强仍保留在内部索引和
     # 周期报告中，但安全专题公开层只呈现明确 CVE 与具有强证据的缺陷。
     if topic_key == "security":
         items = [item for item in items
                  if item.get("security_type") in {"cve", "defect"}]
-    reference = max((datetime.fromisoformat(item["activity_at"].replace("Z", "+00:00"))
-                     for item in items if item.get("activity_at")),
-                    default=datetime.now(timezone.utc))
+    else:
+        items = [item for item in items if item.get("engineering_tier", 1) >= 2]
     cutoff = reference - timedelta(days=14)
 
     def recent(item: dict) -> bool:
@@ -652,6 +645,11 @@ def _partition_items(items: list[dict], topic_key: str) -> tuple[list[dict], lis
             item["scope_label"] = "近期观察"
             item["report_keys"] = [m["period_key"] for m in item["daily_mentions"][:3]]
             return True
+        if item.get("engineering_tier") == 3:
+            item.update(scope="recent", scope_label="工程进展", report_keys=[])
+            if item.get("summary_source") == "rule":
+                item["summary"] = ""
+            return True
         if (topic_key == "security" and
                 item.get("security_type") in {"cve", "defect"}):
             item["scope"] = "recent"
@@ -665,7 +663,7 @@ def _partition_items(items: list[dict], topic_key: str) -> tuple[list[dict], lis
     def curated_key(item: dict) -> tuple:
         mentions = item["curated_mentions"]
         monthly = any(m["period"] == "monthly" for m in mentions)
-        return (monthly, len(mentions), item["priority_score"], item.get("activity_at") or "")
+        return (item["priority_score"], monthly, len(mentions), item.get("activity_at") or "")
 
     curated.sort(key=curated_key, reverse=True)
     watch.sort(key=lambda item: (item["priority_score"], item.get("activity_at") or ""),
@@ -691,10 +689,12 @@ def _compute_topic_payloads(conn: sqlite3.Connection) -> dict[str, dict]:
     """从物化专题索引离线计算版本链、报告证据和公开分层。"""
     sync_topic_index(conn)
     mentions = _report_mentions(conn)
+    latest = conn.execute("SELECT MAX(last_seen) FROM threads").fetchone()[0]
+    reference = datetime.fromisoformat(latest.replace("Z", "+00:00")) if latest else datetime.now(timezone.utc)
     payloads = {}
     for key, name, description, _words in TOPIC_RULES:
-        all_items = _load_topic_items(conn, key, name, mentions)
-        curated, recent = _partition_items(all_items, key)
+        all_items = _load_topic_items(conn, key, name, mentions, reference)
+        curated, recent = _partition_items(all_items, key, reference)
         payloads[key] = {
             "key": key, "name": name, "description": description,
             "raw_total": len(all_items),
