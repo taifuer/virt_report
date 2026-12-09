@@ -63,6 +63,10 @@ def test_draft_and_automatic_writer_receive_identical_sources_and_measure_input(
     assert stats["observation"]["writer_pick_rate"] == 1 and not stats["engineering"]["displaced_by_observation"]
     assert sum(b["token_share"] for b in stats.values()) == pytest.approx(1, abs=0.0001)
     assert watch.evidence_pool(rows[:2], limit=1).keys() == {"high"}
+    from scripts.audit_industry_budget import audit as replay
+    snapshot = replay(cfg, watch.desk_path(cfg, WEEK))
+    assert snapshot["raw"] == len(rows) and snapshot["week"] == WEEK
+    assert sum(b["published"] for b in snapshot["historical"].values()) == 1
 
 
 def test_auto_only_admits_proven_items_and_recovers_export_without_regeneration(cfg, monkeypatch):
