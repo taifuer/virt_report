@@ -1,0 +1,67 @@
+/* Opt-in visual acceptance of the editorial layout. All responses are local fixtures. */
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+const {launchBrowser} = require('./browser_runtime.cjs');
+const root = path.resolve(__dirname, '..');
+const shots = process.argv[2] || '/tmp/virt-report-editorial';
+const report = execFileSync(path.join(root, '.venv/bin/python'), ['-c', `
+from virt_report.config import Config
+from virt_report.processing.engineering import POLICY
+from virt_report.render.render import render_report_html
+cards = [dict(ref="T001", project="kvm", subject="vhost-net: fix TX stall", url="https://example.org/net",
+              rank=1, engineering={"tier": 3}),
+         dict(ref="T002", project="kvm", subject="KVM: prevent stale guest mappings", url="https://example.org/mmu",
+              rank=2, engineering={"tier": 3})]
+items = [dict(ref="T001", title="vhost-net 修复发送队列停滞", summary="修正发送请求重试后的队列处理。",
+              impact="发送线程可以继续处理后续请求。", status="补丁已提交", url=cards[0]["url"]),
+         dict(ref="T002", title="KVM 清理失效的客户机内存映射", summary="更新页表时清理旧映射。",
+              status="评审中", url=cards[1]["url"])]
+print(render_report_html(Config(), dict(editorial_policy=POLICY, period="daily", period_key="2026-12-08",
+    headline="预览：虚拟网卡发送队列修复", model="本地示例", lead_refs=["T001"], top_threads=cards,
+    overview=[], sections=[dict(key="kvm", name="KVM", items=items)], stats=dict(total_threads=2, total_items=4,
+        ml_patches=2, ml_rfc=0, gl_issues_opened=0, gl_mrs_merged=0),
+    timezone="Asia/Shanghai", generation_status="ready")))
+`], {cwd: root, encoding: 'utf8'});
+async function main() {
+  fs.mkdirSync(shots, {recursive: true});
+  const browser = await launchBrowser();
+  try {
+    for (const [size, width, height] of [['desktop', 1440, 960], ['mobile', 390, 844]]) {
+      const page = await browser.newPage({viewport: {width, height}, reducedMotion: 'reduce'});
+      await page.route('**/*', async route => {
+        const url = new URL(route.request().url());
+        if (url.host !== 'editorial.test') return route.abort();
+        const file = url.pathname.slice(1);
+        if (file === 'daily/preview.html') return route.fulfill({contentType: 'text/html; charset=utf-8', body: report});
+        if (file === 'index.html' || /^assets\/[\w.-]+$/.test(file)) {
+          const local = path.join(root, 'site', file);
+          if (fs.existsSync(local)) return route.fulfill({path: local});
+        }
+        return route.abort();
+      });
+      await page.goto('https://editorial.test/daily/preview.html');
+      const lead = page.locator('#highlights a').first();
+      const anchor = await lead.getAttribute('href');
+      assert.ok(anchor.startsWith('#') && await page.locator(anchor).count() === 1);
+      assert.ok(await page.locator('#highlights').evaluate(el =>
+        Boolean(el.compareDocumentPosition(document.querySelector('#stats')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      await page.screenshot({path: path.join(shots, size + '-report.png'), fullPage: true});
+      await lead.click();
+      assert.equal(new URL(page.url()).hash, anchor);
+      await page.goto('https://editorial.test/index.html');
+      const nav = page.getByRole('navigation', {name: '延伸阅读'});
+      assert.ok(await nav.isVisible());
+      for (const href of ['industry/', 'conferences.html'])
+        assert.equal(await nav.locator('a[href="' + href + '"]').count(), 1);
+      await nav.scrollIntoViewIfNeeded();
+      await page.screenshot({path: path.join(shots, size + '-home.png')});
+      await page.close();
+    }
+  } finally { await browser.close(); }
+  console.log('Desktop/mobile layout and anchors verified:', shots);
+}
+main().catch(err => { console.error(err); process.exitCode = 1; });
