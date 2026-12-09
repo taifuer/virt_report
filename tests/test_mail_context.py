@@ -141,6 +141,19 @@ def test_middle_reply_and_its_source_survive_later_acknowledgement(conn):
     assert context["state"] == ""  # A keyword match is not an application verdict.
 
 
+def test_later_version_reply_is_not_v1_evidence_even_if_archive_threads_it_under_v1(conn):
+    first = item("root", "Route ioeventfd writes.", day=7)
+    other = dict(item("other", "Applied to kvm-x86 generic, thanks!", day=8, parent="root"),
+                 subject="Re: [PATCH v3] queue handling")
+    for message in (first, other):
+        db.upsert_item(conn, message)
+    rebuild_threads(conn)
+    candidate, = db.get_top_threads(conn, "2026-11-08", "2026-11-09")
+    assert not candidate["has_update"] and not candidate.get("milestone")
+    context = report._thread_context(conn, candidate, "2026-11-09")
+    assert not any(context[key] for key in ("latest_excerpt", "review_excerpt", "application_evidence"))
+
+
 def test_middle_evidence_is_bounded_prioritized_and_does_not_duplicate_selected():
     messages = [item(str(i), f"requires change {i}", day=i + 1) for i in range(6)]
     withdrawal = item("withdrawal", "I have reverted this", day=1)

@@ -886,14 +886,17 @@ def _top_threads_in_window(
         thread["editorial_context"] = review_context.extract(context or active, root_item)
         assessment = rank.evaluate(thread, active, evidence=thread["editorial_context"])
         thread.update(engineering=assessment, salience_score=assessment["score"])
-        thread["revision_update"] = (latest.get("body_excerpt") or "")[:320]
-        thread["update_id"], thread["has_update"] = events.progress_marker(active)
+        revision_activity = [item for item in active if review_context.same_revision(root_item, item)]
+        thread["revision_update"] = ((revision_activity[-1].get("body_excerpt") or "")[:320]
+                                     if revision_activity else "")
+        thread["update_id"], thread["has_update"] = events.progress_marker(revision_activity)
         thread["window_carryover"] = bool(source == "ml" and root_item["created_at"] < start_utc
                                          and not thread["has_update"])
         if source == "ml":
             if any(re.search(r"(?im)^\s*(?:applied\b|(?:and |I have |I've )?pushed to git\b)",
                              m.get("body_text") or m["body_excerpt"] or "") for m in active):
-                proof = mail_proof.mail_application_evidence(context, root)
+                proof = mail_proof.mail_application_evidence(
+                    [item for item in context if review_context.same_revision(root_item, item)], root)
                 if start_utc <= proof.get("at", "") < end_utc:
                     thread["milestone"] = "已应用"
             series = events.series_key(project, subject, root_item["author"])
@@ -907,7 +910,7 @@ def _top_threads_in_window(
             merged = norm_utc_iso(metadata.get("merged_at")) if metadata.get("merged_at") else ""
             if metadata.get("state") == "merged" and merged and start_utc <= merged < end_utc:
                 thread["milestone"] = "已合并"
-        if rollout := events.production_evidence(active, start_utc, end_utc):
+        if rollout := events.production_evidence(revision_activity, start_utc, end_utc):
             thread.update(milestone="生产部署", production_evidence=rollout)
         ranked.append(thread)
     ranked.sort(key=lambda row: (-row["salience_score"], -row["message_count"],

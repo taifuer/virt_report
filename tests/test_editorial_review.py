@@ -154,3 +154,12 @@ def test_direct_shared_path_failure_outranks_arch_specific_capability_at_equal_t
         rows.append(dict(thread_key=title, url=title, subject=title, project="kvm",
                          engineering=result, salience_score=result["score"], last_seen="2026-12-08"))
     assert events.select(rows, 1, {})[0][0]["subject"].startswith("vhost_net")
+
+
+def test_later_revision_application_inside_one_mail_thread_is_not_the_openings_progress():
+    root = dict(message(1, "Write a value to the device queue.", "author"), subject="[PATCH] Extend queue")
+    same = dict(message(2, "Reviewed the queue layout."), subject="Re: [PATCH] Extend queue")
+    other = dict(message(3, "Applied to kvm-x86 generic, chunked across three separate patches."),
+                 subject="Re: [PATCH v3] Extend queue")
+    evidence = review_context.extract([root, same, other])
+    assert evidence["latest"]["url"] == same["url"] and "Applied" not in str(evidence)

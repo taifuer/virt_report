@@ -17,7 +17,11 @@ SYSTEM = """根据给定来源修正指定 ref 的指定文字字段，保持简
 def request(period: str, key: str, cards: list[dict], diagnostics: list[dict]) -> str:
     refs = {d["ref"] for d in diagnostics}
     evidence = prompts.evidence_cards(period, [c for c in cards if c["ref"] in refs])
-    return json.dumps(dict(period=key, evidence=evidence, rejected=diagnostics), ensure_ascii=False)
+    required = {d["ref"]: sorted({f for entry in diagnostics if entry["ref"] == d["ref"] for f in entry["fields"]})
+                for d in diagnostics}
+    shape = {"corrections": [{"ref": ref, **{field: "填写核实后的正文" for field in fields}}
+                             for ref, fields in required.items()]}
+    return json.dumps(dict(period=key, evidence=evidence, rejected=diagnostics, required_output=shape), ensure_ascii=False)
 
 
 def apply(draft: dict, response: object, diagnostics: list[dict], cards: list[dict]) -> dict | None:

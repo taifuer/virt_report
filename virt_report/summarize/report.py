@@ -252,6 +252,7 @@ def _parse_root(thread_key: str) -> str:
 
 def _thread_context(conn: sqlite3.Connection, row,
                     end_iso: str | None = None, excerpt_len: int = 600) -> dict:
+    from virt_report.processing.review_context import same_revision
     from virt_report.summarize import mail_context
 
     items = db.get_thread_items_as_of(conn, row, end_iso or db.now_utc_iso())
@@ -260,15 +261,17 @@ def _thread_context(conn: sqlite3.Connection, row,
                 "state": ""}
     ctx = row.get("editorial_context", {}) if isinstance(row, dict) else {}
     opening, latest = ctx.get("opening", {}), ctx.get("latest", {})
-    review_item = next((item for item in reversed(items) if mail_context.has_review(mail_context.body(item))), None)
+    scoped = [item for item in items if same_revision(dict(row), item)]
+    latest_item = scoped[-1] if scoped else items[0]
+    review_item = next((item for item in reversed(scoped) if mail_context.has_review(mail_context.body(item))), None)
     try:
-        raw = json.loads(items[-1]["raw_json"] or "{}")
+        raw = json.loads(latest_item["raw_json"] or "{}")
     except (TypeError, ValueError):
         raw = {}
-    application = evidence_rules.mail_application_evidence(items, _parse_root(row["thread_key"]))
-    partial = (evidence_rules.mail_application_evidence(items, _parse_root(row["thread_key"]), fix_only=True)
+    application = evidence_rules.mail_application_evidence(scoped, _parse_root(row["thread_key"]))
+    partial = (evidence_rules.mail_application_evidence(scoped, _parse_root(row["thread_key"]), fix_only=True)
                if not application and row["source"] == "ml" else {})
-    state = (raw.get("state", "") or "") if items[-1].get("history_known", True) else ""
+    state = (raw.get("state", "") or "") if latest_item.get("history_known", True) else ""
     if application:
         state = "applied"
     return {
@@ -276,12 +279,12 @@ def _thread_context(conn: sqlite3.Connection, row,
         "message_ids": (sorted({item["message_id"].strip().strip("<>") for item in items})
                         if all(item["source"] == "ml" and item.get("message_id") for item in items) else []),
         "latest_excerpt": (latest.get("excerpt", "")[:excerpt_len] if ctx else
-                           mail_context.excerpt(mail_context.body(items[-1]), excerpt_len) if len(items) > 1 else ""),
+                           mail_context.excerpt(mail_context.body(latest_item), excerpt_len) if len(scoped) > 1 else ""),
         "review_excerpt": mail_context.excerpt(mail_context.body(review_item), excerpt_len) if review_item else "",
         "discussion_evidence": ctx.get("reviews") or mail_context.discussion_evidence(
-            items, [items[0], items[-1], *([review_item] if review_item else [])]),
+            scoped, [items[0], latest_item, *([review_item] if review_item else [])]),
         "opening_at": opening.get("at") or items[0].get("activity_at") or items[0]["created_at"],
-        "latest_at": latest.get("at", "") if ctx else items[-1].get("activity_at") or items[-1]["created_at"],
+        "latest_at": latest.get("at", "") if ctx else latest_item.get("activity_at") or latest_item["created_at"],
         "review_at": (review_item.get("activity_at") or review_item["created_at"]) if review_item else "",
         "state": state,
         "application_evidence": application,

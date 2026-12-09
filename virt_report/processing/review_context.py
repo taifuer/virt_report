@@ -18,6 +18,18 @@ _UNCERTAIN = re.compile(r"\b(?:not|isn't|wasn't|will|could|should|if|might|wheth
 _NOISE = re.compile(r"(?:thanks?(?: you)?(?:,? (?:all|everyone))?|ping|any updates?|\+1|lgtm|gentle reminder)[.!?\s]*", re.I)
 
 
+def same_revision(root: dict, reply: dict) -> bool:
+    """In-reply-to can join distinct patch versions; their status is not interchangeable."""
+    def version(item):
+        match = re.search(r"\[(?=[^\]]*\b(?:PATCH|RFC)\b)([^\]]*)\]", item.get("subject") or "", re.I)
+        if match:
+            rev = re.search(r"\bv(\d+)\b", match[1], re.I)
+            return int(rev[1]) if rev else 1
+        return None
+    first, other = version(root), version(reply)
+    return first is None or other is None or first == other
+
+
 def _span(prose: str, match: re.Match | None, limit: int) -> str:
     if len(prose) <= limit:
         return prose
@@ -49,7 +61,7 @@ def extract(items: list[dict], root: dict | None = None) -> dict:
     opening = card(root, opening_text)
     latest, concerns = {}, {}
     for item in items:
-        if item is root:
+        if item is root or not same_revision(root, item):
             continue
         body = prose(item)
         if not body or _NOISE.fullmatch(body):
