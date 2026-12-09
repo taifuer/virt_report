@@ -115,7 +115,7 @@ def status_label(source: dict) -> str:
 def consistency_error(item: dict, source: dict) -> str | None:
     """Catch narrow, evidence-checkable contradictions; not a semantic fact checker."""
     state = source.get("state", "").casefold()
-    text = " ".join(item.get(key, "") or "" for key in ("title", "summary", "impact"))
+    text = "。".join(item[key] for key in ("title", "summary", "impact") if item.get(key))
     claimed_status = item.get("status", "") or ""
 
     def claims(pattern: str) -> bool:

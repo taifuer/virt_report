@@ -136,7 +136,7 @@ def select(rows: list[dict], limit: int, history: dict, *, continuing_limit: int
         a = r["engineering"]
         stage = {"已应用": 1, "已合并": 2, "已发布": 3, "生产部署": 4}.get(r.get("milestone"), 0)
         mature = stage if period != "daily" and a["tier"] >= 2 and (a.get("paths") or a.get("operations")) else 0
-        return parts["impact"], mature, parts["operation"], parts["architecture"]
+        return parts["impact"], parts.get("effect", 0), mature, parts["operation"], parts["architecture"]
 
     candidates.sort(key=lambda r: (band(r), r["salience_score"], r["last_seen"], r["thread_key"]), reverse=True)
     selected, by_source = [], Counter()

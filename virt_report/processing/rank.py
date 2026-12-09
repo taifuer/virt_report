@@ -21,7 +21,8 @@ def evaluate(thread: dict, items: list, *, evidence: dict | None = None) -> dict
                    + 0.06 * math.log1p(thread.get("participant_count", 0)))
     # First compare impact, then a specific affected operation. The architecture
     # preference is bounded; evidence on a shared path need not name a processor.
-    parts = {"impact": tier * 100, "operation": 2 if tier >= 2 and assessment["operations"] else 0,
+    parts = {"impact": tier * 100, "effect": 4 if assessment.get("direct_effect") else 0,
+             "operation": 2 if tier >= 2 and assessment["operations"] else 0,
              "architecture": (2 - focus_priority(architectures)) * 0.5 if tier >= 2 else 0,
              "activity": round(activity, 3)}
     return {**assessment, "architectures": architectures, "parts": parts,

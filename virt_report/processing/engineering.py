@@ -45,6 +45,11 @@ _FAULT = re.compile(
 _DAMAGE = re.compile(r"\b(?:stale|duplicate|lost|los(?:e|es|ing)|leak\w*|rollback|assert(?:ion)?|reuse|incompatib\w*)\b", re.I)
 _RESOURCE = re.compile(r"\b(?:ExtINT|IRQs?|interrupts?|entries|buffers?|packets?|writes?|IOVA|mappings?|memslots?|"
                        r"migration file|file descriptors?|guest pages?|queue descriptors?|net_socket_send|S2 tracking)\b", re.I)
+_OBSERVED = re.compile(
+    r"\b(?:data loss|data corruption|deadlock\w*|lock inversion|(?:TX|RX|queue) stall|spin(?:s|ning)? on (?:TX|RX|I/O) errors?|"
+    r"(?:host|guest|QEMU|kernel) (?:crash\w*|panic\w*|hang\w*)|cannot (?:resume|boot|migrate)|fails? to boot|"
+    r"(?:los(?:t|e|es)|dropped) (?:dirty ring entr\w*|ExtINT|packets?|writes?|interrupts?)|flush ordering|"
+    r"(?:use.after.free|double.free|UAF))\b", re.I)
 _CONTRACT = re.compile(r"\b(?:backward[- ]compatib\w*|ABI (?:break|mismatch)|(?:older|previous) (?:versions?|guests?|hosts?|destination)|"
                        r"incompatib\w* (?:state|stream|format|CPU model)|migration compatib\w*|old migration stream)\b", re.I)
 _UNIMPLEMENTED = re.compile(r"\b(?:discuss|consider|explore|possible support|ideas? for|wish ?list|brainstorm)\b", re.I)
@@ -123,7 +128,11 @@ def assess(title: str, opening: str = "", update: str = "", *, reviews: tuple[st
         tier, kind, impact = 2, "capability", "运行路径与设备能力"
     else:
         tier, kind, impact = 1, "unknown", ""
-    return {"tier": tier, "kind": kind, "paths": paths, "operations": operations, "impact": impact,
+    # Explicit runtime effects in a title/technical objection are stronger than
+    # architecture or an incidental keyword elsewhere in a long design history.
+    direct = tier == 3 and (any(_OBSERVED.search(p) for p in (title, *reviews))
+                            or (measure and any(_METRIC.search(c) and _MEASURED.search(c) for c in clauses)))
+    return {"tier": tier, "kind": kind, "direct_effect": direct, "paths": paths, "operations": operations, "impact": impact,
             "performance": server and measure,
             "reason": impact or "待按原始材料判断"}
 

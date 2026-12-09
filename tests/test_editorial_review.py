@@ -143,3 +143,14 @@ def test_real_draft_headlines_cannot_claim_an_unconfirmed_application():
     for title in ["TDX CPUID 可配置位校验系列已应用", "TDX KVM selftests v16 应用"]:
         assert consistency_error({"title": title}, pending) == "unverified_completion"
     assert consistency_error({"summary": "若已应用补丁，可进一步更新。"}, pending) is None
+
+
+def test_direct_shared_path_failure_outranks_arch_specific_capability_at_equal_tier():
+    rows = []
+    for title in ("KVM: x86: add KVM API for confidential guest live migration",
+                  "vhost_net: do not spin on TX errors that a retry cannot fix"):
+        result = rank.evaluate({"subject": title}, [])
+        assert result["tier"] == 3
+        rows.append(dict(thread_key=title, url=title, subject=title, project="kvm",
+                         engineering=result, salience_score=result["score"], last_seen="2026-12-08"))
+    assert events.select(rows, 1, {})[0][0]["subject"].startswith("vhost_net")
