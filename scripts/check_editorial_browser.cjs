@@ -13,15 +13,20 @@ from virt_report.processing.engineering import POLICY
 from virt_report.render.render import render_report_html
 cards = [dict(ref="T001", project="kvm", subject="vhost-net: fix TX stall", url="https://example.org/net",
               rank=1, engineering={"tier": 3}),
-         dict(ref="T002", project="kvm", subject="KVM: prevent stale guest mappings", url="https://example.org/mmu",
-              rank=2, engineering={"tier": 3})]
+         dict(ref="T002", project="qemu", subject="block: fix FUA ordering", url="https://example.org/disk",
+              rank=2, engineering={"tier": 3}),
+         dict(ref="T003", project="libvirt", subject="domain: restore state on migration rollback",
+              url="https://example.org/rollback", rank=3, engineering={"tier": 3})]
 items = [dict(ref="T001", title="vhost-net 修复发送队列停滞", summary="修正发送请求重试后的队列处理。",
               impact="发送线程可以继续处理后续请求。", status="补丁已提交", url=cards[0]["url"]),
-         dict(ref="T002", title="KVM 清理失效的客户机内存映射", summary="更新页表时清理旧映射。",
-              status="评审中", url=cards[1]["url"])]
+         dict(ref="T002", title="QEMU 修正磁盘写入顺序", summary="跟踪刷盘前尚未完成的写入。",
+              status="评审中", url=cards[1]["url"]),
+         dict(ref="T003", title="迁移中断后，libvirt 恢复源端虚拟机的运行状态", summary="回滚时检查源端的暂停状态。",
+              status="评审中", url=cards[2]["url"])]
 print(render_report_html(Config(), dict(editorial_policy=POLICY, period="daily", period_key="2026-12-08",
-    headline="预览：虚拟网卡发送队列修复", model="本地示例", lead_refs=["T001"], top_threads=cards,
-    overview=[], sections=[dict(key="kvm", name="KVM", items=items)], stats=dict(total_threads=2, total_items=4,
+    headline="预览：虚拟网卡、磁盘与迁移", model="本地示例", lead_refs=["T003","T001","T002"], top_threads=cards,
+    overview=[], sections=[dict(key=cards[i]["project"], name=label, items=[items[i]])
+        for i, label in [(0, "KVM"), (2, "Libvirt"), (1, "QEMU")]], stats=dict(total_threads=3, total_items=4,
         ml_patches=2, ml_rfc=0, gl_issues_opened=0, gl_mrs_merged=0),
     timezone="Asia/Shanghai", generation_status="ready")))
 `], {cwd: root, encoding: 'utf8'});
@@ -43,13 +48,28 @@ async function main() {
         return route.abort();
       });
       await page.goto('https://editorial.test/daily/preview.html');
-      const lead = page.locator('#highlights a').first();
+      const mobile = size === 'mobile';
+      const toggle = page.locator('[data-site-menu-toggle]');
+      if (mobile) await toggle.click();
+      const industry = page.locator('.main-nav > [data-report-menu] + a');
+      assert.ok(await industry.isVisible());
+      assert.equal(await industry.textContent(), '业界');
+      if (mobile) await toggle.click();
+      const highlights = page.getByRole('region', {name: '本期重点'});
+      assert.deepEqual(await highlights.locator('.highlight-project').allTextContents(), ['Libvirt', 'KVM', 'QEMU']);
+      assert.deepEqual(await page.locator('[data-report-toc] a').evaluateAll(nodes => nodes.map(n => n.hash)),
+        ['#highlights', '#qemu', '#kvm', '#libvirt', '#stats']);
+      assert.deepEqual(await page.locator('.project-section').evaluateAll(nodes => nodes.map(n => n.id)),
+        ['qemu', 'kvm', 'libvirt']);
+      const lead = highlights.getByRole('link').first();
+      assert.ok(await lead.evaluate(el => getComputedStyle(el).display === 'grid' && el.offsetHeight >= 44));
       const anchor = await lead.getAttribute('href');
       assert.ok(anchor.startsWith('#') && await page.locator(anchor).count() === 1);
       assert.ok(await page.locator('#highlights').evaluate(el =>
         Boolean(el.compareDocumentPosition(document.querySelector('#stats')) & Node.DOCUMENT_POSITION_FOLLOWING)));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
       await page.screenshot({path: path.join(shots, size + '-report.png'), fullPage: true});
+      await highlights.screenshot({path: path.join(shots, size + '-highlights.png')});
       await lead.click();
       assert.equal(new URL(page.url()).hash, anchor);
       await page.goto('https://editorial.test/index.html');

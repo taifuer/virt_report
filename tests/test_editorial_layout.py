@@ -1,8 +1,50 @@
 """Rendering and anchors across the editorial policy boundary."""
+from copy import deepcopy
+
+import pytest
+
 from virt_report import report_links
 from virt_report.processing import engineering
 from virt_report.config import Config
 from virt_report.render import render
+from virt_report.versions import Document
+
+
+@pytest.mark.parametrize("period,key,has_protocol", [
+    ("daily", "2026-12-08", False), ("weekly", "2026-W49", True), ("monthly", "2026-11", True),
+])
+def test_reading_order_is_shared_by_toc_filters_and_body_not_by_highlights(period, key, has_protocol):
+    projects = [("kvm", "KVM"), ("libvirt", "Libvirt"), ("qemu", "QEMU")]
+    if has_protocol:
+        projects.insert(0, ("virtio", "Virtio"))
+    cards, sections = [], []
+    for project, name in projects:
+        group = dict(key=project, name=name, items=[])
+        for index in range(2 if project == "qemu" else 1):
+            ref = f"T{len(cards) + 1:03d}"
+            card = dict(ref=ref, project=project, subject=f"{name} story {index}",
+                        url=f"https://example.org/{project}/{index}")
+            cards.append(card)
+            group["items"].append(dict(ref=ref, title=card["subject"], url=card["url"]))
+        sections.append(group)
+    leads = [next(c for c in cards if c["project"] == p) for p in ("libvirt", "kvm", "qemu")]
+    data = dict(period=period, period_key=key, editorial_policy=engineering.POLICY,
+                top_threads=cards, sections=sections, stats={}, lead_refs=[c["ref"] for c in leads])
+    original = deepcopy(data)
+    page = Document(render.render_report_html(Config(), data)).root
+    keys = ["qemu", "kvm", "libvirt"] + (["virtio"] if has_protocol else [])
+    toc = next(n for n in page.find("nav") if "data-report-toc" in n.attrs)
+    assert [a.attrs["href"] for a in toc.find("a")] == ["#highlights", *("#" + p for p in keys), "#stats"]
+    assert [b.attrs["data-project-filter"] for b in page.find("button") if "data-project-filter" in b.attrs] == ["all", *keys]
+    assert [s.attrs["data-project"] for s in page.find("section") if "data-project" in s.attrs] == keys
+    highlights = next(s for s in page.find("section") if s.attrs.get("id") == "highlights")
+    assert highlights.attrs["aria-labelledby"] == highlights.find("h2")[0].attrs["id"]
+    anchors = {a.attrs.get("id") for a in page.find("article")}
+    links = highlights.find("a")
+    assert [a.find("span")[1].text() for a in links] == [c["subject"] for c in leads]
+    assert [a.attrs["href"] for a in links] == ["#" + report_links.report_item_anchor(c["project"], c["url"]) for c in leads]
+    assert all(a.attrs["href"][1:] in anchors for a in links)
+    assert data == original
 
 
 def test_model_leads_cannot_escape_selected_evidence_or_pad_to_three():

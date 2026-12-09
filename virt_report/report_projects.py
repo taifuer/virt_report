@@ -1,6 +1,8 @@
 """Shared report categories and evidence-backed overview fallbacks."""
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 VIRTIO_SOURCES = ("virtio-dev", "virtio-comment")
 REPORT_PROJECTS = (
     ("qemu", "QEMU", ("qemu-devel", "qemu", "vhost-user")),
@@ -9,10 +11,20 @@ REPORT_PROJECTS = (
     ("virtio", "Virtio", VIRTIO_SOURCES),
 )
 OVERVIEW_PROJECTS = tuple(group for group in REPORT_PROJECTS if group[0] != "virtio")
+_PROJECT_ORDER = {key: index for index, (key, _, _) in enumerate(REPORT_PROJECTS)}
 _EMPTY_OVERVIEWS = {
     "本期未观察到显著动态", "本期无显著动态", "本期暂无显著动态",
     "本期未采集到新的社区活动", "本期未收录该项目的议题",
 }
+
+
+def in_project_order(rows: Iterable[dict], field: str) -> list[dict]:
+    """Stable reading order for project groups, independent of item priority."""
+    def position(row: dict) -> int:
+        value = row.get(field, "") if isinstance(row, dict) else ""
+        return _PROJECT_ORDER.get(str(value).strip().casefold(), len(_PROJECT_ORDER))
+
+    return sorted(rows, key=position)
 
 
 def source_in_report(source: str, period: str | None = None) -> bool:
@@ -79,6 +91,4 @@ def reconcile_overview(overview: list, sections: list,
                 row.pop("summary_source", None)
             row["summary"] = summary
         rows[name.casefold()] = row
-    order = {name.casefold(): index for index, (_key, name, _members)
-             in enumerate(REPORT_PROJECTS)}
-    return sorted(rows.values(), key=lambda row: order.get(row["project"].casefold(), len(order)))
+    return in_project_order(rows.values(), "project")

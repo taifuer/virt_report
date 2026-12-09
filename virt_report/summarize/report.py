@@ -23,7 +23,7 @@ from virt_report.processing.architecture import (
 from virt_report.processing.category import category_label, classify_change
 from virt_report.processing.topics import topic_links_for_item
 from virt_report.report_projects import (
-    OVERVIEW_PROJECTS, REPORT_PROJECTS, VIRTIO_SOURCES, project_of,
+    OVERVIEW_PROJECTS, REPORT_PROJECTS, VIRTIO_SOURCES, in_project_order, project_of,
     projects_for_period, reconcile_overview, source_in_report,
 )
 from . import billing, evidence as evidence_rules, llm_provider, periods, prompts, repair
@@ -461,29 +461,6 @@ def _source_label(t: dict) -> str:
 
 
 _PROJECT_GROUPS = REPORT_PROJECTS
-
-
-def _order_report_projects(content: dict) -> dict:
-    """按站点固定阅读顺序整理概览和项目区块，不改变条目内容。"""
-    key_order = {key: index for index, (key, _name, _members) in enumerate(
-        _PROJECT_GROUPS
-    )}
-    name_order = {name.casefold(): index for index, (_key, name, _members) in enumerate(
-        _PROJECT_GROUPS
-    )}
-    content["overview"] = sorted(
-        content.get("overview", []),
-        key=lambda item: name_order.get(
-            str(item.get("project", "")).casefold(), len(name_order)
-        ) if isinstance(item, dict) else len(name_order),
-    )
-    content["sections"] = sorted(
-        content.get("sections", []),
-        key=lambda section: key_order.get(
-            str(section.get("key", "")).casefold(), len(key_order)
-        ) if isinstance(section, dict) else len(key_order),
-    )
-    return content
 
 
 def _project_of(t: dict) -> tuple[str, str]:
@@ -928,7 +905,8 @@ def _sanitize_period_analysis(raw_analysis: object, threads_data: list[dict],
 
 def enrich_architectures(content: dict) -> dict:
     """为旧报告按内含证据补齐架构标签，并应用当前排序与条数规则。"""
-    _order_report_projects(content)
+    content["overview"] = in_project_order(content.get("overview", []), "project")
+    content["sections"] = in_project_order(content.get("sections", []), "key")
     evidence: dict[str, tuple[list[str], str]] = {}
     for thread in content.get("top_threads", []):
         architectures = thread.get("architectures") if "architectures" in thread else detect_architectures((

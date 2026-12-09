@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_report_text.html" import reference_text %}
 {% block title %}{{ report.label }}{% if report.period=="daily" %} 日报{% elif report.period=="weekly" %}周报{% else %}月报{% endif %} - virt-report{% endblock %}
-{% block description %}{{ report.label }} Libvirt、QEMU、KVM 社区技术动态与补丁讨论摘要。{% endblock %}
+{% block description %}{{ report.label }} QEMU、KVM、Libvirt 社区技术动态与补丁讨论摘要。{% endblock %}
 {% block nav_home %}{% endblock %}
 {% block nav_reports %}on{% endblock %}
 {% block nav_daily %}{% if report.period == 'daily' %}on{% endif %}{% endblock %}
@@ -21,7 +21,18 @@
   {% if report.overview or report.sections %}<nav class="toc" data-report-toc aria-label="页内目录"><div class="toc-title">目录</div>{% if report.highlights %}<a href="#highlights">本期重点</a>{% endif %}{% if report.overview %}<a href="#overview">概览</a>{% endif %}{% if not report.editorial_policy %}<a href="#stats">统计</a>{% endif %}{% if report.period in ["weekly", "monthly"] and report.period_analysis %}<a href="#period-analysis">进展 <span class="count">{{ report.period_analysis|length }}</span></a>{% endif %}{% if report.watchlist and (report.period == "daily" or not report.period_analysis) %}<a href="#watchlist">观察</a>{% endif %}{% for s in report.sections %}{% if s['items'] %}<a href="#{{ s.key }}">{{ s.name }} <span class="count">{{ s['items']|length }}</span></a>{% endif %}{% endfor %}{% if report.editorial_policy %}<a href="#stats">统计</a>{% endif %}</nav>{% endif %}
   <article class="post">
     {% if not report.overview and not report.sections %}<div class="empty">{% if report.generation_status == 'no_activity' %}<h2>本期无动态</h2><p>已完成本期来源采集，未发现活跃线程。</p>{% elif report.generation_status == "no_highlights" %}<h2>本期无精选</h2><p>已核对本期 {{ report.stats.total_threads }} 个活跃线程，没有需要单列报道的新进展。</p>{% else %}<h2>本周期暂无显著动态</h2><p>可能是社区活动较少，或数据采集尚未覆盖该周期。</p>{% endif %}</div>{% else %}
-    {% if report.highlights %}<section class="report-section" id="highlights"><h2 class="sec-title"><span>本期重点</span></h2><ul>{% for item in report.highlights %}<li><a href="{{ item.url }}"{% if item.external %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ item.title }}</a> <small>{{ item.project }}</small></li>{% endfor %}</ul></section>{% endif %}
+    {% if report.highlights %}
+    <section class="report-section report-highlights" id="highlights" aria-labelledby="highlights-heading">
+      <h2 id="highlights-heading">本期重点</h2>
+      <ul role="list">{% for item in report.highlights %}
+        <li><a class="highlight-link" href="{{ item.url }}"{% if item.external %} target="_blank" rel="noopener noreferrer"{% endif %}>
+          <span class="highlight-project">{{ item.project }}</span>
+          <span class="highlight-title">{{ item.title }}</span>
+          <span class="highlight-jump" aria-hidden="true">{{ '↗' if item.external else '↓' }}</span>
+        </a></li>
+      {% endfor %}</ul>
+    </section>
+    {% endif %}
     {% if report.overview %}<section class="report-section" id="overview"><h2 class="sec-title"><span>概览</span></h2><div class="overview-list">{% for o in report.overview %}<article class="overview-card"><h3>{{ o.project }}</h3><p>{{ reference_text(o.summary_parts) }}</p></article>{% endfor %}</div></section>{% endif %}
 {% set stats_section %}
     <section class="report-section" id="stats"><h2 class="sec-title"><span>统计</span></h2><div class="stats"><div class="stat"><span class="n">{{ report.stats.total_threads }}</span><span class="l">活跃线程</span></div><div class="stat"><span class="n">{{ report.stats.total_items }}</span><span class="l">活动条目</span></div><div class="stat"><span class="n">{{ report.stats.ml_patches }}</span><span class="l">补丁邮件</span></div><div class="stat"><span class="n">{{ report.stats.ml_rfc }}</span><span class="l">RFC 邮件</span></div><div class="stat"><span class="n">{{ report.stats.gl_issues_opened }}</span><span class="l">新建 issue</span></div><div class="stat"><span class="n">{{ report.stats.gl_mrs_merged }}</span><span class="l">活跃已合并 MR</span></div></div>{% if report.stats.by_project_source %}<div class="dist">{% for item in report.stats.by_project_source %}<div class="dist-row"><span class="name"><span class="project-name">{{ item.project_label }}</span>{% if item.source_label %}<span class="source-type {{ item.source }}">{{ item.source_label }}</span>{% endif %}</span><span class="bar"><span style="width:{{ (item.count/report.stats.project_source_max*100)|round }}%"></span></span><span class="cnt">{{ item.count }}</span></div>{% endfor %}</div>{% endif %}</section>

@@ -6,6 +6,8 @@ import re
 from copy import deepcopy
 from urllib.parse import urlsplit, urlunsplit
 
+from virt_report.report_projects import in_project_order
+
 
 def canonical_project(value: object) -> str:
     """Normalize collector IDs and display names without fuzzy matching."""
@@ -131,7 +133,9 @@ def prepare_report_links(content: dict) -> dict:
                 selected.setdefault(anchor, entry)
             entries.append(entry)
         sections.append(dict(section, items=entries))
-    prepared["sections"] = sections
+    # Direct renders and old exports may bypass generation-time normalization.
+    # TOC, filters and body share this sequence; editorial leads keep their own rank.
+    prepared["sections"] = in_project_order(sections, "key")
     prepared["selected_count"] = sum(len(section["items"]) for section in sections)
     if content.get("editorial_policy") and not content.get("fallback"):
         # Rank is assigned by the collector across all project sections; never
