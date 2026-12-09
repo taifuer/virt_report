@@ -259,9 +259,10 @@ def render_report_html(config: Config, content: dict, nav: dict | None = None) -
     """将报告渲染为 HTML 字符串，供静态导出和后端路由共用。"""
     env = _env()
     tpl = env.get_template("report.html")
-    prepared = prepare_report_links({**content, "overview": reconcile_overview(
-        content.get("overview", []), content.get("sections", []), content.get("top_threads"),
-    )})
+    if content["period"] != "daily":
+        content = dict(content, overview=reconcile_overview(
+            content.get("overview", []), content.get("sections", []), content.get("top_threads")))
+    prepared = prepare_report_links(content)
     stats = dict(content.get("stats") or {})
     source_rows = report_builder.project_source_rows(stats)
     stats["by_project_source"] = source_rows

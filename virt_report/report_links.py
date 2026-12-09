@@ -120,6 +120,56 @@ def reference_parts(value: object, evidence: dict, selected: dict) -> list[dict]
     return parts
 
 
+def _daily_notes(watchlist: list, sections: list, evidence: dict, selected: dict) -> None:
+    """Attach earlier editions' attributable, additional details to the rendered copy."""
+    from virt_report.summarize.evidence import consistency_error
+
+    def compact(text):
+        return "".join(re.findall(r"\w+", text.casefold()))
+
+    def vocabulary(text):
+        # Preserve identifiers, versions and measurements when comparing Chinese paraphrases.
+        terms = set(re.findall(r"[a-z0-9]+(?:[._-][a-z0-9]+)*|[<>≤≥]=?|[%％]", text.casefold()))
+        pairs = set(re.findall(r"(?=([\u3400-\u9fff]{2}))", text))
+        return terms, pairs
+
+    if not watchlist:
+        return
+    rows = [(canonical_project(section.get("key") or section.get("name")), item)
+            for section in sections for item in section["items"]]
+    anchor = None
+    additions = {}
+    for note in watchlist:
+        if not isinstance(note, dict) or not isinstance(reason := note.get("reason"), str) or not reason.strip():
+            continue
+        ref, project = note.get("ref"), canonical_project(note.get("project", ""))
+        topic = str(note.get("topic") or "").strip()
+        matches = [item for key, item in rows if (not project or key == project) and
+                   (item.get("ref") == ref if ref else
+                    topic and project and topic in (item.get("title"), item.get("original_title")))]
+        if len(matches) != 1:
+            continue
+        item, reason = matches[0], reason.strip()
+        if anchor is None:
+            anchor = item
+        if (card := evidence.get(item.get("ref"))) and consistency_error({"summary": reason}, card):
+            continue
+        body = " ".join(str(item.get(k) or "") for k in ("title", "summary", "impact"))
+        body += " " + " ".join(additions.get(id(item), []))
+        terms, pairs = vocabulary(reason)
+        known_terms, known_pairs = vocabulary(body)
+        same = (compact(reason) in compact(body) or
+                (terms and terms <= known_terms and len(pairs) >= 6 and
+                 len((terms | pairs) & (known_terms | known_pairs)) >= 0.72 * len(terms | pairs)))
+        if not same:
+            additions.setdefault(id(item), []).append(reason)
+    if rows:
+        (anchor if anchor is not None else rows[0][1])["old_watch_anchor"] = True
+    for _key, item in rows:
+        if notes := additions.get(id(item)):
+            item["daily_note_parts"] = reference_parts(" ".join(notes), evidence, selected)
+
+
 def prepare_report_links(content: dict) -> dict:
     """Decorate report data without mutating stored historical AI text."""
     prepared = dict(content)
@@ -176,6 +226,15 @@ def prepare_report_links(content: dict) -> dict:
     for field, text_fields in (("overview", ("summary",)), ("watchlist", ("reason",)),
                                ("period_analysis", ("progress", "unresolved"))):
         values = []
+        if content.get("period") == "daily":
+            if field == "overview":
+                prepared["old_overview_anchor"] = any(
+                    isinstance(o, dict) and canonical_project(o.get("project")) in {"qemu", "kvm", "libvirt"}
+                    for o in content.get("overview", []))
+            elif field == "watchlist":
+                _daily_notes(content.get("watchlist", []), prepared["sections"], evidence, selected)
+            prepared[field] = []
+            continue
         for item in content.get(field, []):
             if (field == "overview" and content.get("editorial_policy") and not content.get("fallback")
                     and content.get("generation_status") != "no_activity"

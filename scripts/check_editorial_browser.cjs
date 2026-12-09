@@ -57,7 +57,7 @@ async function main() {
       assert.ok(await industry.isVisible());
       assert.equal(await industry.textContent(), '业界');
       if (mobile) await toggle.click();
-      const highlights = page.getByRole('region', {name: '本期重点'});
+      const highlights = page.getByRole('region', {name: '重点', exact: true});
       assert.deepEqual(await highlights.locator('.highlight-project').allTextContents(), ['Libvirt', 'KVM', 'QEMU']);
       assert.deepEqual(await page.locator('[data-report-toc] a').evaluateAll(nodes => nodes.map(n => n.hash)),
         ['#highlights', '#qemu', '#kvm', '#libvirt', '#stats']);
@@ -88,6 +88,10 @@ async function main() {
         const count = await items.count();
         const period = file.split('/')[0];
         assert.ok(count > 0 && count <= {daily: 12, weekly: 16, monthly: 18}[period]);
+        assert.equal(await page.locator('#highlights-heading').textContent(), '重点');
+        if (period === 'daily') {
+          assert.equal(await page.locator('section#overview,section#watchlist,.toc a[href="#overview"],.toc a[href="#watchlist"]').count(), 0);
+        }
         assert.ok(await page.evaluate(() => {
           const ids = Array.from(document.querySelectorAll('[id]'), n => n.id);
           return new Set(ids).size === ids.length && document.documentElement.scrollWidth <= innerWidth &&

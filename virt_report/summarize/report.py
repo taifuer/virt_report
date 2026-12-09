@@ -944,9 +944,8 @@ def enrich_architectures(content: dict) -> dict:
         limiter = _limit_sections if modern else _legacy_limit
         content["sections"] = limiter(content.get("sections", []),
                                       (ITEM_LIMIT if modern else LEGACY_ITEM_LIMIT)[period])
-    content["watchlist"] = _complete_watchlist(
-        content.get("watchlist", []), content.get("sections", [])
-    )
+    if period != "daily":
+        content["watchlist"] = _complete_watchlist(content.get("watchlist", []), content.get("sections", []))
     return content
 
 
@@ -1070,15 +1069,11 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
                      and selection["threads"] == stats["total_threads"])
     overview, sections = [], []
     headline = ""
-    watchlist: list[dict] = []
     raw_period_analysis: object = []
     if parsed:
         headline = parsed.get("headline", "") or ""
         overview = parsed.get("overview", []) or []
         sections = parsed.get("sections", []) or []
-        raw_watchlist = parsed.get("watchlist", [])
-        if period == "daily" and isinstance(raw_watchlist, list):
-            watchlist = [w for w in raw_watchlist if isinstance(w, dict)]
         raw_period_analysis = parsed.get("period_analysis", [])
     if no_activity:
         overview = [{"project": name, "summary": "本期未采集到新的社区活动。"}
@@ -1093,18 +1088,13 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
         headline = f"{period_key} 虚拟化社区活跃动态（模板摘要）"
     overview, sections = _sanitize(overview, sections, threads_data if parsed else None)
     sections = _limit_sections(sections, ITEM_LIMIT[period])
-    overview = reconcile_overview(overview, sections, threads_data)
+    overview = [] if period == "daily" else reconcile_overview(overview, sections, threads_data)
     if no_highlights:
         overview, sections = [], []
     elif not no_activity and not fallback:
         included = {s["name"] for s in sections if s["items"]}
         overview = [o for o in overview if o["project"] in included]
-    selected_projects = {i["ref"]: section["name"] for section in sections for i in section["items"]}
-    final_refs = set(selected_projects)
-    watchlist = [dict(project=selected_projects[w["ref"]], ref=w["ref"], topic=w["topic"].strip(),
-                      reason=w["reason"].strip()) for w in watchlist if isinstance(w.get("ref"), str)
-                 and w["ref"] in final_refs and all(isinstance(w.get(k), str) and w[k].strip()
-                                                  for k in ("topic", "reason"))][:2]
+    final_refs = {i["ref"] for section in sections for i in section["items"]}
     leads = (parsed or {}).get("lead_refs", [])
     lead_refs = list(dict.fromkeys(ref for ref in leads if isinstance(ref, str) and ref in final_refs))[:3] if isinstance(leads, list) else []
     period_analysis = _sanitize_period_analysis(
@@ -1122,7 +1112,7 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
         "period": period, "period_key": period_key,
         "label": periods.label(period, period_key), "timezone": config.timezone,
         "window": {"start": start_iso, "end": end_iso},
-        "headline": headline, "overview": overview, "watchlist": watchlist,
+        "headline": headline, "overview": overview, "watchlist": [],
         "period_analysis": period_analysis,
         "sections": sections, "stats": stats,
         "top_threads": threads_data, "model": used_model, "fallback": fallback,

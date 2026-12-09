@@ -67,7 +67,10 @@ def test_prompt_schema_tracks_the_input_projects(period):
     assert ('"key": "virtio"' in prompt) == (period != "daily")
     assert '"project": "KVM"' not in prompt
     assert "overview 固定包含" not in prompt
-    assert "有条目时不得写" in prompt
+    if period == "daily":
+        assert '"overview":' not in prompt
+    else:
+        assert "有条目时不得写" in prompt
 
 
 @pytest.mark.parametrize("period,key", [("daily", "2026-11-08"), ("weekly", "2026-W45"),

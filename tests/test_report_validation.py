@@ -96,10 +96,13 @@ def test_invalid_structure_does_not_become_success(conn, monkeypatch, bad):
 def test_mixed_invalid_and_duplicate_refs_keep_the_valid_content(conn, monkeypatch):
     mail(conn, "root")
     value = payload()
+    value["overview"] = [{"project": "QEMU", "summary": "重复的概述。"}]
+    value["watchlist"] = [{"ref": "T001", "topic": "重复主题", "reason": "重复观察。"}]
     value["sections"][0]["items"] += [copy.deepcopy(value["sections"][0]["items"][0]),
                                      payload("T999")["sections"][0]["items"][0]]
     result = generate(conn, monkeypatch, Provider(value), publish_fallback=False)
     assert result["published"]
+    assert result["overview"] == result["watchlist"] == []
     assert sum(len(section["items"]) for section in result["sections"]) == 1
     assert result["evidence_validation"]["discarded_item_count"] == 1
 

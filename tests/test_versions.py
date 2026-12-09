@@ -508,7 +508,8 @@ def test_report_toc_follows_hero_before_body():
     daily = render.render_report_html(Config(), {
         "period": "daily", "period_key": "2026-09-04", "label": "2026-09-04",
         "stats": {}, "overview": [{"project": "QEMU", "summary": "Migration"}],
-        "watchlist": [], "sections": [],
+        "watchlist": [], "sections": [{"key": "qemu", "name": "QEMU", "items": [
+            {"title": "Migration", "url": "https://example.org/migration", "summary": "迁移测试通过。"}]}],
     })
     assert daily.index('class="report-hero"') < daily.index('data-report-toc') < daily.index('class="post"')
     assert daily.count("data-report-toc") == 1

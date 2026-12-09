@@ -75,7 +75,7 @@ print(json.dumps(pages))
         await page.goto(`${base}/__report-policy__/${name}.html`);
         assert(await page.locator('#virtio').isVisible(), `${name}: historical body`);
         assert(await page.locator('#virtio a[href="https://example.test/virtio"]').isVisible());
-        const mixed = name.endsWith('-mixed');
+        const mixed = name.endsWith('-mixed') && !name.startsWith('daily-');
         assert.deepEqual(await page.locator('#overview h3').allTextContents(), mixed ? ['QEMU'] : []);
         assert.equal(await page.locator('a[href="#overview"]').count(), mixed ? 1 : 0);
         assert.equal(await page.locator('.toc a[href="#virtio"]').count(), 1);

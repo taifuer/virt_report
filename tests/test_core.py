@@ -79,7 +79,8 @@ def test_period_analysis_prompt_is_only_requested_for_weekly_and_monthly():
 
     assert '"period_analysis": [' not in daily
     assert "日报不得输出 period_analysis 字段" in daily
-    assert '"watchlist": [' in daily
+    assert '"watchlist":' not in daily and '"overview":' not in daily
+    assert "对应条目的 summary" in daily
     assert '"period_analysis": [' in weekly and "周报最多 3 条" in weekly
     assert '"watchlist": [' not in weekly
     assert "周报不输出 watchlist" in weekly
@@ -399,7 +400,7 @@ def test_enrich_architectures_upgrades_old_report_content():
 
 def test_enrich_report_completes_or_drops_empty_watchlist_reasons():
     content = {
-        "period": "daily",
+        "period": "weekly",
         "top_threads": [],
         "watchlist": [
             {"project": "QEMU", "topic": "migration fast snapshot load", "reason": ""},

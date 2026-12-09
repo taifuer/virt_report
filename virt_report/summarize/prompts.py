@@ -12,15 +12,6 @@ _PERIOD = {"daily": "日", "weekly": "周", "monthly": "月"}
 _KNOWN_LABEL = {"patch": "补丁", "rfc": "RFC", "issue": "Issue", "mr": "MR",
                 "bug": "缺陷", "security": "安全", "discussion": "讨论"}
 
-_WATCHLIST_SCHEMA = {
-    "daily": """  \"watchlist\": [
-    {\"ref\":\"T001\",\"topic\":\"短主题\",\"reason\":\"证据明确的待定事项\"}
-  ],
-""",
-    "weekly": "",
-    "monthly": "",
-}
-
 _PERIOD_ANALYSIS_SCHEMA = {
     "daily": "",
     "weekly": """  \"period_analysis\": [
@@ -37,8 +28,7 @@ _PERIOD_ANALYSIS_REQUIREMENT = {
     "daily": (
         "- 日报不得输出 period_analysis 字段。\n"
         "- 日报只写当天新增的故障、修复、测试结果、接口变化或阶段进展。仅有催办、转发或版本号变化就省略。"
-        "watchlist 最多 2 个有明确待定事项的主题，也可以为空。不得把已完成事项写入"
-        "观察列表；每项引用正文已选 ref，topic 和 reason 都必须为非空字符串。\n"
+        "把改变结论的测试配置、测试结果或尚待决定的事项写进对应条目的 summary，只写一次。\n"
         "- 同一故障在不同项目上的处理可在摘要中说明，分别注明来源；保持本次变化和前情的区别。"
     ),
     "weekly": (
@@ -70,7 +60,7 @@ _SYSTEM = """你是资深虚拟化内核与云平台技术编辑，熟悉 QEMU�
 3. patch series 视为一个事件；同一主题的版本迭代只保留最新或最有信息量的一项，避免补丁清单式罗列。
 4. 标题可做准确、克制的中文编辑，但不得扩大原意；技术名词、函数、设备和架构名保留英文。
 5. 先看服务器的 CPU、内存、磁盘、网络、中断和 GPU/设备直通，重点看启动、迁移、热升级、恢复、资源超分。解释具体故障、兼容条件、性能或成本变化。工程影响相当时优先 x86，其次 Arm 服务器；跨架构的共享后端与主路径同等参选。板级模拟和通用维护只在影响这些路径时收录。工程分类仅供选题，不是部署证据。
-6. overview 只归纳 QEMU、KVM、Libvirt 的议题与当前阶段；这些项目有条目时不得写“未观察到显著动态”。Virtio 正文已有精选点评，不再输出 Virtio 概览。未选入条目时不得推断上游没有活动；采集覆盖情况由系统另行呈现。
+6. {overview_rule}未选入条目时不得推断上游没有活动；采集覆盖情况由系统另行呈现。
 7. 周期措辞必须与报告一致：日报只能写“当日/当天”，周报写“本周”，月报写“本月”，不得混用。
 8. 对 closed/已关闭事项，写明历史影响和本期关闭动作。有修复提交或明确关闭原因时再写处置结果；缺少处置记录时写到“已关闭”即可。
 9. evidence 中 novelty=updated 表示该线程曾进入近期日报。必须结合 PREVIOUS_SUMMARY 与 LATEST 说明“这次新增了什么”，不得原样重复旧结论；novelty=new 才是首次出现。
@@ -84,13 +74,12 @@ _SYSTEM = """你是资深虚拟化内核与云平台技术编辑，熟悉 QEMU�
 {
   "editorial_decision": "selected",
   "headline": "本期最重要的具体变化",
-  "lead_refs": ["本期重点对应的已精选 ref，最多三个"],
-  "overview": {overview_schema},
-{watchlist_schema}{period_analysis_schema}  "sections": {sections_schema}
+  "lead_refs": ["重点对应的已精选 ref，最多三个"],
+{overview_field}{period_analysis_schema}  "sections": {sections_schema}
 }
 
 输出要求：
-- 本次输入的项目为：{project_names}。sections 按此顺序呈现；overview 沿用该顺序并省略 Virtio，其他项目不凭空补写。JSON 示例中的 ref 仅说明格式，实际必须引用输入证据。
+- 本次输入的项目为：{project_names}。sections 按此顺序呈现。JSON 示例中的 ref 仅说明格式，实际必须引用输入证据。
 - items 最多 {item_count} 条，不设下限和项目配额。以运行路径、工程后果和本期增量决定取舍。
 - lead_refs 只引用最终刊登的事项，按对工程人员的重要程度排序，不要求凑满三个。
 - 全部材料均不足以单列时，仅返回 {"editorial_decision":"no_highlights","sections":[],"reviewed_refs":[所有输入 ref]}。不要用这一结果代替证据矛盾或跳过未读材料。
@@ -120,9 +109,12 @@ def system_prompt(period: str, period_key: str,
     return (_SYSTEM.replace("{range}", _RANGE[period])
             .replace("{period}", _PERIOD[period])
             .replace("{item_count}", str(ITEM_LIMIT[period]))
-            .replace("{watchlist_schema}", _WATCHLIST_SCHEMA[period])
             .replace("{period_analysis_schema}", _PERIOD_ANALYSIS_SCHEMA[period])
-            .replace("{overview_schema}", json.dumps(overview, ensure_ascii=False))
+            .replace("{overview_field}", "" if period == "daily" else
+                     '  "overview": ' + json.dumps(overview, ensure_ascii=False) + ',\n')
+            .replace("{overview_rule}", "日报不输出 overview 或 watchlist；重点链接直接指向正文。"
+                     if period == "daily" else "overview 按项目顺序归纳 QEMU、KVM、Libvirt 的议题与当前阶段，"
+                     "不重复 Virtio 正文。有条目时不得写“未观察到显著动态”。")
             .replace("{sections_schema}", json.dumps(sections, ensure_ascii=False))
             .replace("{project_names}", "、".join(name for _key, name in groups) or "无")
             .replace("{period_analysis_requirement}",

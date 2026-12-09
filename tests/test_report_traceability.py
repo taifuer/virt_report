@@ -37,6 +37,36 @@ def _report() -> dict:
     }
 
 
+def test_daily_folds_only_attributed_additional_observations_into_the_item():
+    value = dict(_report(), period="daily", period_key="2026-12-08")
+    value["watchlist"] = [
+        {"ref": "T001", "project": "QEMU", "reason": "解释迁移变化。"},
+        {"ref": "T001", "project": "QEMU", "reason": "4 KiB 配置通过，64 KiB 配置仍挂起。"},
+        {"ref": "T001", "project": "KVM", "reason": "错误项目。"},
+        {"ref": "T999", "project": "QEMU", "reason": "无效引用。"},
+        {"project": "QEMU", "topic": "迁移", "reason": "模糊匹配。"},
+        {"project": "QEMU", "topic": "迁移点评", "reason": "另一组测试使用 T002。"},
+        {"ref": "T001", "reason": "该补丁已合并。"},
+    ]
+    original = deepcopy(value)
+    html = render.render_report_html(Config(), value)
+    assert value == original
+    assert 'href="#overview"' not in html and 'href="#watchlist"' not in html
+    assert '<section class="report-section" id="overview"' not in html and 'id="period-analysis"' not in html
+    assert html.count('id="overview"') == html.count('id="watchlist"') == 1  # old fragments still work
+    item = html.split('class="dyn', 1)[1].split("</article>")[0]
+    assert item.count("解释迁移变化。") == item.count("64 KiB 配置仍挂起。") == 1
+    assert "另一组测试使用" in item and 'href="https://example.org/not-selected"' in item
+    assert not any(text in html for text in ("错误项目。", "无效引用。", "模糊匹配。", "该补丁已合并。"))
+
+
+def test_empty_daily_with_empty_project_buckets_has_no_toc():
+    content = dict(_report(), period="daily", period_key="2026-12-08", generation_status="no_highlights",
+                   sections=[{"key": "qemu", "name": "QEMU", "items": []}], overview=[], watchlist=[])
+    page = render.render_report_html(Config(), content)
+    assert "本期无精选</h2>" in page and "data-report-toc" not in page and 'id="watchlist"' not in page
+
+
 def test_item_anchor_is_canonical_and_independent_of_title_rank_and_ref():
     expected = report_item_anchor("qemu", "https://example.org/first")
     assert expected.startswith("item-")
@@ -100,7 +130,8 @@ def test_original_title_is_visible_under_heading_without_share_controls(period, 
     assert 'data-copy-report-link' not in html and 'item-permalink-row' not in html
     anchor = report_item_anchor('qemu', 'https://example.org/first')
     assert f'id="{anchor}"' in card
-    assert f'href="#{anchor}"' in html  # Overview and progress references remain usable.
+    if period != "daily":
+        assert f'href="#{anchor}"' in html  # Overview and progress references remain usable.
 
 
 @pytest.mark.parametrize('original', [None, '', '迁移点评'])
