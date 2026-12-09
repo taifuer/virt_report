@@ -408,10 +408,11 @@ def test_draft_refresh_preserves_editorial_copy_and_requires_explicit_publish(co
 
 def test_model_proposal_is_bounded_to_originals_and_never_self_publishes(config, monkeypatch):
     from virt_report.summarize import llm_provider
+    monkeypatch.setattr(watch, "SOURCES", (*watch.SOURCES, watch.Source("设备厂商", "https://vendor.example/feed")))
 
     raw = issue()
     material = dict(week=raw["week"], start="2024-12-30", end="2025-01-05", sources=[], recent_events=[],
-                    candidates=[dict(raw["sources"]["a"], id="a", evidence="原文节选", excerpt="原始资料",
+                    candidates=[dict(raw["sources"]["a"], id="a", evidence="原文节选", excerpt="原始资料：设备支持在虚拟机之间切换。" * 4,
                                      previously_cited_url=False, date_basis="发布日期", source_date=raw["sources"]["a"]["date"])])
     result = deepcopy(raw)
     result["follow_up"] = "旧版生成器的建议"

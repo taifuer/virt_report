@@ -59,6 +59,9 @@
     {% if report.editorial_policy %}{{ stats_section }}{% endif %}
     <div class="sources"><strong>数据源</strong>　各条目链接指向原始邮件或 GitLab 讨论；<a href="{{ root }}about.html">采集来源与项目分类</a>可查看当前接入范围。</div>
     {% endif %}
+    {% if report.revision_sources %}<details class="sources"><summary>修订前的条目来源</summary><ul>
+      {% for entry in report.revision_sources %}<li id="{{ entry.anchor }}"><a href="{{ entry.url }}" target="_blank" rel="noopener noreferrer">{{ entry.title }}</a></li>{% endfor %}
+    </ul></details>{% endif %}
   </article>
 </div>
 {% endblock %}

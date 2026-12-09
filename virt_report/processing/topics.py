@@ -630,7 +630,11 @@ def _partition_items(items: list[dict], topic_key: str, reference: datetime) -> 
         items = [item for item in items
                  if item.get("security_type") in {"cve", "defect"}]
     else:
-        items = [item for item in items if item.get("engineering_tier", 1) >= 2]
+        # Preserve actual publication evidence for older titles whose archived
+        # text is inconclusive, without giving maintenance an engineering slot.
+        items = [item for item in items if item.get("engineering_tier", 1) >= 2 or
+                 (item.get("engineering_tier", 1) == 1 and
+                  (item.get("daily_mentions") or item.get("curated_mentions")))]
     cutoff = reference - timedelta(days=14)
 
     def recent(item: dict) -> bool:

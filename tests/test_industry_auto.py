@@ -14,6 +14,7 @@ QUOTE = "The VM device now supports live migration in public preview."
 
 @pytest.fixture
 def cfg(tmp_path, monkeypatch):
+    monkeypatch.setattr(watch, "SOURCES", (*watch.SOURCES, watch.Source("Cloud", "https://cloud.example/feed")))
     monkeypatch.setattr(industry, "BUNDLED", tmp_path / "bundled")
     c = Config(storage=Storage(db_path=tmp_path / "data/db"), render=Render(output_dir=tmp_path / "site"))
     monkeypatch.setattr(cli, "load_config", lambda _: c)
@@ -38,6 +39,30 @@ def point(key="a", **changes):
     return dict(dict(event="device-preview-" + key, title="设备热迁移进入公开预览", date="2025-01-02",
                      refs=[key], paragraphs=[dict(text="该设备已开放热迁移预览。",
                                                    evidence=[dict(ref=key, quote=QUOTE)])]), **changes)
+
+
+def test_draft_and_automatic_writer_receive_identical_sources_and_measure_input(cfg, monkeypatch):
+    from collections import Counter
+    from virt_report import industry_auto as auto
+    rows = [candidate("high", score=10), candidate("low", score=2), candidate("same", url=candidate("high")["url"]),
+            candidate("prior", previously_cited_url=True), candidate("thirdparty", url="https://other.test/a"),
+            candidate("outdated", source_date="2023-12-31"), candidate("title", excerpt="only title")]
+    materials(monkeypatch, rows)
+    material = watch.research()
+    seen = []
+    def writer(config, materials, pool, *args):
+        seen.append(list(pool))
+        return {"lead": "设备热迁移进入预览。", "points": [point("low")]}
+    monkeypatch.setattr(watch, "write_proposal", writer)
+    watch._propose(cfg, material, dict(week=WEEK, published_on="2025-01-06"))
+    assert auto.publish_week(cfg, WEEK)
+    assert seen == [["high", "low"], ["high", "low"]]
+    stats = json.loads((watch.desk_path(cfg, WEEK) / "input-budget.json").read_text())
+    assert Counter({k: v["eligible"] for k, v in stats.items()}) == {"engineering": 1, "observation": 1}
+    assert stats["observation"]["selection_rate"] == 1 and stats["engineering"]["selection_rate"] == 0
+    assert stats["observation"]["writer_pick_rate"] == 1 and not stats["engineering"]["displaced_by_observation"]
+    assert sum(b["token_share"] for b in stats.values()) == pytest.approx(1, abs=0.0001)
+    assert watch.evidence_pool(rows[:2], limit=1).keys() == {"high"}
 
 
 def test_auto_only_admits_proven_items_and_recovers_export_without_regeneration(cfg, monkeypatch):

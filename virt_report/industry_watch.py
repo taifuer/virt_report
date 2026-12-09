@@ -572,8 +572,8 @@ def citation(c: dict) -> dict:
     return source
 
 
-def exclusion(c: dict, start: str, end: str) -> str:
-    """Return a private editorial reason; a dated publisher RSS entry is a primary source."""
+def evidence_problem(c: dict) -> str:
+    """Sufficiency is separate from the publisher, date and history gates."""
     kind, excerpt = c["evidence"], c["excerpt"].strip()
     if kind == "订阅摘要":
         if not (c.get("date_basis") == "发布日期" and c.get("source_date")
@@ -586,12 +586,46 @@ def exclusion(c: dict, start: str, end: str) -> str:
             return "摘要只有标题或缺少可引用的变化"
     elif kind not in {"原文节选", "发布记录原文"} or len(excerpt) < 60:
         return "缺少可引用的官方材料"
+    return ""
+
+
+def exclusion(c: dict, start: str, end: str) -> str:
+    """Every route, including full text and release records, passes the same gates."""
+    if not (any(s.publisher == c["publisher"] and s.allows(c["url"]) for s in SOURCES) or
+            any(d.publisher == c["publisher"] and d.accepts(c["url"]) for d in discovery.DESKS)):
+        return "链接不属于该来源收录的官方渠道"
     if c.get("previously_cited_url"):
         return "往期已刊登"
+    if problem := evidence_problem(c):
+        return problem
+    excerpt = c["excerpt"]
     if _routine_notice(c["title"], c["title"] + " " + excerpt[:1100]):
         return "例行地域、价格或报名通知"
     day = verified_day(c)
     return "" if day and start <= day <= end else "没有本期事件日或发布日期"
+
+
+def _identity(c: dict):
+    identity = source_identity(c["url"]) if c.get("url") else c["id"]
+    # Versioned rows on a shared official changelog may document distinct events.
+    if c.get("date_proof") and discovery.RELEASE.fullmatch(c["title"].split(" · ")[-1]):
+        return identity, c["date"], c["title"]
+    return identity
+
+
+def writer_candidates(config: Config, material: dict, instructions: str) -> tuple[dict, dict]:
+    """One deduplicated, budgeted input set for both editors."""
+    eligible, rejected, seen = [], {}, set()
+    for c in sorted(material["candidates"], key=lambda c: (-c.get("score", 0), -len(c.get("excerpt", "")))):
+        why = exclusion(c, material["start"], material["end"])
+        if not why and _identity(c) in seen:
+            why = "同一公告的重复来源"
+        if why:
+            rejected[c["id"]] = why
+        else:
+            seen.add(_identity(c))
+            eligible.append(c)
+    return proposal_pool(config, material, eligible, instructions), rejected
 
 
 def _card(c: dict) -> dict:
@@ -626,9 +660,7 @@ def evidence_pool(items, limit: int | None = None, *, soft: int = 32768, hard: i
     for row in _reading_order(ranked, lambda c: c["publisher"], lambda c: c.get("score", 0)):
         if limit is not None and len(out) >= limit:
             break
-        identity = (source_identity(row["url"]), row["date"]) if row.get("url") else row["id"]
-        if row.get("date_proof") and discovery.RELEASE.fullmatch(row["title"].split(" · ")[-1]):
-            identity = (identity, row["title"])
+        identity = _identity(row)
         if identity in seen:
             continue
         cost = _input_size(_json(_card(row))) + 1
@@ -693,10 +725,8 @@ def write_proposal(config: Config, material: dict, usable: dict, instructions: s
 
 
 def _propose(config: Config, material: dict, draft: dict) -> dict:
-    usable = proposal_pool(config, material, (c for c in material["candidates"]
-                           if (c["evidence"] in {"原文节选", "发布记录原文", "公告行"}
-                               or not exclusion(c, material["start"], material["end"]))
-                           and (day := verified_day(c)) and material["start"] <= day <= material["end"]))
+    from virt_report.industry_auto import EVIDENCE
+    usable, _ = writer_candidates(config, material, EVIDENCE)
     if not usable:
         raise ValueError("没有已读取原文的候选，不生成模型草稿")
     result = write_proposal(config, material, usable)

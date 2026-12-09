@@ -33,7 +33,7 @@ _PERIPHERAL = re.compile(r"\b(?:stm32\w*|quadspi|m25p80|rock\s*5[ab]|rk3588|xlnx
 _ROUTINE = re.compile(r"\b(?:fix(?:es)? (?:a )?typos?|spelling|whitespace|checkpatch|code formatting|style cleanup|MAINTAINERS|qapi/meson|meeting agenda|conference call|image updates)\b|^\s*(?:\[[^\]]+\]\s*)*(?:tests?/tcg|docs/)|拼写|格式整理", re.I)
 _SOURCE_MIGRATION = re.compile(r"migrat\w* (?:to (?:meson|git|python)|build |(?:the )?CI)|decodetree migration|迁移构建", re.I)
 _MAINTENANCE = re.compile(
-    r"\b(?:docs?/|documentation|README(?:\.rst)?|comments?|test (?:fixture|case|helper|suite|expectation)|"
+    r"\b(?:docs?/|documentation|README(?:\.rst)?|(?<!virtio-)comments?\b|test (?:fixture|case|helper|suite|expectation)|"
     r"unit tests?|build (?:system|script)|meson\.build|rename\b|refactor(?:ing)?\b|(?:local )?variable name|"
     r"add (?:a |an )?(?:regression |unit |q)?tests?\b|tests?/|selftests?:|checkpatch|CI (?:job|script))", re.I)
 _FAULT = re.compile(
@@ -88,7 +88,10 @@ def assess(title: str, opening: str = "", update: str = "", *, reviews: tuple[st
     accounting = any(_RESOURCE_CHARGE.search(p) for p in passages)
     if accounting:
         operations.append("资源核算")
-    maintenance = bool(_ROUTINE.search(title) or _MAINTENANCE.search(title) or _HOUSEKEEPING.search(title))
+    primary = re.split(r"[,;]\s*(?:and\s+)?(?:add|update|include|extend) (?:an? )?(?:regression |unit )?"
+                       r"(?:tests?|documentation|comments?)\b", title, maxsplit=1, flags=re.I)[0]
+    maintenance = bool(_ROUTINE.search(primary) or _MAINTENANCE.search(primary) or _HOUSEKEEPING.search(primary)
+                       or re.search(r"(?:^|:\s+|\]\s+)(?:document|describe|explain)\b", primary, re.I))
     blocker = bool(_COMMON_BLOCKER.search(title + " " + original_prose(opening, 350)))
     if not blocker and (maintenance or _SOURCE_MIGRATION.search(title) or _PERIPHERAL.search(title)):
         return {"tier": 0, "paths": [], "operations": [], "impact": "", "performance": False,
@@ -96,7 +99,7 @@ def assess(title: str, opening: str = "", update: str = "", *, reviews: tuple[st
     # Require the predicate and its object in the same authored passage. A title
     # can identify the subsystem; an unrelated sentence cannot supply the damage.
     server = bool(paths or (operations and _HOST.search(text)) or
-                  re.search(r"\b(?:live migration|migration:|host kernel|QEMU process)\b|热迁移", text, re.I))
+                  re.search(r"\b(?:live migration|migration:|host kernel|host (?:crash|panic)|QEMU process)\b|热迁移", text, re.I))
     clauses = [c for p in passages for c in re.split(r"(?<=[.!?。；;])\s+", p) if c]
     risk = any((_FAULT.search(c) or (_DAMAGE.search(c) and _RESOURCE.search(c)) or
                 _HANDOFF.search(c) or _OPERATION_FAILURE.search(c)) for c in clauses)

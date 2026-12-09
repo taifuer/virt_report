@@ -79,6 +79,26 @@ def visible_report_anchors(content: dict) -> set[str]:
             if (anchor := report_item_anchor(*selected_item_source(item, section, evidence)))}
 
 
+def revision_sources(previous: dict, current: dict) -> list[dict]:
+    """Keep a former permalink useful even when a revised issue drops that story."""
+    evidence = {t.get("ref"): t for t in previous.get("top_threads", [])}
+    old_visible = visible_report_anchors(previous)
+    links = list(previous.get("revision_sources", []))
+    for s in previous.get("sections", []):
+        for i in s.get("items", []):
+            project, url = selected_item_source(i, s, evidence)
+            if report_item_anchor(project, url) in old_visible:
+                links.append(dict(project=project, url=url, title=i.get("title") or url))
+    active = visible_report_anchors(current)
+    result = {}
+    for link in links:
+        url = source_url(link.get("url"))
+        anchor = report_item_anchor(link.get("project"), url)
+        if anchor and anchor not in active:
+            result[anchor] = dict(anchor=anchor, title=link["title"], url=url, project=canonical_project(link["project"]))
+    return list(result.values())
+
+
 def reference_parts(value: object, evidence: dict, selected: dict) -> list[dict]:
     """Tokenize references for autoescaped templates; never produce trusted HTML."""
     text = str(value or "")

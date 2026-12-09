@@ -10,7 +10,7 @@ _ISSUES = {k: re.compile(v, re.I) for k, v in {
     "compatibility": r"compatib|older (?:guest|host|version)|old migration stream|cannot (?:resume|restore|migrate)|ABI break",
     "locking": r"deadlock|lock inversion|lock order|race condition",
     "lifetime": r"use.after.free|double.free|lifetime|prematurely freed|file descriptor leak",
-    "consistency": r"data (?:loss|corruption)|lost writes?|stale (?:mapping|entr)|inconsistent state",
+    "consistency": r"data (?:loss|corruption)|lost writes?|stale (?:mapping|entr)|inconsistent state|drops? (?:the )?pending interrupt",
     "recovery": r"rollback|failure recovery|fails? to (?:resume|restore)|unrecoverable",
 }.items()}
 _RESPONSE = re.compile(r"\b(?:I(?:'ve| have)? |we (?:have )?)?(?:fixed|addressed|corrected|resolved|restored)\b", re.I)
@@ -67,11 +67,15 @@ def extract(items: list[dict], root: dict | None = None) -> dict:
                 if prior and sentence:
                     prior["response"] = card(item, _span(sentence, _ISSUES[kind].search(sentence), 240))
             continue
+        if not hits:
+            match = re.search(r"\b(?:EPT|NPT|GIC|SMMU|VMCS|VMCB|virtqueue|IOVA)\b", body, re.I)
+            if match and re.search(r"\b(?:invalidat\w*|flush\w*|mapp?ing|inject\w*|restore|routing)\b", body, re.I):
+                hits = [("mechanism", match)]
         for kind, match in hits:
             concerns[kind] = {**card(item, _span(body, match, 360)), "issue": kind}
     # Prefer outstanding issues, then recency; do not spend both cards on one reply.
     chosen = {}
-    for entry in sorted(concerns.values(), key=lambda c: ("response" not in c, c["at"]), reverse=True):
+    for entry in sorted(concerns.values(), key=lambda c: (c["issue"] != "mechanism", "response" not in c, c["at"]), reverse=True):
         chosen.setdefault((entry["url"], entry["at"], entry["excerpt"]), entry)
         if len(chosen) == 2:
             break

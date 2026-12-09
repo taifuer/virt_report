@@ -11,7 +11,7 @@ from virt_report.config import Config
 from virt_report.locking import process_lock
 
 log = logging.getLogger(__name__)
-DESK_POLICY_VERSION = 2
+DESK_POLICY_VERSION = 3
 EVIDENCE = """
 这是自动出版的中文资讯。优先交代 CPU、内存、磁盘、网络、GPU 直通和中断路径上的实际变化，
 或启动、迁移、热升级、超分和故障恢复的部署进展。产品明示的能力、开放范围和阶段分别写清；
@@ -55,6 +55,40 @@ def desk_counts(material: dict, usable: dict, rejected: dict, audit: dict) -> di
         counts["considered"] += key in usable
         counts["cited"] += entry["reason"] == "入选"
     return result
+
+
+def budget_counts(rows: list, usable: dict, rejected: dict, audit: dict, *, writer_ran: bool = True) -> dict:
+    """Card tokens are local estimates; selection counts distinct cited sources, not stories."""
+    result = {k: dict(eligible=0, input=0, budget_dropped=0, selected=0, writer_selected=0, input_tokens=0)
+              for k in ("engineering", "observation")}
+    for c in rows:
+        key = c["id"]
+        if key in rejected:
+            continue
+        band = result["engineering" if c.get("score", 0) >= 8 else "observation"]
+        band["eligible"] += 1
+        if key in usable:
+            band["input"] += 1
+            band["input_tokens"] += watch._input_size(watch._json(watch._card(usable[key]))) + 1
+            band["selected"] += audit.get(key, {}).get("reason") == "入选"
+            band["writer_selected"] += bool(audit.get(key, {}).get("writer_selected"))
+        else:
+            band["budget_dropped"] += 1
+    total = sum(b["input_tokens"] for b in result.values())
+    for b in result.values():
+        b["token_share"] = round(b["input_tokens"] / total, 4) if total else None
+        b["selection_rate"] = round(b["selected"] / b["input"], 4) if b["input"] and writer_ran else None
+        b["writer_pick_rate"] = round(b["writer_selected"] / b["input"], 4) if b["input"] and writer_ran else None
+    return result
+
+
+def budget_audit(config: Config, material: dict, usable: dict, rejected: dict, audit: dict, *, writer_ran: bool) -> dict:
+    rows = material["candidates"]
+    counts = budget_counts(rows, usable, rejected, audit, writer_ran=writer_ran)
+    only_high, _ = watch.writer_candidates(config, dict(material, candidates=[
+        c for c in rows if c["id"] not in rejected and c.get("score", 0) >= 8]), EVIDENCE)
+    counts["engineering"]["displaced_by_observation"] = len(only_high.keys() - usable.keys())
+    return counts
 
 
 def _verified_point(point: dict, usable: dict) -> tuple[dict, dict, list]:
@@ -127,13 +161,12 @@ def publish_week(config: Config, week: str, *, stage_revision: bool = False) -> 
             raw.update(published_on=published_on, supersedes_sha256=predecessor)
             material["revision_topics"] = [p["title"] for p in industry.get(config, week)["points"]]
         rows = material["candidates"]
-        rejected = {c["id"]: why for c in rows
-                    if (why := watch.exclusion(c, material["start"], material["end"]))}
-        usable = watch.proposal_pool(config, material, (c for c in rows if c["id"] not in rejected), EVIDENCE)
+        usable, rejected = watch.writer_candidates(config, material, EVIDENCE)
         audit = {c["id"]: dict(publisher=c["publisher"], title=c["title"],
                                reason=rejected.get(c["id"], "未进入输入预算" if c["id"] not in usable else "待选"))
                  for c in rows}
         industry.write_json(base / "selection.json", audit)
+        industry.write_json(base / "input-budget.json", budget_audit(config, material, usable, rejected, audit, writer_ran=False))
         industry.write_json(base / "source-coverage.json", desk_counts(material, usable, rejected, audit))
         if not usable:
             industry.write_json(base / "publication-checks.json", [])
@@ -154,8 +187,17 @@ def publish_week(config: Config, week: str, *, stage_revision: bool = False) -> 
         urls: set[str] = set()
         checks = []
         for i, candidate in enumerate(result["points"], 1):
+            if isinstance(candidate, dict):
+                parts = candidate.get("paragraphs")
+                for field in [candidate, *(parts if isinstance(parts, list) else [])]:
+                    refs = field.get("refs") if isinstance(field, dict) else None
+                    evidence = field.get("evidence") if isinstance(field, dict) else None
+                    ids = [v.get("ref") for v in evidence if isinstance(v, dict)] if isinstance(evidence, list) else []
+                    for key in [*(refs if isinstance(refs, list) else []), *ids]:
+                        if isinstance(key, str) and key in usable:
+                            audit[key]["writer_selected"] = True
             if len(raw["points"]) >= industry.MAX_POINTS:
-                break
+                continue
             try:
                 point, sources, quotes = _verified_point(candidate, usable)
                 # Validate one item before admitting it. A bad item must not veto its neighbours.
@@ -180,6 +222,7 @@ def publish_week(config: Config, week: str, *, stage_revision: bool = False) -> 
         # Do not leak a discarded claim through a model-written lead.
         industry.write_json(base / "publication-checks.json", checks)
         industry.write_json(base / "selection.json", audit)
+        industry.write_json(base / "input-budget.json", budget_audit(config, material, usable, rejected, audit, writer_ran=True))
         industry.write_json(base / "source-coverage.json", desk_counts(material, usable, rejected, audit))
         checkpoint.unlink(missing_ok=True)
         if not raw["points"]:

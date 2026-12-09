@@ -944,12 +944,12 @@ def enrich_architectures(content: dict) -> dict:
 
 
 def candidate_pool(conn: sqlite3.Connection, config: Config, period: str,
-                   period_key: str) -> tuple[list[dict], dict, str, str]:
+                   period_key: str, *, budget: int | None = None) -> tuple[list[dict], dict, str, str]:
     """Shared read-only selection for the publisher and offline before/after audits."""
     start_utc, end_utc = periods.window(period, period_key, config.timezone)
     start_iso, end_iso = _iso(start_utc), _iso(end_utc)
 
-    top_n = TOP_N[period] if TOP_N[period] else config.llm.daily_top_n
+    top_n = budget if budget is not None else TOP_N[period] or config.llm.daily_top_n
     protocol = {s.name for s in config.sources.mailing_lists} & set(VIRTIO_SOURCES)
     members = tuple(m for _, _, sources in projects_for_period(period) for m in sources
                     if m not in VIRTIO_SOURCES or m in protocol)
@@ -1152,6 +1152,11 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
             published = False
     content["published"] = published
     if published:
+        if previous and not fallback:
+            from virt_report.report_links import revision_sources
+            former = revision_sources(json.loads(previous["content_json"]), content)
+            if former:
+                content["revision_sources"] = former
         db.save_report(conn, period, period_key, content, config.timezone,
                        item_count=item_count, model=used_model)
     log.info("%s报 %s 生成完成 (overview=%d, sections=%d, items=%d, model=%s, "
