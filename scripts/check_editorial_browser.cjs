@@ -1,4 +1,4 @@
-/* Opt-in visual acceptance of the editorial layout. All responses are local fixtures. */
+/* Verify the editorial fixture and, when supplied, real offline report exports. */
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -7,6 +7,8 @@ const {execFileSync} = require('node:child_process');
 const {launchBrowser} = require('./browser_runtime.cjs');
 const root = path.resolve(__dirname, '..');
 const shots = process.argv[2] || '/tmp/virt-report-editorial';
+const releases = new Set(process.argv.slice(3));
+for (const file of releases) assert.match(file, /^(daily|weekly|monthly)\/[\dW-]+\.html$/);
 const report = execFileSync(path.join(root, '.venv/bin/python'), ['-c', `
 from virt_report.config import Config
 from virt_report.processing.engineering import POLICY
@@ -41,7 +43,7 @@ async function main() {
         if (url.host !== 'editorial.test') return route.abort();
         const file = url.pathname.slice(1);
         if (file === 'daily/preview.html') return route.fulfill({contentType: 'text/html; charset=utf-8', body: report});
-        if (file === 'index.html' || /^assets\/[\w.-]+$/.test(file)) {
+        if (file === 'index.html' || releases.has(file) || /^assets\/[\w.-]+$/.test(file)) {
           const local = path.join(root, 'site', file);
           if (fs.existsSync(local)) return route.fulfill({path: local});
         }
@@ -79,6 +81,22 @@ async function main() {
         assert.equal(await nav.locator('a[href="' + href + '"]').count(), 1);
       await nav.scrollIntoViewIfNeeded();
       await page.screenshot({path: path.join(shots, size + '-home.png')});
+      for (const file of releases) {
+        assert.equal((await page.goto('https://editorial.test/' + file)).status(), 200);
+        await page.evaluate(() => document.fonts.ready);
+        const items = page.locator('.project-section .dyn');
+        const count = await items.count();
+        const period = file.split('/')[0];
+        assert.ok(count > 0 && count <= {daily: 12, weekly: 16, monthly: 18}[period]);
+        assert.ok(await page.evaluate(() => {
+          const ids = Array.from(document.querySelectorAll('[id]'), n => n.id);
+          return new Set(ids).size === ids.length && document.documentElement.scrollWidth <= innerWidth &&
+            Array.from(document.querySelectorAll('a[href^="#"]')).every(n => document.getElementById(n.hash.slice(1)));
+        }), 'broken anchor, duplicate ID or overflow: ' + file);
+        assert.ok(await page.locator('#highlights .highlight-link').count() > 0);
+        assert.equal(await items.locator('.d-title a[href^="http"]').count(), count);
+        await page.screenshot({path: path.join(shots, size + '-' + period + '.png')});
+      }
       await page.close();
     }
   } finally { await browser.close(); }

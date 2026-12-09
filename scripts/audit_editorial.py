@@ -14,6 +14,15 @@ from virt_report.processing import events, rank
 from virt_report.summarize.report import candidate_pool
 
 
+def annotation_hits(labels: dict, old: list[dict], new: list[dict]) -> dict:
+    """Count labeled subjects at the cutoff; a cross-post counts once."""
+    def normalized(subjects):
+        return {" ".join(s.split()).casefold() for s in subjects}
+    rankings = [normalized(r["title"] for r in rows) for rows in (old, new)]
+    return {group: [len(normalized(subjects) & ranking) for ranking in rankings]
+            for group, subjects in labels.items()}
+
+
 def ranking_delta(old: list[dict], new: list[dict], *, titles: bool) -> dict:
     before = {r["id"]: i for i, r in enumerate(old, 1)}
     after = {r["id"]: i for i, r in enumerate(new, 1)}
@@ -48,16 +57,11 @@ def title_replay(directory: Path, budget: int | None = None, *, titles: bool = F
         return dict(id=r["url"], title=r["subject"], project=r["project"])
     old = [summary(by_id[k]) for k in archive["published_candidates"][:n]]
     new = [summary(r) for r in pool]
-    # Count unique annotated subjects, not repeated copies of a cross-post.
-    def norm(t):
-        return " ".join(t.split()).casefold()
-    def hits(titles, group):
-        return len({norm(t) for t in titles} & {norm(t) for t in labels[group]})
     return dict(evidence="title-only", period=archive["period"], threads=len(rows), budget=n,
                 annotated_classification={k: sum((rank.evaluate({"subject": t}, [])["tier"] >= 2
                    if k == "consider" else rank.evaluate({"subject": t}, [])["tier"] == 0) for t in ts)
                    for k, ts in labels.items()},
-                annotated_top_n={k: [hits([r["title"] for r in pool], k) for pool in (old, new)] for k in labels},
+                annotated_top_n=annotation_hits(labels, old, new),
                 **ranking_delta(old, new, titles=titles))
 
 
@@ -106,6 +110,9 @@ def main() -> None:
                           **ranking_delta(before[:budget], now, titles=args.titles),
                           by_project=dict(Counter(r["project"] for r in rows)),
                           by_impact=dict(Counter(r["engineering"]["reason"] for r in rows)))
+            if (args.period, key) == ("daily", "2026-12-08"):
+                labels = Path(__file__).resolve().parents[1] / "tests/fixtures/editorial_dec08.json"
+                result["annotated_top_n"] = annotation_hits(json.loads(labels.read_text()), before[:budget], now)
             print(json.dumps(result, ensure_ascii=False))
 
 

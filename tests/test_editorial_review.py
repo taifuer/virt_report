@@ -1,9 +1,10 @@
 """Counterexamples for the December review of the engineering policy."""
+import json
 import pytest
 
 from pathlib import Path
 
-from scripts.audit_editorial import title_replay
+from scripts.audit_editorial import annotation_hits, title_replay
 from virt_report import db
 from virt_report.config import Config
 from virt_report.processing import engineering, events, rank, review_context
@@ -163,3 +164,11 @@ def test_later_revision_application_inside_one_mail_thread_is_not_the_openings_p
                  subject="Re: [PATCH v3] Extend queue")
     evidence = review_context.extract([root, same, other])
     assert evidence["latest"]["url"] == same["url"] and "Applied" not in str(evidence)
+
+
+def test_saved_full_archive_baseline_is_not_the_title_projection():
+    directory = Path(__file__).parent / "fixtures"
+    before = json.loads((directory / "editorial_dec08_v1_top34.json").read_text())
+    labels = json.loads((directory / "editorial_dec08.json").read_text())
+    assert len(before) == len({r["id"] for r in before}) == 34
+    assert annotation_hits(labels, before, before + before) == {"consider": [13, 13], "deprioritize": [0, 0]}
