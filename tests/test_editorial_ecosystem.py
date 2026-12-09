@@ -22,6 +22,8 @@ def test_industry_budget_prefers_distinct_engineering_news_to_publisher_quotas()
               industry_watch._score("VMs now available in a new region", "Compute instance launch")]
     assert min(scores[:2]) >= 8 and scores[2] == 0
     assert industry_watch._score("Register now for our vGPU webinar", "Live migration on GPUs") == 0
+    assert industry_watch._score("Amazon EC2 M9i instances enter preview", "Compute instances offer more memory and higher performance.") < 8
+    assert industry_watch._score("New VM option", "Enables cross-zone failover for a single instance.") >= 8
     assert any("nvidia.com/blog/tag/vgpu/" in s.url for s in industry_watch.SOURCES)
     pools = [dict(id=str(i), publisher=v, score=s) for i, (v, s) in
              enumerate(zip(("NVIDIA", "NVIDIA", "Elsewhere"), scores))]

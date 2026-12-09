@@ -187,6 +187,12 @@ _REGIONAL = re.compile(r"now available in |expand(?:s|ed)? to .{0,20}regions?|�
 _NEW_CAPABILITY = re.compile(r"首次支持|首发|新增.{0,16}(?:裸金属|互联|热迁移|卸载)|adds? support for|introduc(?:es|ing)", re.I)
 _PROMOTION = re.compile(r"^(?:register (?:now )?for|last chance to register|限时折扣|报名提醒|培训报名)", re.I)
 _DELIVERY = re.compile(r"\b(?:adds?|introduc\w*|supports?|launch\w*|enabl\w*|releas\w*|preview|generally available|rollout|redeploy\w*|failover)\b|上线|新增|商用|发布|支持|交付|预览|调整|故障切换|公布|接入", re.I)
+_DEPLOYMENT_OBJECT = re.compile(
+    r"\b(?:live (?:migration|update)|(?:zone|VM|instance) failover|cross[- ]zone|interrupt (?:remapping|injection)|"
+    r"(?:device|GPU) assignment|(?:network|storage|I/O) offload|peer[- ]to[- ]peer DMA|guest RDMA|"
+    r"(?:guest|hardware|memory) isolation|nested virtualization|DMA mapping|interrupt delivery|thin provision\w*)\b|"
+    r"热迁移|热升级|跨(?:可用区|区)故障切换|硬件隔离|(?:网络|存储)卸载|设备直通|显存池|节点内.{0,6}全互联|"
+    r"镜像预热|预热镜像|重新部署|按已用块|设备状态保留", re.I)
 
 
 def _routine_notice(title: str, text: str) -> bool:
@@ -201,7 +207,9 @@ def _score(title: str, body: str) -> int:
     scoped = bool(MECHANISM.search(text) or PLATFORM.search(text))
     technical = bool(signals["paths"] or signals["operations"] or ENGINEERING.search(text))
     # Publisher coverage is a discovery obligation, never a per-company publishing quota.
-    if scoped and technical and signals["tier"] and _DELIVERY.search(text):
+    deployment = any(_DELIVERY.search(s) and _DEPLOYMENT_OBJECT.search(s)
+                     for s in re.split(r"[。；;!?]|\.\s+", text))
+    if scoped and technical and (signals["tier"] >= 2 or deployment) and _DELIVERY.search(text):
         return 8 + int(signals["tier"])
     return (3 * bool(MECHANISM.search(title)) + bool(MECHANISM.search(text))
             + 2 * bool(PLATFORM.search(text) and ENGINEERING.search(text)))
