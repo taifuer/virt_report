@@ -131,7 +131,7 @@ def rebuild_threads(conn: sqlite3.Connection) -> int:
         )
         rows = conn.execute(
             "SELECT source,project,thread_root,subject,kind,author,message_id,native_id,created_at,"
-            "activity_at,url,labels,body_excerpt,CASE WHEN source='gitlab' THEN raw_json END AS raw_json "
+            "activity_at,url,labels,body_excerpt,substr(body_text,1,12500) AS body_text,CASE WHEN source='gitlab' THEN raw_json END AS raw_json "
             "FROM items WHERE thread_root IS NOT NULL "
             "ORDER BY source,project,thread_root,created_at"
         )
@@ -173,7 +173,7 @@ def rebuild_threads(conn: sqlite3.Connection) -> int:
                 "salience_score": 0.0, "topic_tag": classify.extract_topic(subject),
                 "summary_cached": None, "url": root_item["url"],
             }
-            thread["salience_score"] = rank.score(thread, items)
+            thread["salience_score"] = rank.score(thread, [root_item, *(i for i in items if i is not root_item)])
             built.append(thread)
 
         conn.execute("DELETE FROM threads")

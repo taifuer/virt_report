@@ -141,6 +141,7 @@ def evidence_cards(period: str, threads_data: list[dict]) -> list[dict]:
             "topic": t.get("topic"), "arch": t.get("architectures"), "change": t.get("category"),
             "state": t.get("state"), "novelty": t.get("novelty"), "SUBJECT": t["subject"],
             "confirmed_status": status_label(t), "period_milestone": t.get("milestone"), "RELEASE": t.get("release_evidence"),
+            "ROLLOUT": t.get("production_evidence"),
             "OPENING": t.get("excerpt"), "LATEST": t.get("latest_excerpt"),
             "REVIEW": t.get("review_excerpt") if t.get("review_excerpt") != t.get("latest_excerpt") else None,
             "DISCUSSION": t.get("discussion_evidence", [])[:2], "APPLICATION": t.get("application_evidence"),
@@ -166,6 +167,8 @@ def build_prompt(period: str, period_key: str, threads_data: list[dict]) -> str:
         f"报告周期：{period_key}（{_RANGE[period]}）",
         f"候选证据：{len(cards)} 张，已按工程影响跨项目遴选，同一系列的修订共用一个候选位置。",
         "请先在内部完成去重、阶段判断和重要性排序，再输出约定 JSON。",
+        "OPENING 是初始设计，DISCUSSION 是有来源的评审；response 是作者针对同一问题的后续回应，有回应的旧异议不写成当前故障。"
+        "LATEST 是最近的实质进展。分别核实应用、合入、发布与生产部署；ROLLOUT 只代表该发言者的部署。",
         "",
     ]
     for card in cards:

@@ -3,14 +3,19 @@ from __future__ import annotations
 
 import math
 
-from . import engineering
-from .architecture import detect_architectures, focus_priority
+from . import engineering, review_context
+from .architecture import evidence_architectures, focus_priority
 
 
-def evaluate(thread: dict, items: list, *, opening: str = "", update: str = "") -> dict:
+def evaluate(thread: dict, items: list, *, evidence: dict | None = None) -> dict:
     title = thread.get("subject") or ""
-    assessment = engineering.assess(title, opening, update)
-    architectures = detect_architectures([title, thread.get("topic_tag"), *[it["subject"] for it in items]])
+    ctx = evidence if evidence is not None else review_context.extract([dict(i) for i in items])
+    opening, update = (ctx[k].get("excerpt", "") for k in ("opening", "latest"))
+    reviews = [r["excerpt"] for r in ctx["reviews"] if not r.get("response")]
+    responses = [r["response"]["excerpt"] for r in ctx["reviews"] if r.get("response")]
+    assessment = engineering.assess(title, opening, update, reviews=tuple(reviews + responses))
+    architectures = evidence_architectures([title, thread.get("topic_tag")],
+        [opening, *[r["excerpt"] for r in ctx["reviews"]], *responses, update])
     tier = assessment["tier"]
     activity = min(0.35, 0.05 * math.log1p(thread.get("message_count", 0))
                    + 0.06 * math.log1p(thread.get("participant_count", 0)))
@@ -25,5 +30,4 @@ def evaluate(thread: dict, items: list, *, opening: str = "", update: str = "") 
 
 def score(thread: dict, items: list) -> float:
     """Score the persistent thread index with the same policy as period-local ranking."""
-    return evaluate(thread, items, opening=items[0]["body_excerpt"] if items else "",
-                    update=items[-1]["body_excerpt"] if len(items) > 1 else "")["score"]
+    return evaluate(thread, items)["score"]

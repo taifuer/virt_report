@@ -38,6 +38,24 @@ def series_key(project: str, subject: str, author: str) -> tuple[str, int] | Non
 
 _PING = re.compile(r"(?:ping|any updates?|gentle reminder|thanks?(?: you)?|\+1|lgtm)[.!?\s]*", re.I)
 _MILESTONE = re.compile(r"^(?:Reviewed|Tested|Acked)-by:|^(?:I(?:'ve| have)? )?(?:applied|pushed|withdrawn|reverted)\b", re.I | re.M)
+_DEPLOYED = re.compile(r"\b(?:we|I) (?:have )?(?:deployed|rolled out) (?:this (?:patch|change|fix|series)|"
+                       r"these patches) (?:to|in|across) our production (?:hosts?|fleet|cluster|servers?)\b"
+                       r"[^.!?\n]{0,90}?\b(?:on (\d{4}-\d\d-\d\d)|today)\b", re.I)
+
+
+def production_evidence(active: list[dict], start: str, end: str) -> dict:
+    """A dated, first-person rollout of this exact change, not 'production-ready' or CI."""
+    for item in reversed(active):
+        if not item.get("author") or not item.get("url"):
+            continue
+        body = original_prose(item.get("body_text") or item.get("body_excerpt") or "", 1800)
+        match = _DEPLOYED.search(body)
+        if match:
+            stamp = item.get("created_at") or ""
+            day = match[1] or stamp[:10]
+            if start[:10] <= day <= end[:10] and day <= stamp[:10] and start <= stamp < end:
+                return dict(statement=match[0], at=stamp, day=day, url=item["url"], author=item["author"])
+    return {}
 
 
 def progress_marker(active: list[dict]) -> tuple[str, bool]:
@@ -116,11 +134,9 @@ def select(rows: list[dict], limit: int, history: dict, *, continuing_limit: int
     def band(r: dict) -> tuple:
         parts = r["engineering"]["parts"]
         a = r["engineering"]
-        milestone = int(bool(r.get("milestone") and a["tier"] >= 2 and (a.get("paths") or a.get("operations"))))
-        # A proven transition on a core path merits a monthly slot alongside
-        # major fixes. A version number, an RFC, or a mailbox ping is not a transition.
-        impact = max(parts["impact"], 300) if period == "monthly" and milestone else parts["impact"]
-        return impact, milestone if period in {"weekly", "monthly"} else 0, parts["operation"], parts["architecture"]
+        stage = {"已应用": 1, "已合并": 2, "已发布": 3, "生产部署": 4}.get(r.get("milestone"), 0)
+        mature = stage if period != "daily" and a["tier"] >= 2 and (a.get("paths") or a.get("operations")) else 0
+        return parts["impact"], mature, parts["operation"], parts["architecture"]
 
     candidates.sort(key=lambda r: (band(r), r["salience_score"], r["last_seen"], r["thread_key"]), reverse=True)
     selected, by_source = [], Counter()

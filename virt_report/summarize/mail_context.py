@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from virt_report.processing.engineering import original_prose
+
 
 _WITHDRAWAL = re.compile(r"\b(?:revert(?:ed)?|unapplied|withdraw(?:n)?|do not merge|drop this)\b", re.I)
 _DISCUSSION = re.compile(
@@ -55,12 +57,13 @@ def excerpt(text: str, limit: int = 600) -> str:
 
 def discussion_evidence(items: list[dict], already_selected: list[dict]) -> list[dict]:
     """Retain at most two substantive middle replies with their exact sources."""
-    candidates = [item for item in items if item not in already_selected
-                  and priority(body(item)) and item.get("url")]
-    candidates.sort(key=lambda item: (priority(body(item)), item.get("activity_at") or
+    candidates = [dict(item, authored=original_prose(body(item), 12500)) for item in items
+                  if item not in already_selected and item.get("url")]
+    candidates = [item for item in candidates if priority(item["authored"])]
+    candidates.sort(key=lambda item: (priority(item["authored"]), item.get("activity_at") or
                                      item.get("created_at") or ""), reverse=True)
     selected = candidates[:2]
     selected.sort(key=lambda item: item.get("activity_at") or item.get("created_at") or "")
-    return [{"excerpt": excerpt(body(item), 400), "url": item["url"],
+    return [{"excerpt": excerpt(item["authored"], 400), "url": item["url"],
              "at": item.get("activity_at") or item.get("created_at") or "",
              "author": item.get("author") or ""} for item in selected]

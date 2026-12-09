@@ -258,7 +258,8 @@ def _thread_context(conn: sqlite3.Connection, row,
     if not items:
         return {"excerpt": "", "latest_excerpt": "", "review_excerpt": "",
                 "state": ""}
-    excerpts = [mail_context.excerpt(mail_context.body(it), excerpt_len) for it in items]
+    ctx = row.get("editorial_context", {}) if isinstance(row, dict) else {}
+    opening, latest = ctx.get("opening", {}), ctx.get("latest", {})
     review_item = next((item for item in reversed(items) if mail_context.has_review(mail_context.body(item))), None)
     try:
         raw = json.loads(items[-1]["raw_json"] or "{}")
@@ -269,15 +270,16 @@ def _thread_context(conn: sqlite3.Connection, row,
     if application:
         state = "applied"
     return {
-        "excerpt": excerpts[0],
+        "excerpt": mail_context.excerpt(opening.get("excerpt") or mail_context.body(items[0]), excerpt_len),
         "message_ids": (sorted({item["message_id"].strip().strip("<>") for item in items})
                         if all(item["source"] == "ml" and item.get("message_id") for item in items) else []),
-        "latest_excerpt": excerpts[-1] if len(excerpts) > 1 else "",
+        "latest_excerpt": (latest.get("excerpt", "")[:excerpt_len] if ctx else
+                           mail_context.excerpt(mail_context.body(items[-1]), excerpt_len) if len(items) > 1 else ""),
         "review_excerpt": mail_context.excerpt(mail_context.body(review_item), excerpt_len) if review_item else "",
-        "discussion_evidence": mail_context.discussion_evidence(
+        "discussion_evidence": ctx.get("reviews") or mail_context.discussion_evidence(
             items, [items[0], items[-1], *([review_item] if review_item else [])]),
-        "opening_at": items[0].get("activity_at") or items[0]["created_at"],
-        "latest_at": items[-1].get("activity_at") or items[-1]["created_at"],
+        "opening_at": opening.get("at") or items[0].get("activity_at") or items[0]["created_at"],
+        "latest_at": latest.get("at", "") if ctx else items[-1].get("activity_at") or items[-1]["created_at"],
         "review_at": (review_item.get("activity_at") or review_item["created_at"]) if review_item else "",
         "state": state,
         "application_evidence": application,
@@ -373,6 +375,7 @@ def _build_threads_data(conn: sqlite3.Connection, rows, excerpt_len: int = 300,
             "previous_report": previous or {},
             "engineering": r.get("engineering", {}), "update_id": r.get("update_id"),
             "milestone": r.get("milestone"), "release_evidence": r.get("release_evidence"),
+            "production_evidence": r.get("production_evidence"),
             "event_key": r.get("event_key"), "related_versions": r.get("related_versions", []),
             "crossposts": r.get("sources", []),
             "message_ids": context.get("message_ids", []),
@@ -955,7 +958,8 @@ def candidate_pool(conn: sqlite3.Connection, config: Config, period: str,
     first_day = start_utc.astimezone(ZoneInfo(config.timezone)).date()
     evidence_rules.attach_release_evidence(rows, config, last_day)
     for row in rows:
-        if (release := row.get("release_evidence")) and release["released_on"] >= first_day.isoformat():
+        if (not row.get("production_evidence") and (release := row.get("release_evidence"))
+                and release["released_on"] >= first_day.isoformat()):
             row["milestone"] = "已发布"
     history = _daily_report_history(conn, period_key) if period == "daily" else {}
     rows, selection = events.select(rows, top_n, history, continuing_limit=DAILY_CONTINUING_LIMIT, period=period)

@@ -111,6 +111,6 @@ def test_monthly_highlights_proven_capability_transitions_not_every_merge_or_ver
     facility["milestone"] = simple["milestone"] = "已合并"
     severe = row("fault", "vhost-net: fix TX stall")
     assert events.select([simple, severe, facility], 1, {}, period="daily")[0][0]["thread_key"] == "fault"
-    assert events.select([simple, severe, facility], 1, {}, period="monthly")[0][0]["thread_key"] == "cap"
+    assert events.select([simple, severe, facility], 1, {}, period="monthly")[0][0]["thread_key"] == "fault"
     del facility["milestone"]
     assert events.select([simple, severe, facility], 1, {}, period="monthly")[0][0]["thread_key"] == "fault"

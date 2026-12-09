@@ -17,7 +17,7 @@ from virt_report.report_links import (
 from . import architecture, category, engineering
 
 
-RULE_VERSION = 10
+RULE_VERSION = 11
 TOPIC_RULES = (
     ("migration", "热迁移", "迁移链路、停机窗口、脏页收敛与跨主机兼容性", (
         "热迁移", "migration", "migrate", "multifd", "postcopy", "precopy", "post-copy", "pre-copy",

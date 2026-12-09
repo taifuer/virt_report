@@ -843,7 +843,7 @@ def _top_threads_in_window(
 ) -> list[dict[str, Any]]:
     # Local import keeps the storage/processing module dependency acyclic.
     from .collectors.base import norm_utc_iso
-    from .processing import classify, events, mail_proof, rank
+    from .processing import classify, events, mail_proof, rank, review_context
 
     if limit == 0:
         return []
@@ -883,8 +883,8 @@ def _top_threads_in_window(
             "url": root_item["url"],
         })
         latest = active[-1]
-        assessment = rank.evaluate(thread, active, opening=root_item.get("body_text") or root_item["body_excerpt"],
-                                   update=latest.get("body_text") or latest["body_excerpt"])
+        thread["editorial_context"] = review_context.extract(context or active, root_item)
+        assessment = rank.evaluate(thread, active, evidence=thread["editorial_context"])
         thread.update(engineering=assessment, salience_score=assessment["score"])
         thread["revision_update"] = (latest.get("body_excerpt") or "")[:320]
         thread["update_id"], thread["has_update"] = events.progress_marker(active)
@@ -907,6 +907,8 @@ def _top_threads_in_window(
             merged = norm_utc_iso(metadata.get("merged_at")) if metadata.get("merged_at") else ""
             if metadata.get("state") == "merged" and merged and start_utc <= merged < end_utc:
                 thread["milestone"] = "已合并"
+        if rollout := events.production_evidence(active, start_utc, end_utc):
+            thread.update(milestone="生产部署", production_evidence=rollout)
         ranked.append(thread)
     ranked.sort(key=lambda row: (-row["salience_score"], -row["message_count"],
                                 row["first_seen"], row["thread_key"]))

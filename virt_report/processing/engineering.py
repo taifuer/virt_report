@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-POLICY = "server-engineering-v1"
+POLICY = "server-engineering-v2"
 ITEM_LIMIT = {"daily": 12, "weekly": 16, "monthly": 18}
 
 
@@ -32,7 +32,25 @@ _HOST = re.compile(r"\b(?:KVM|QEMU|libvirt|kubevirt|hypervisors?|guests?|VMs?|vi
 _PERIPHERAL = re.compile(r"\b(?:stm32\w*|quadspi|m25p80|rock\s*5[ab]|rk3588|xlnx-zcu\d+|aspeed|bmc|microcontroller|avr32|pmbus|ctucan|decodetree)\b|\b(?:board|SoC)[ -](?:emulation|model|support)|开发板|单片机", re.I)
 _ROUTINE = re.compile(r"\b(?:fix(?:es)? (?:a )?typos?|spelling|whitespace|checkpatch|code formatting|style cleanup|MAINTAINERS|qapi/meson|meeting agenda|conference call|image updates)\b|^\s*(?:\[[^\]]+\]\s*)*(?:tests?/tcg|docs/)|拼写|格式整理", re.I)
 _SOURCE_MIGRATION = re.compile(r"migrat\w* (?:to (?:meson|git|python)|build |(?:the )?CI)|decodetree migration|迁移构建", re.I)
-_SEVERE = re.compile(r"\b(?:corrupt\w*|data loss|deadlock\w*|regression|crash\w*|hangs?|stall(?:s|ed)?|spin(?:s|ning)? on|use.after.free|double.free|stale|lost|los(?:e|ing)|leak\w*|rollback|assert(?:ion)?|incompatib\w*|fails? to (?:boot|migrate)|cannot (?:boot|migrate)|flush ordering|isolation (?:failure|violation))\b|\bCVE-\d{4}-\d+|数据损坏|丢失|死锁|卡死|崩溃|隔离失效", re.I)
+_MAINTENANCE = re.compile(
+    r"\b(?:docs?/|documentation|README(?:\.rst)?|comments?|test (?:fixture|case|helper|suite|expectation)|"
+    r"unit tests?|build (?:system|script)|meson\.build|rename\b|refactor(?:ing)?\b|(?:local )?variable name|"
+    r"add (?:a |an )?(?:regression |unit |q)?tests?\b|tests?/|selftests?:|checkpatch|CI (?:job|script))", re.I)
+_FAULT = re.compile(
+    r"\b(?:data loss|(?:data|guest memory|file system|image|state) corruption|corrupt(?:s|ed|ing)? (?:the |guest |disk |host )?"
+    r"(?:data|memory|image|state|file|pages?)|deadlock\w*|lock (?:order )?inversion|livelock|use.after.free|double.free|"
+    r"UAF|crash(?:es|ed)?|kernel panic|hangs?|stall(?:s|ed)?|spin(?:s|ning)? on|fails? to (?:boot|migrate|resume)|"
+    r"(?:cannot|can't) (?:boot|migrate|resume|restore)|flush ordering|isolation (?:failure|violation))\b"
+    r"|数据损坏|死锁|卡死|崩溃|隔离失效", re.I)
+_DAMAGE = re.compile(r"\b(?:stale|duplicate|lost|los(?:e|es|ing)|leak\w*|rollback|assert(?:ion)?|reuse|incompatib\w*)\b", re.I)
+_RESOURCE = re.compile(r"\b(?:ExtINT|IRQs?|interrupts?|entries|buffers?|packets?|writes?|IOVA|mappings?|memslots?|"
+                       r"migration file|file descriptors?|guest pages?|queue descriptors?|net_socket_send|S2 tracking)\b", re.I)
+_CONTRACT = re.compile(r"\b(?:backward[- ]compatib\w*|ABI (?:break|mismatch)|(?:older|previous) (?:versions?|guests?|hosts?|destination)|"
+                       r"incompatib\w* (?:state|stream|format|CPU model)|migration compatib\w*|old migration stream)\b", re.I)
+_UNIMPLEMENTED = re.compile(r"\b(?:discuss|consider|explore|possible support|ideas? for|wish ?list|brainstorm)\b", re.I)
+_OBJECT = re.compile(r"\b(?:queues?|vrings?|descriptors?|state|routing|interrupts?|mappings?|registers?|pages?|"
+                     r"backend|protocol|hotplug|slots?|memory isolation|device assignment|CPU model|firmware)\b", re.I)
+_EFFECT = re.compile(r"\b(?:improv\w*|reduc\w*|restore\w*|eliminat\w*|speed\w*|lower\w*|sav\w*|parallel\w*|avoid\w*|offload\w*)\b|降低|缩短|提升|减少", re.I)
 _METRIC = re.compile(r"\b(?:p(?:95|99|999)|latenc\w*|throughput|iops|downtime|zero.copy|cpu (?:time|usage|cost|overhead)|memory footprint|overcommit\w*|overhead|contention|vm density|batch(?:ing)?|parallel (?:state|queue)|offload\w*)\b|时延|延迟|吞吐|停机时间|密度|卸载|资源超分", re.I)
 _CHANGE = re.compile(r"\b(?:fix\w*|support\w*|enable\w*|add\w*|prevent\w*|wait\w*|preserv\w*|reject\w*|validat\w*|parallel\w*|reset\w*|handshake|restore|compatib\w*|remove\w*|introduc\w*|clear\w*|drop\w*|avoid\w*|reduc\w*|recover\w*)\b|修复|支持|引入|调整|交接|保留|新增|切换", re.I)
 _MEASURED = re.compile(r"\b(?:from\s+\d|by\s+\d|\d+(?:\.\d+)?\s*(?:ns|us|ms|iops|gbps)\b)|\d(?:\.\d+)?\s*%|实测|基线", re.I)
@@ -50,7 +68,8 @@ def original_prose(value: str, limit: int = 900) -> str:
     lines = []
     for line in (value or "")[:3 * limit].splitlines():
         line = line.strip()
-        if line in {"---", "--"} or line.startswith(("diff --git ", "@@ ")):
+        if line in {"---", "--"} or line.startswith(("diff --git ", "@@ ", "-----Original Message-----",
+                                                     "-----BEGIN PGP SIGNATURE", "________________________________")):
             break
         if line and not line.startswith((">", "+", "-")) and not re.match(
                 r"(?:[\w-]+-by:|Cc:|Fixes:|On .+ wrote:|https?://)", line, re.I):
@@ -58,42 +77,50 @@ def original_prose(value: str, limit: int = 900) -> str:
     return " ".join(lines)[:limit]
 
 
-def assess(title: str, opening: str = "", update: str = "") -> dict:
+def assess(title: str, opening: str = "", update: str = "", *, reviews: tuple[str, ...] = ()) -> dict:
     """Separate path, operation and consequence. Architecture and popularity cannot establish value."""
     title = " ".join((title or "").split())
-    text = " ".join((title, original_prose(opening), original_prose(update)))
+    passages = [title, *(original_prose(x) for x in (opening, *reviews, update) if x)]
+    text = " ".join(passages)
     paths = [key for key, pattern in PATHS.items() if pattern.search(text)]
     operations = [key for key, pattern in OPERATIONS.items() if pattern.search(text)
                   and not (key == "迁移" and _SOURCE_MIGRATION.search(title))]
-    accounting = bool(_RESOURCE_CHARGE.search(title))
+    accounting = any(_RESOURCE_CHARGE.search(p) for p in passages)
     if accounting:
         operations.append("资源核算")
-    peripheral = bool(_PERIPHERAL.search(title) or _ROUTINE.search(title) or _SOURCE_MIGRATION.search(title)
-                      or _HOUSEKEEPING.search(title))
-    # A board model mentioned as a reproducer for a shared backend is not a board-only change.
-    shared = any(pattern.search(title) for pattern in PATHS.values())
+    maintenance = bool(_ROUTINE.search(title) or _MAINTENANCE.search(title) or _HOUSEKEEPING.search(title))
     blocker = bool(_COMMON_BLOCKER.search(title + " " + original_prose(opening, 350)))
-    if peripheral and not (blocker or (shared and _SEVERE.search(title))):
+    if not blocker and (maintenance or _SOURCE_MIGRATION.search(title) or _PERIPHERAL.search(title)):
         return {"tier": 0, "paths": [], "operations": [], "impact": "", "performance": False,
-                "reason": "板级模拟或例行维护"}
-    server = bool(paths or _HOST.search(text) or ("迁移" in operations and
-                  re.search(r"\bmigration:|multifd|热迁移|live migration", text, re.I)))
-    risk = bool(_SEVERE.search(text) or _HANDOFF.search(title) or _OPERATION_FAILURE.search(title) or blocker
-                or re.search(r"\b(?:livelock|UAF|data corruption)\b", text, re.I))
-    measure = bool(_METRIC.search(text) and (_CHANGE.search(text) or _MEASURED.search(text)
-                   or re.search(r"\bimprov\w*\b|优化", text, re.I)))
-    if server and risk:
-        tier, impact = 3, "正确性与可靠性"
+                "kind": "maintenance", "reason": "板级模拟或例行维护"}
+    # Require the predicate and its object in the same authored passage. A title
+    # can identify the subsystem; an unrelated sentence cannot supply the damage.
+    server = bool(paths or (operations and _HOST.search(text)) or
+                  re.search(r"\b(?:live migration|migration:|host kernel|QEMU process)\b|热迁移", text, re.I))
+    clauses = [c for p in passages for c in re.split(r"(?<=[.!?。；;])\s+", p) if c]
+    risk = any((_FAULT.search(c) or (_DAMAGE.search(c) and _RESOURCE.search(c)) or
+                _HANDOFF.search(c) or _OPERATION_FAILURE.search(c)) for c in clauses)
+    measure = any(_METRIC.search(c) and (_EFFECT.search(c) or _MEASURED.search(c)) for c in clauses)
+    contract = any(_CONTRACT.search(c) for c in clauses)
+    capability = any((_CAPABILITY.search(c) or ("GPU" in paths and re.search(r"\blive migration\b", c, re.I)))
+                     and _CHANGE.search(c) for c in clauses)
+    # Mere discussion of a possible feature gets no bonus until evidence names a change.
+    concrete = any(not _UNIMPLEMENTED.search(c) and _CHANGE.search(c)
+                   and (_OBJECT.search(c) or _CAPABILITY.search(c) or _HANDOFF.search(c)
+                        or ("GPU" in paths and re.search(r"\blive migration\b", c, re.I))) for c in clauses)
+    if blocker or (server and risk):
+        tier, kind, impact = (3, "compatibility", "迁移与接口兼容性") if contract else (3, "correctness", "正确性与可靠性")
     elif server and (measure or accounting):
-        tier, impact = 3, "性能与资源效率"
-    elif ((paths or (operations and _HOST.search(title))) and _CAPABILITY.search(title) and _CHANGE.search(title)
-          or ("CPU" in paths and _CPU_ABI.search(title))):
-        tier, impact = 3, "虚机接口与运行能力"
-    elif server and (operations or _CHANGE.search(text)):
-        tier, impact = 2, "运行能力与兼容性"
+        tier, kind, impact = 3, "efficiency", "性能与资源效率"
+    elif server and contract:
+        tier, kind, impact = 2, "compatibility", "迁移与接口兼容性"
+    elif server and ((capability and concrete) or _CPU_ABI.search(title)):
+        tier, kind, impact = 3, "capability", "虚机接口与运行能力"
+    elif server and concrete:
+        tier, kind, impact = 2, "capability", "运行路径与设备能力"
     else:
-        tier, impact = 1, ""
-    return {"tier": tier, "paths": paths, "operations": operations, "impact": impact,
+        tier, kind, impact = 1, "unknown", ""
+    return {"tier": tier, "kind": kind, "paths": paths, "operations": operations, "impact": impact,
             "performance": server and measure,
             "reason": impact or "待按原始材料判断"}
 
