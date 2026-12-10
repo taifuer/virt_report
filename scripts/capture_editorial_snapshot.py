@@ -55,7 +55,7 @@ def restore(destination, source):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("mode", choices=("capture", "restore", "list-published"))
+    ap.add_argument("mode", choices=("capture", "restore", "list-published", "corrected-editions"))
     ap.add_argument("db", type=Path)
     ap.add_argument("--source", type=Path)
     args = ap.parse_args()
@@ -66,7 +66,11 @@ if __name__ == "__main__":
     else:
         with closing(db.connect_readonly(args.db)) as conn:
             conn.execute('BEGIN')
-            if args.mode == "list-published":
+            if args.mode == "corrected-editions":
+                rows = conn.execute("""SELECT period_key,content_json FROM reports WHERE
+                    (period='daily' AND period_key='2026-12-09') OR (period='weekly' AND period_key='2026-W49')""")
+                json.dump({key:json.loads(data) for key,data in rows},sys.stdout,ensure_ascii=False)
+            elif args.mode == "list-published":
                 print(json.dumps({p: report_archive.list_reports(conn, p) for p in ("daily", "weekly", "monthly")},
                                  ensure_ascii=False))
             else:

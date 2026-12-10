@@ -269,6 +269,13 @@ def test_independent_hot_unplug_series_survive_real_index_and_render(tmp_path):
     assert "网络发送完成回调" in page and "virtio-net:" in page and "#item-" in page
     assert "virtio-blk:" in blk_page and "网络发送完成回调" not in blk_page
     assert group["items"][0]["url"] == item["url"] and group["items"][0]["report_refs"][0]["period_key"]=="2026-12"
+    # Resolve the rendered link from its real two-level URL, like a browser;
+    # the archive fragment alone also matches a broken /topics/hotplug/monthly/ link.
+    from urllib.parse import urljoin
+    from scripts.refresh_static_presentation import Document
+    href, = [n.attrs["href"] for n in Document(page).nodes if n.tag=="a" and "#item-" in n.attrs.get("href","")]
+    assert urljoin("https://example.org/topics/hotplug/", href) == (
+        "https://example.org/"+group["items"][0]["report_refs"][0]["href"])
 
 
 def test_topic_refresh_reads_legacy_gitlab_observation_without_long_body(tmp_path):

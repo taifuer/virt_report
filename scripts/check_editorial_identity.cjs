@@ -1,10 +1,15 @@
 /* Read the actual public DOM and exercise the filters; never follow external sources. */
 'use strict';
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const {launchBrowser} = require('./browser_runtime.cjs');
 const base = new URL(process.argv[2] || 'http://127.0.0.1:8090');
 if (!['127.0.0.1','localhost','virt.taifua.com'].includes(base.hostname)) throw Error('Unexpected host');
 const baseline = process.argv.includes('--baseline');
+function arg(name) {
+  const i=process.argv.indexOf(name);
+  return i < 0 ? null : process.argv[i+1];
+}
 (async () => {
   const browser = await launchBrowser();
   try {
@@ -20,7 +25,15 @@ const baseline = process.argv.includes('--baseline');
     const all = await cards.evaluateAll(read);
     if (baseline) console.log(JSON.stringify(all));
     if (!baseline) {
-      const proof={daily:{all,bugs:all.filter(c=>c.visible).map(c=>c.source)}};
+      const proof={observedAt:new Date().toISOString(),origin:base.origin,deployedCommit:arg('--deployed-sha'),
+        daily:{all,bugs:all.filter(c=>c.visible).map(c=>c.source)}};
+      const before=arg('--baseline-receipt');
+      if(before) {
+        const original=JSON.parse(fs.readFileSync(before,'utf8'));
+        proof.baselineDaily={commit:'25296a69e15b1bd783818b49e371fc6065d0d555',
+          observedAt:fs.statSync(before).mtime.toISOString(),all:original,
+          bugs:original.filter(c=>c.visible).map(c=>c.source)};
+      }
       for (const pattern of [/vring|virtio.*(?:迁移|migration)/i,/vhost_task_stop/i,/\bPML\b/i,/NBD.*(?:取消|cancel)/i]) {
         const item=all.find(c=>pattern.test(c.title+' '+c.subject));assert.ok(item?.visible, String(pattern));
       }
@@ -67,7 +80,11 @@ const baseline = process.argv.includes('--baseline');
       await link.click();
       const target=page.locator('article.dyn:target');
       assert.equal(await target.locator('.d-title a').getAttribute('href'),source);
-      proof.topic={topicTitle,source,report:page.url(),onTopic,reportTitle:await target.locator('.d-title').innerText()};
+      assert.ok(onTopic.length, 'expected a published summary on the curated topic');
+      const reportSummary=await target.locator('p.d-sum').first().innerText();
+      const normalize=s=>s.replace(/\s+/g,'').trim();
+      assert.equal(normalize(onTopic[0]),normalize(reportSummary),'topic abstract and cited edition differ');
+      proof.topic={topicTitle,source,report:page.url(),onTopic,reportSummary,reportTitle:await target.locator('.d-title').innerText()};
       await visit('/search.html?q=PML&category=bug');
       const originals=page.locator('.search-result-title a');
       const searchLinks=await originals.evaluateAll(nodes=>nodes.map(n=>n.href));

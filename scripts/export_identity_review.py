@@ -53,6 +53,7 @@ if __name__ == "__main__":
     ap.add_argument("--config",required=True,type=Path)
     ap.add_argument("--capture",action="store_true")
     ap.add_argument("--published-index", type=Path, help="Public metadata from capture_editorial_snapshot list-published")
+    ap.add_argument("--corrected-editions", type=Path, help="Export exact already-published corrections including revision times")
     args=ap.parse_args()
     cfg=load_config(args.config)
     if args.capture:
@@ -60,6 +61,12 @@ if __name__ == "__main__":
             capture(conn,args.metadata)
     else:
         catalog = {}
+        corrected = json.loads(args.corrected_editions.read_text()) if args.corrected_editions else {}
+        if args.corrected_editions:
+            for (p,k), digest in EXPECTED.items():
+                if (corrected.get(k, {}).get("editorial_correction", {}).get("previous") != digest
+                        or corrected[k]["period"] != p or corrected[k]["period_key"] != k):
+                    raise ValueError("Published correction does not match the reviewed edition: "+k)
         if args.published_index:
             for p, entries in json.loads(args.published_index.read_text()).items():
                 present = {f.stem for f in (cfg.output_dir/p).glob("*.html")} - {"index"}
@@ -79,7 +86,7 @@ if __name__ == "__main__":
                         if new!=old:
                             target.write_text(new)
                     continue
-                content=(apply(conn,cfg,period,key,True) if (period,key) in EXPECTED else
+                content=corrected.get(key) or (apply(conn,cfg,period,key,True) if (period,key) in EXPECTED else
                          json.loads(db.get_report(conn,period,key)["content_json"]))
                 nav = d["nav"]
                 if catalog:
@@ -87,7 +94,8 @@ if __name__ == "__main__":
                     def neighbor(n):
                         return dict(label=periods.label(period, keys[n]),url=f"{period}/{keys[n]}.html") if 0 <= n < len(keys) else None
                     nav = {"prev":neighbor(keys.index(key)+1), "next":neighbor(keys.index(key)-1)}
-                    next(v for v in catalog[period] if v["period_key"]==key)["headline"] = content["headline"]
+                    row = next(v for v in catalog[period] if v["period_key"]==key)
+                    row.update(headline=content["headline"], generated_at=content["generated_at"])
                 html=render.render_report_html(cfg,enrich_architectures(content),nav)
                 public_pages.write(cfg,target,html)
         if catalog:
@@ -95,4 +103,3 @@ if __name__ == "__main__":
             for p, entries in catalog.items():
                 render.render_archive(cfg,p,entries)
             public_pages.export_discovery(cfg)
-        render.render_industry(cfg)
