@@ -42,14 +42,14 @@ const baseline = process.argv.includes('--baseline');
       assert.match(current,/SIGFPE/); assert.match(current,/进程退出|进程异常退出/);
       assert.ok(!current.includes('主机崩溃'));
       const previous=page.locator('details[id^="revision-"]').first();
-      await previous.locator('summary').click(); assert.match(await previous.innerText(),/主机崩溃/);
+      await previous.locator(':scope > summary').click(); assert.match(await previous.innerText(),/主机崩溃/);
       const inline=page.locator('#period-analysis a').filter({hasText:/^〔\d+〕$/});
       assert.ok(await inline.count());
       proof.weekly={count:await cards.count(),source:await atapi.locator('.d-title a').getAttribute('href'),
         current:await atapi.locator('p.d-sum').allTextContents(),previous:await previous.getAttribute('id'),shortRefs:await inline.count()};
       await visit('/daily/2026-07-15.html');
       const notes=page.locator('details#original-notes');
-      await notes.locator('summary').click();
+      await notes.locator(':scope > summary').click();
       const historic=await notes.innerText();
       assert.match(historic,/virtio-net live TAP migration v18/i);
       assert.match(historic,/x-local-migration-supported/);

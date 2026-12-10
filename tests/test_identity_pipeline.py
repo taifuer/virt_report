@@ -245,3 +245,42 @@ def test_source_actor_is_validated_before_publication(tmp_path):
     assert not error
     assert "虚机中断" in render_report_html(Config(),dict(period="weekly",period_key="2026-W49",
                  label="周报", stats={}, top_threads=cards, sections=accepted["sections"]))
+
+
+def test_independent_hot_unplug_series_survive_real_index_and_render(tmp_path):
+    from virt_report.render import render
+    conn = db.connect(tmp_path/"topics.db")
+    for device, rev in (("net",2),("blk",3)):
+        mail(conn,device,f"[PATCH v{rev}] virtio-{device}: fix use-after-free during hot unplug",
+             f"Fix use-after-free in virtio-{device} on device hot unplug.")
+        conn.execute("UPDATE items SET author=? WHERE native_id=?", (device+"@example.org",device))
+    conn.commit()
+    cards, sections, _ = published(conn)
+    net = next(c for c in cards if "virtio-net" in c["subject"])
+    item = next(i for s in sections for i in s["items"] if i["ref"]==net["ref"])
+    item.update(summary="网络发送完成回调仍持有已释放的网络队列。",impact="影响网络设备热拔。")
+    db.save_report(conn,"monthly","2026-12",dict(period="monthly",period_key="2026-12",label="月报",stats={},
+        sections=[dict(key="qemu",name="QEMU",items=[item])],top_threads=cards),"Asia/Shanghai")
+    topics.refresh_topic_snapshots(conn)
+    group=topics.build_topic_detail(conn,"hotplug",allow_rebuild=False)
+    recent=topics.build_topic_detail(conn,"hotplug",scope="recent",allow_rebuild=False)
+    page=render.render_topic_detail_html(Config(), group)
+    blk_page=render.render_topic_detail_html(Config(), recent)
+    assert "网络发送完成回调" in page and "virtio-net:" in page and "#item-" in page
+    assert "virtio-blk:" in blk_page and "网络发送完成回调" not in blk_page
+    assert group["items"][0]["url"] == item["url"] and group["items"][0]["report_refs"][0]["period_key"]=="2026-12"
+
+
+def test_topic_refresh_reads_legacy_gitlab_observation_without_long_body(tmp_path):
+    conn = db.connect(tmp_path/"gitlab.db")
+    at="2026-12-08T12:15:00Z"
+    db.upsert_item(conn,dict(source="gitlab",project="qemu",native_id="issue:22",thread_root="issue:22",
+        subject="virtio-net: guest hangs on hot unplug", kind="issue", author="Reporter",
+        created_at=at,updated_at=at,activity_at=at,body_excerpt="The guest hangs on hot unplug.",
+        url="https://example.org/issues/22",raw_json={}))
+    conn.execute("UPDATE item_activity_history SET payload_json=json_remove(payload_json,'$.body_text')")
+    conn.commit()
+    rebuild_threads(conn)
+    topics.refresh_topic_snapshots(conn)
+    result=topics.build_topic_detail(conn,"hotplug",scope="recent",allow_rebuild=False)
+    assert any(i["url"].endswith("/22") and i["category"]=="bug" for i in result["items"])

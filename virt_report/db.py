@@ -393,6 +393,9 @@ def _record_item_activity(conn: sqlite3.Connection, item: dict[str, Any], *,
 def _activity_snapshot(row: sqlite3.Row) -> dict[str, Any]:
     """Decode a saved observation; strip mutable content when history is unknown."""
     item = json.loads(row["payload_json"])
+    # Some genuine pre-body-text GitLab observations have an excerpt only.
+    # Never fill an old observation from today's mutable description.
+    item.setdefault("body_text", "")
     item["activity_at"] = row["activity_at"]
     item["history_known"] = bool(row["snapshot_known"])
     item["history_note"] = ""

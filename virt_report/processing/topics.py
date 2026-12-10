@@ -15,7 +15,7 @@ from virt_report.report_links import (
 from . import architecture, category, engineering, events, mail_proof, ownership, revisions, review_context
 
 
-RULE_VERSION = 12
+RULE_VERSION = 13
 TOPIC_RULES = (
     ("migration", "热迁移", "迁移链路、停机窗口、脏页收敛与跨主机兼容性", (
         "热迁移", "migration", "migrate", "multifd", "postcopy", "precopy", "post-copy", "pre-copy",
@@ -362,6 +362,8 @@ def _report_mentions(conn: sqlite3.Connection) -> dict[str, list[dict]]:
                 href = report_item_href(row["period"], row["period_key"], item_project, url)
                 if report_item_anchor(item_project, url) not in visible_anchors:
                     href = href.partition("#")[0]
+                card = evidence.get(item.get("ref")) or {}
+                certified = card.get("category_policy") == engineering.POLICY and source_url(card.get("url")) == url
                 mentions[url].append({
                     "period": row["period"], "period_key": row["period_key"],
                     "generated_at": row["generated_at"],
@@ -369,6 +371,8 @@ def _report_mentions(conn: sqlite3.Connection) -> dict[str, list[dict]]:
                     "href": href,
                     "summary": item.get("summary", "") or "",
                     "impact": item.get("impact", "") or "",
+                    **({"verified_category":card["category"], "verified_project":card.get("software_project")}
+                       if certified and card.get("category") else {}),
                 })
     for values in mentions.values():
         values.sort(key=lambda item: item["generated_at"], reverse=True)
@@ -433,14 +437,13 @@ def _summary_is_usable(summary: str) -> bool:
 
 
 def _apply_report_evidence(item: dict, name: str, mentions: list[dict]) -> None:
+    mentions = [v for v in mentions if v.get("url") == item.get("url")]
     mentions.sort(key=lambda value: value.get("generated_at") or "", reverse=True)
     curated = [mention for mention in mentions
                if mention["period"] in {"weekly", "monthly"}]
     daily = [mention for mention in mentions if mention["period"] == "daily"]
-    current = [mention for mention in mentions
-               if mention.get("url") == item.get("url")]
     preferred = next(
-        (mention for mention in (current + curated + daily)
+        (mention for mention in (curated + daily)
          if _summary_is_usable(mention.get("summary", ""))),
         None,
     )
@@ -452,7 +455,7 @@ def _apply_report_evidence(item: dict, name: str, mentions: list[dict]) -> None:
     item["impact"] = preferred.get("impact", "") if preferred else ""
     item["report_refs"] = []
     seen_reports = set()
-    for mention in curated or daily:
+    for mention in ([preferred] if preferred else []) + (curated or daily):
         identity = (mention["period"], mention["period_key"])
         if identity in seen_reports or not mention.get("href"):
             continue
@@ -524,6 +527,12 @@ def _load_topic_items(conn: sqlite3.Connection, topic_key: str, name: str,
         item["category_label"] = category.category_label(item.get("category"))
         item["time"] = (item.get("activity_at") or "")[:10]
         mentions = report_mentions.get(item.get("url"), [])
+        certified = next((m for m in mentions if m.get("verified_category")), None)
+        if certified:
+            item["category"] = certified["verified_category"]
+            item["category_label"] = category.category_label(item["category"])
+            if project := certified.get("verified_project"):
+                item["project"] = _PROJECT_LABELS.get(project, project)
         item["report_mentions"] = list(mentions)
         items.append(item)
     items = _merge_series(items, name)
