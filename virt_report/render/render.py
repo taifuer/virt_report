@@ -146,7 +146,7 @@ def export_brand_assets(output_dir: Path) -> None:
     """Copy canonical shared assets into a static site export."""
     assets_out = output_dir / "assets"
     assets_out.mkdir(parents=True, exist_ok=True)
-    for filename in STATIC_ASSET_NAMES + SEARCH_ASSET_NAMES:
+    for filename in (*STATIC_ASSET_NAMES, *SEARCH_ASSET_NAMES, "report-history.js"):
         shutil.copyfile(ASSETS_DIR / filename, assets_out / filename)
     output_dir.mkdir(parents=True, exist_ok=True)
     for filename in FAVICON_ASSET_NAMES:
@@ -258,8 +258,27 @@ def render_report(config: Config, content: dict, nav: dict | None = None) -> Pat
     html = render_report_html(config, content, nav)
     out = Path(config.output_dir) / content["period"] / f"{content['period_key']}.html"
     out.parent.mkdir(parents=True, exist_ok=True)
+    history = out.parent / "history" / out.name
+    history_html = render_report_history_html(config, content)
+    if history_html is not None:
+        public_pages.write(config, history, history_html)
+    else:
+        history.unlink(missing_ok=True)
     public_pages.write(config, out, html)
     return out
+
+
+def render_report_history_html(config: Config, content: dict) -> str | None:
+    """Render only the archived reader copy, on a separate, unlisted page."""
+    editions = content.get("edition_history") or []
+    former_sources = content.get("revision_sources") or []
+    if content.get("fallback") or not (editions or former_sources):
+        return None
+    key = content["period_key"]
+    return _env().get_template("report_history.html").render(
+        site_name=config.name, root="../../", key=key, label=periods.label(content["period"], key),
+        editions=editions, former_sources=former_sources,
+    )
 
 
 def render_report_html(config: Config, content: dict, nav: dict | None = None) -> str:

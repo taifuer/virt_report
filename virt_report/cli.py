@@ -197,6 +197,7 @@ def _render_index(config: Config, conn) -> None:
             (config.output_dir / row["period"] / f"{row['period_key']}.html").unlink(
                 missing_ok=True
             )
+            (config.output_dir / row["period"] / "history" / f"{row['period_key']}.html").unlink(missing_ok=True)
             continue
         content = report.enrich_architectures(raw_content)
         render.render_report(

@@ -7,6 +7,8 @@ import pytest
 
 from virt_report import db, server
 from virt_report.config import Config, Storage
+from virt_report.render import public_pages, render
+from virt_report.report_links import report_item_anchor, revision_sources
 
 
 @pytest.fixture
@@ -35,6 +37,58 @@ def _request(handler_type, path="/"):
 
 def _forbidden(*_args, **_kwargs):
     pytest.fail("Warm web requests must not initialize or migrate the database")
+
+
+@pytest.mark.parametrize(("period", "key"), [
+    ("daily", "2026-12-09"), ("weekly", "2026-W49"), ("monthly", "2026-11"),
+])
+def test_revision_bookmarks_are_separate_from_current_report(web_database, tmp_path, period, key):
+    config, conn = web_database
+    config.render.output_dir = tmp_path / "site"
+    config.render.site_url = "https://site.example"
+    handler = server.make_handler(config, _database_initialized=True)
+    path = f"/{period}/{key}.html"
+    archive_path = f"/{period}/history/{key}.html"
+
+    def edition(title, url):
+        return dict(period=period, period_key=key, label=key, stats={}, sections=[
+            {"key": "qemu", "name": "QEMU", "items": [{"title": title, "url": url}]},
+        ])
+
+    old_url, new_url = "https://example.org/old-mail", "https://example.org/new-mail"
+    old, new = edition("已撤下的条目", old_url), edition("本期条目", new_url)
+    db.save_report(conn, period, key, old, config.timezone)
+    assert _request(handler, archive_path)[0] == 404
+    assert "report-history.js" not in _request(handler, path)[1]
+    new["revision_sources"] = revision_sources(old, new)
+    db.save_report(conn, period, key, new, config.timezone)
+    saved = json.loads(db.get_report(conn, period, key)["content_json"])
+    [version] = saved["edition_history"]
+    report_file = render.render_report(config, saved)
+    archive_file = report_file.parent / "history" / report_file.name
+    status, current = _request(handler, path)
+    assert status == 200
+    removed_id = report_item_anchor("qemu", old_url)
+    current_id = report_item_anchor("qemu", new_url)
+    for body in (current, report_file.read_text()):
+        assert all(text not in body for text in ("上一版", "修订前的条目来源", "已撤下的条目", old_url))
+        assert new_url in body and body.count(f'id="{current_id}"') == 1
+        for fragment in (removed_id, "revision-" + version["digest"]):
+            assert body.count(f'id="{fragment}"') == 1
+            assert f'href="history/{key}.html#{fragment}"' in body
+        assert 'href="history/' + key + '.html#' + current_id not in body
+    status, archived = _request(handler, archive_path)
+    assert status == 200
+    for body in (archived, archive_file.read_text()):
+        assert 'content="noindex, nofollow"' in body
+        assert f'id="{removed_id}"' in body and f'id="revision-{version["digest"]}"' in body
+        assert "已撤下的条目" in body and old_url in body and new_url not in body
+        assert f'href="../{key}.html"' in body
+    public_pages.export_discovery(config)
+    sitemap = (config.output_dir / "sitemap.xml").read_text()
+    assert path in sitemap and archive_path not in sitemap
+    render.render_report(config, old)
+    assert not archive_file.exists()
 
 
 def test_readonly_connection_does_not_initialize_or_create_files(tmp_path, monkeypatch):

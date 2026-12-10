@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ label }} · 历史稿 - virt-report{% endblock %}
+{% block head_extra %}<meta name="robots" content="noindex, nofollow"><style>.archived-record:not(:target){display:none}.archived-record{scroll-margin-top:calc(var(--site-header-height,64px) + 16px)}</style>{% endblock %}
+{% block nav_home %}{% endblock %}
+{% block nav_reports %}on{% endblock %}
+{% block content %}
+<article class="post">
+  <header><h1>{{ label }} · 历史稿</h1><p><a href="../{{ key }}.html">返回本期报告</a></p></header>
+  {% for v in editions %}<section class="archived-record" id="revision-{{ v.digest }}">
+    <h2>{{ v.edition.headline or label }}</h2>
+    {% for o in v.edition.overview %}<p>{{ o.project }}：{{ o.summary }}</p>{% endfor %}
+    {% for w in v.edition.watchlist %}<p>{{ w.topic }}：{{ w.reason }}</p>{% endfor %}
+    {% for p in v.edition.progress %}<p>{{ p.topic }}：{{ p.progress }} {{ p.unresolved }}</p>{% endfor %}
+    {% for i in v.edition["items"] %}<article><h3>{{ i.project }} · <a href="{{ i.url }}">{{ i.title }}</a></h3><p>{{ i.original_title }} · {{ i.status }} · {{ i.time }}</p><p>{{ i.summary }}</p>{% if i.impact %}<p>影响：{{ i.impact }}</p>{% endif %}</article>{% endfor %}
+    {% if v.edition.sources %}<details><summary>原版引用</summary>{% for c in v.edition.sources %}<p>{{ c.ref }} · <a href="{{ c.url }}">{{ c.title }}</a></p>{% endfor %}</details>{% endif %}
+  </section>{% endfor %}
+  {% for entry in former_sources %}<section class="archived-record" id="{{ entry.anchor }}">
+    <h2>{{ entry.title }}</h2><p>此条目已从当前报告移出。<a href="{{ entry.url }}" target="_blank" rel="noopener noreferrer">阅读原始来源</a></p>
+  </section>{% endfor %}
+</article>
+{% endblock %}

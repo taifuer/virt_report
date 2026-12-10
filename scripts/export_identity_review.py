@@ -60,6 +60,7 @@ if __name__ == "__main__":
         with db.connect_readonly(args.db) as conn:
             capture(conn,args.metadata)
     else:
+        render.export_brand_assets(cfg.output_dir)
         catalog = {}
         corrected = json.loads(args.corrected_editions.read_text()) if args.corrected_editions else {}
         if args.corrected_editions:
@@ -96,8 +97,7 @@ if __name__ == "__main__":
                     nav = {"prev":neighbor(keys.index(key)+1), "next":neighbor(keys.index(key)-1)}
                     row = next(v for v in catalog[period] if v["period_key"]==key)
                     row.update(headline=content["headline"], generated_at=content["generated_at"])
-                html=render.render_report_html(cfg,enrich_architectures(content),nav)
-                public_pages.write(cfg,target,html)
+                render.render_report(cfg,enrich_architectures(content),nav)
         if catalog:
             render.render_index(cfg,render.build_home_context(catalog["daily"],catalog["weekly"],catalog["monthly"],cfg.timezone,conn=conn))
             for p, entries in catalog.items():

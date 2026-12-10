@@ -7,7 +7,7 @@ from virt_report import db
 from virt_report.config import Config
 from virt_report.processing import engineering, topics
 from virt_report.processing.threads import rebuild_threads
-from virt_report.render.render import render_report_html
+from virt_report.render.render import render_report_history_html, render_report_html
 from virt_report.summarize import evidence, prompts, report
 
 
@@ -218,7 +218,10 @@ def test_overwrite_keeps_old_edition_and_unique_observation(tmp_path):
     saved = json.loads(db.get_report(conn,"daily",old["period_key"])["content_json"])
     assert len(saved["edition_history"]) == 1
     html = render_report_html(Config(),saved)
-    assert all(s in html for s in ("revision-"+version["digest"],"原来的实验条件","评审中","x-local-migration-supported","新的结论"))
+    assert "新的结论" in html and "revision-"+version["digest"] in html
+    archive = render_report_history_html(Config(), saved)
+    for text in ("原来的实验条件", "评审中", "x-local-migration-supported"):
+        assert text not in html and text in archive
 
 
 def test_priority_has_a_published_alternative_after_the_real_size_limit():

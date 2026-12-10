@@ -26,6 +26,7 @@ from virt_report.summarize import periods
 
 log = logging.getLogger(__name__)
 _REPORT_ROUTE = re.compile(r"^/(daily|weekly|monthly)/([^/]+?)(?:\.html)?$")
+_REPORT_HISTORY_ROUTE = re.compile(r"^/(daily|weekly|monthly)/history/(\d{4}-(?:W\d{2}|\d{2}(?:-\d{2})?))\.html$")
 _ARCHIVE_ROUTE = re.compile(r"^/(daily|weekly|monthly)(?:/|/index\.html)?$")
 _TOPIC_ROUTE = re.compile(r"^/topics/([a-z-]+)(?:/(?:index\.html)?|\.html)?$")
 _MECHANISM_ROUTE = re.compile(r"^/mechanisms/([a-z0-9-]+)\.html$")
@@ -191,6 +192,7 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
         "/assets/site.css": ("site.css", "text/css; charset=utf-8"),
         "/assets/site.js": ("site.js", "text/javascript; charset=utf-8"),
         "/assets/home-calendar.js": ("home-calendar.js", "text/javascript; charset=utf-8"),
+        "/assets/report-history.js": ("report-history.js", "text/javascript; charset=utf-8"),
         **{f"/assets/{name}": (name, {
             ".css": "text/css; charset=utf-8",
             ".js": "text/javascript; charset=utf-8",
@@ -602,6 +604,14 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
                         config, _index_context(conn, config.timezone)
                     )
                 self._send(200, html, head_only)
+                return
+
+            history_match = _REPORT_HISTORY_ROUTE.fullmatch(path)
+            if history_match:
+                with closing(open_database()) as conn:
+                    content = _published_content(db.get_report(conn, *history_match.groups()))
+                html = render.render_report_history_html(config, content) if content else None
+                self._send(200 if html is not None else 404, html or "", head_only)
                 return
 
             report_match = _REPORT_ROUTE.fullmatch(path)

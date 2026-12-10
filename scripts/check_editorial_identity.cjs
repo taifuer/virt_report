@@ -54,12 +54,17 @@ function arg(name) {
       const current=await atapi.innerText();
       assert.match(current,/SIGFPE/); assert.match(current,/进程退出|进程异常退出/);
       assert.ok(!current.includes('主机崩溃'));
-      const previous=page.locator('details[id^="revision-"]').first();
-      await previous.locator(':scope > summary').click(); assert.match(await previous.innerText(),/主机崩溃/);
+      const bookmark=page.locator('a.report-history-link[id^="revision-"]').first();
+      assert.ok(!(await bookmark.isVisible()));
+      assert.ok(!(await page.locator('main').innerText()).includes('主机崩溃'));
+      const previousId=await bookmark.getAttribute('id');
       const inline=page.locator('#period-analysis a').filter({hasText:/^〔\d+〕$/});
       assert.ok(await inline.count());
       proof.weekly={count:await cards.count(),source:await atapi.locator('.d-title a').getAttribute('href'),
-        current:await atapi.locator('p.d-sum').allTextContents(),previous:await previous.getAttribute('id'),shortRefs:await inline.count()};
+        current:await atapi.locator('p.d-sum').allTextContents(),previous:previousId,shortRefs:await inline.count()};
+      await page.goto(new URL('/weekly/2026-W49.html#'+previousId,base).href);
+      await page.waitForURL(url=>url.pathname==='/weekly/history/2026-W49.html' && url.hash==='#'+previousId);
+      assert.match(await page.locator('.archived-record:target').innerText(),/主机崩溃/);
       await visit('/daily/2026-07-15.html');
       const notes=page.locator('details#original-notes');
       await notes.locator(':scope > summary').click();

@@ -1,7 +1,12 @@
 {% extends "base.html" %}
 {% from "_report_text.html" import reference_text %}
+{% set has_history = report.edition_history or report.revision_sources %}
+{% macro archived_link(fragment) -%}
+<a class="report-history-link" id="{{ fragment }}" href="history/{{ report.period_key }}.html#{{ fragment }}">打开此链接对应的历史内容</a>
+{%- endmacro %}
 {% block title %}{{ report.label }}{% if report.period=="daily" %} 日报{% elif report.period=="weekly" %}周报{% else %}月报{% endif %} - virt-report{% endblock %}
 {% block description %}{{ report.label }} QEMU、KVM、Libvirt 社区技术动态与补丁讨论摘要。{% endblock %}
+{% block head_extra %}{% if has_history %}<style>.report-history-link:not(:target){display:none}</style>{% endif %}{% endblock %}
 {% block nav_home %}{% endblock %}
 {% block nav_reports %}on{% endblock %}
 {% block nav_daily %}{% if report.period == 'daily' %}on{% endif %}{% endblock %}
@@ -71,17 +76,9 @@
     <div class="sources"><strong>数据源</strong>　各条目链接指向原始邮件或 GitLab 讨论；<a href="{{ root }}about.html">采集来源与项目分类</a>可查看当前接入范围。</div>
     {% endif %}
     {% include "_original_report_notes.html" %}
-    {% for v in report.edition_history %}<details class="sources" id="revision-{{ v.digest }}"><summary>上一版 · {{ v.original_at }}（{{ v.replaced_at }} 修订；新增 {{ v.added }}、移出 {{ v.removed }}、修改 {{ v.updated }}）</summary>
-      <div><a href="#revision-{{ v.digest }}">此版链接</a><p>{{ v.edition.headline }}</p>
-      {% for o in v.edition.overview %}<p>{{ o.project }}：{{ o.summary }}</p>{% endfor %}
-      {% for w in v.edition.watchlist %}<p>{{ w.topic }}：{{ w.reason }}</p>{% endfor %}
-      {% for p in v.edition.progress %}<p>{{ p.topic }}：{{ p.progress }} {{ p.unresolved }}</p>{% endfor %}
-      {% for i in v.edition["items"] %}<article><h3>{{ i.project }} · <a href="{{ i.url }}">{{ i.title }}</a></h3><p>{{ i.original_title }} · {{ i.status }} · {{ i.time }}</p><p>{{ i.summary }}</p>{% if i.impact %}<p>影响：{{ i.impact }}</p>{% endif %}</article>{% endfor %}
-      {% if v.edition.sources %}<details><summary>原版引用</summary>{% for c in v.edition.sources %}<p>{{ c.ref }} · <a href="{{ c.url }}">{{ c.title }}</a></p>{% endfor %}</details>{% endif %}</div>
-    </details>{% endfor %}
-    {% if report.revision_sources %}<details class="sources"><summary>修订前的条目来源</summary><ul>
-      {% for entry in report.revision_sources %}<li id="{{ entry.anchor }}"><a href="{{ entry.url }}" target="_blank" rel="noopener noreferrer">{{ entry.title }}</a></li>{% endfor %}
-    </ul></details>{% endif %}
   </article>
 </div>
+{% for v in report.edition_history %}{{ archived_link("revision-" ~ v.digest) }}{% endfor %}
+{% for entry in report.revision_sources %}{{ archived_link(entry.anchor) }}{% endfor %}
 {% endblock %}
+{% block scripts %}{% if has_history %}<script defer src="{{ root }}assets/report-history.js"></script>{% endif %}{% endblock %}
