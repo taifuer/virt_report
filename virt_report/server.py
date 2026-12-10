@@ -104,7 +104,7 @@ def _index_context(conn, timezone: str = "Asia/Shanghai") -> dict:
     reports = {period: _list_reports(conn, period)
                for period in ("daily", "weekly", "monthly")}
     context = render.build_home_context(
-        reports["daily"], reports["weekly"], reports["monthly"], timezone,
+        reports["daily"], reports["weekly"], reports["monthly"], timezone, conn=conn,
     )
     context["generation_states"] = {
         period: _generation_states(conn, period, reports[period])[:1]

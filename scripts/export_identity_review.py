@@ -99,7 +99,7 @@ if __name__ == "__main__":
                 html=render.render_report_html(cfg,enrich_architectures(content),nav)
                 public_pages.write(cfg,target,html)
         if catalog:
-            render.render_index(cfg,render.build_home_context(catalog["daily"],catalog["weekly"],catalog["monthly"],cfg.timezone))
+            render.render_index(cfg,render.build_home_context(catalog["daily"],catalog["weekly"],catalog["monthly"],cfg.timezone,conn=conn))
             for p, entries in catalog.items():
                 render.render_archive(cfg,p,entries)
             public_pages.export_discovery(cfg)

@@ -120,7 +120,7 @@ def _render_index(config: Config, conn) -> None:
     render.export_brand_assets(config.output_dir)
     ctx = render.build_home_context(
         _list_reports(conn, "daily"), _list_reports(conn, "weekly"),
-        _list_reports(conn, "monthly"), config.timezone,
+        _list_reports(conn, "monthly"), config.timezone, conn=conn,
     )
     source_health = []
     for source, project, label in (

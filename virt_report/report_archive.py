@@ -2,6 +2,11 @@
 from __future__ import annotations
 
 import json
+import re
+import sqlite3
+
+from virt_report.report_links import canonical_project
+from virt_report.report_projects import REPORT_PROJECTS
 from virt_report.summarize import periods
 
 # Keep JSON parsing inside SQLite for archive/navigation queries. CASE guards
@@ -39,6 +44,78 @@ def list_reports(conn, period: str) -> list[dict]:
         item["headline"] = json.loads(row["headline_json"])
         result.append(item)
     return result
+
+
+_PROJECT_NAMES = {key: name for key, name, _ in REPORT_PROJECTS}
+# "virtio" at the start of a title often names a QEMU device, not the protocol project.
+_NAMED_HEADLINE = re.compile(r"(?<![a-z0-9_])(?:QEMU|KVM|Libvirt)(?![a-z0-9_])", re.I)
+
+
+def _with_owner(name: str, text: str) -> str:
+    return text if re.match(re.escape(name) + r"(?![a-z0-9_])", text, re.I) else f"{name}：{text}"
+
+
+def _lead_preview(headline: str, leads: list, items: list, sources: list) -> str:
+    """Use the published lead's own title and owner, never prefix an unrelated headline."""
+    cards = {ref: owner for ref, owner in sources if isinstance(ref, str)}
+    lead_order = {ref: index for index, ref in enumerate(leads) if isinstance(ref, str)}
+    headline = headline.strip()
+    owners = set()
+    matches = []
+    for ref, title, section in items:
+        if not isinstance(title, str) or not title.strip() or (ref is not None and not isinstance(ref, str)):
+            owners.add(None)
+            continue
+        if (lead_order and ref not in lead_order) or (cards and ref not in cards):
+            owners.add(None)
+            continue
+        owner = cards.get(ref, section)  # old editions may only have section ownership
+        name = _PROJECT_NAMES.get(canonical_project(owner))
+        owners.add(name)
+        if not name:
+            continue
+        title = title.strip()
+        if lead_order or title.rstrip("。") == headline.rstrip("。"):
+            matches.append((lead_order.get(ref, 0), _with_owner(name, title)))
+    if not lead_order and len(owners) == 1 and None not in owners and headline:
+        return _with_owner(owners.pop(), headline)
+    # Legacy multi-project prose has no implied first project. Never promote an
+    # unrelated high-ranked candidate or infer ownership from a device name.
+    if not lead_order and len({text for _, text in matches}) > 1:
+        return ""
+    return min(matches)[-1] if matches else ""
+
+
+def home_card_previews(conn: sqlite3.Connection, cards: dict[str, list]) -> dict[tuple[str, str], str]:
+    """Resolve unscoped headlines on visible cards only, without fetching report bodies or past editions."""
+    wanted = [(period, row["period_key"], row["generated_at"], row["headline"])
+              for period, rows in cards.items() for row in rows
+              if row.get("item_count") and isinstance(row.get("headline"), str)
+              and not _NAMED_HEADLINE.search(row["headline"])]
+    if not wanted:
+        return {}
+    placeholders = ",".join("(?,?,?,?)" for _ in wanted)
+    rows = conn.execute(f"""
+        WITH wanted(period,period_key,generated_at,headline) AS (VALUES {placeholders})
+        SELECT period, period_key, headline,
+          CASE WHEN json_type(content_json,'$.lead_refs')='array'
+               THEN json_extract(content_json,'$.lead_refs') ELSE '[]' END AS leads,
+          (SELECT json_group_array(json_array(json_extract(i.value,'$.ref'), json_extract(i.value,'$.title'),
+                       coalesce(json_extract(s.value,'$.key'), json_extract(s.value,'$.name'))))
+             FROM json_each(content_json,'$.sections') s, json_each(s.value,'$.items') i
+            WHERE s.type='object' AND i.type='object') AS items,
+          (SELECT json_group_array(json_array(json_extract(t.value,'$.ref'),
+                       coalesce(nullif(json_extract(t.value,'$.software_project'),''), json_extract(t.value,'$.project'))))
+             FROM json_each(content_json,'$.top_threads') t WHERE t.type='object') AS sources
+        FROM wanted JOIN reports USING(period, period_key, generated_at)
+        WHERE ({PUBLISHED_REPORT_SQL}) AND json_extract(content_json,'$.headline')=wanted.headline
+        """, tuple(value for entry in wanted for value in entry))
+    previews = {}
+    for row in rows:
+        preview = _lead_preview(row["headline"], *(json.loads(row[field]) for field in ("leads", "items", "sources")))
+        if preview:
+            previews[row["period"], row["period_key"]] = preview
+    return previews
 
 
 def navigation(conn, period: str, key: str) -> dict:

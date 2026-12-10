@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import shutil
+import sqlite3
 from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -15,6 +16,7 @@ from zoneinfo import ZoneInfo
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from virt_report.config import Config
+from virt_report.report_archive import home_card_previews
 from virt_report.report_links import prepare_report_links
 from virt_report.report_projects import reconcile_overview
 from virt_report.render.calendar import build_archive_index, build_archive_views
@@ -160,7 +162,7 @@ def limit_home_reports(period: str, reports: list[dict]) -> list[dict]:
 
 
 def build_home_context(daily: list[dict], weekly: list[dict], monthly: list[dict],
-                       timezone: str = "Asia/Shanghai") -> dict:
+                       timezone: str = "Asia/Shanghai", *, conn: sqlite3.Connection | None = None) -> dict:
     """Keep complete calendar indexes separate from the recent report cards."""
     archive = build_archive_index(
         [item["period_key"] for item in daily],
@@ -176,6 +178,11 @@ def build_home_context(daily: list[dict], weekly: list[dict], monthly: list[dict
         ]) for period, rows in (("daily", daily), ("weekly", weekly),
                                 ("monthly", monthly))
     }
+    if conn is not None:
+        previews = home_card_previews(conn, cards)
+        for period, rows in cards.items():
+            cards[period] = [dict(row, headline=previews.get((period, row["period_key"]), row.get("headline")))
+                             for row in rows]
     return {
         "archive": archive,
         "daily": cards["daily"],

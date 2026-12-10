@@ -93,6 +93,30 @@ def test_if_clause_is_not_an_operational_rollout(tmp_path):
     assert evidence.consistency_error({"summary": "该补丁已经投入生产。"}, cards[0])
 
 
+def test_affirmative_rollout_keeps_its_source_revision_date_and_scope(tmp_path):
+    conn=db.connect(tmp_path/"deployed.db")
+    subject="[PATCH v2] virtio-blk: fix data loss"
+    statement="We deployed this fix to our production fleet today."
+    mail(conn,"head",subject,"Fix lost disk writes.")
+    mail(conn,"deployment","Re: "+subject,statement,parent="head",minute=2)
+    cards, _, html=published(conn)
+    proof=cards[0]["production_evidence"]
+    assert (proof["statement"],proof["day"],proof["scope"])==(statement,"2026-12-08","production fleet")
+    assert proof["author"] and proof["url"].endswith("/deployment") and "v2" in proof["revision"]
+    assert prompts.evidence_cards("daily",cards)[0]["ROLLOUT"]==proof
+    assert evidence.status_label(cards[0])=="生产部署" and "生产部署" in html
+
+
+def test_unresolved_crosspost_does_not_guess_an_owner(tmp_path):
+    conn=db.connect(tmp_path/"unresolved.db")
+    for p in ("qemu-devel","kvm"):
+        mail(conn,"shared","[PATCH] fix a virtual CPU hang","Fix guest hangs during boot.",project=p)
+    cards, sections, html=published(conn)
+    assert len(cards)==1 and cards[0]["software_project"]=="unassigned"
+    assert len(cards[0]["crossposts"])==2
+    assert [s["key"] for s in sections if s["items"]]==["unassigned"] and "待归属" in html
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("owner,path", [("qemu", "target/i386/sev.c"), ("kvm", "arch/x86/kvm/vmx/vmx.c")])
 def test_patch_target_wins_over_archive_order(tmp_path, reverse, owner, path):
