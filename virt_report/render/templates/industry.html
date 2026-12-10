@@ -27,7 +27,7 @@
     <p class="industry-lead">{{ prose(issue.lead) }}</p>
     {% if issue.points %}<ol class="industry-points">{% for p in issue.points %}
       <li id="{{ p.event }}"><h2>{{ p.title }}&nbsp;{{ refs(p.refs) }}</h2>
-        <time datetime="{{ p.date }}">{{ p.date }}</time>
+        <time datetime="{{ p.date }}">{{ p.date }}{% if p.locators %} · {{ p.locators|join('、') }}{% endif %}</time>
         {% for part in p.paragraphs %}<p>{{ prose(part.text) }}{% if part.refs %}&nbsp;{{ refs(part.refs) }}{% endif %}</p>{% endfor %}
       </li>{% endfor %}</ol>{% endif %}
     {% if previous or following %}<nav class="industry-issue-nav" aria-label="业界周报翻页">

@@ -7,7 +7,7 @@ import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 from virt_report.config import Config
@@ -91,6 +91,16 @@ def source_url(value: object) -> str:
     return url
 
 
+def source_identity(url: str) -> str:
+    """A source document, independent of tracking parameters; dated anchors are locators."""
+    parts = urlsplit(url)
+    if parts.hostname == "techcommunity.microsoft.com" and (post := re.search(r"/(\d+)/?$", parts.path)):
+        return "techcommunity-post:" + post[1]
+    query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+                       if not k.lower().startswith("utm_")])
+    return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path.rstrip("/"), query, parts.fragment))
+
+
 def prepare(issue: dict) -> dict:
     """Validate dates, per-claim citations and event identity; number in reading order."""
     if not isinstance(issue, dict):
@@ -104,7 +114,7 @@ def prepare(issue: dict) -> dict:
     if not isinstance(points, list) or len(points) > MAX_POINTS or not isinstance(sources, dict):
         raise ValueError("每期最多 10 条，并须提供来源表")
     lead = _text(issue.get("lead"), "本周概括")
-    numbers, events, urls = {}, set(), set()
+    numbers, events, pages, event_sources = {}, set(), {}, set()
     references, items = [], []
 
     def citations(ids: list) -> list[dict]:
@@ -117,18 +127,37 @@ def prepare(issue: dict) -> dict:
             if key not in numbers:
                 s = sources[key]
                 url = source_url(s.get("url"))
-                if url in urls or _date(s.get("date")) > published:
-                    raise ValueError("来源链接重复或晚于出版日")
-                urls.add(url)
+                page = source_identity(url)
+                if _date(s.get("date")) > published:
+                    raise ValueError("来源日期晚于出版日")
+                if page in pages:
+                    prior = pages[page]
+                    if prior["publisher"] != s.get("publisher"):
+                        raise ValueError("同一来源页面的发布方不一致")
+                    if not (s.get("locator") and prior.get("locators")):
+                        raise ValueError("来源页面重复且缺少独立发布定位")
+                    location = (_date(s.get("event_date")).isoformat(), _text(s["locator"], "发布定位"))
+                    if location in prior["locators"]:
+                        raise ValueError("来源发布定位重复")
+                    prior["locators"].append(location)
+                    prior["title"] = _text(s.get("page_title"), "更新记录页标题")
+                    numbers[key] = prior
+                    if prior not in refs:
+                        refs.append(prior)
+                    continue
                 ref = dict(number=len(references)+1, url=url, title=_text(s.get("title"), "来源标题"),
                            publisher=_text(s.get("publisher"), "发布方"), date=s["date"])
+                if s.get("locator"):
+                    ref["locators"] = [(_date(s.get("event_date")).isoformat(), _text(s["locator"], "发布定位"))]
                 if "date_kind" in s:
                     if s["date_kind"] not in {"生效日", "事件日"}:
                         raise ValueError("不支持的来源日期类型")
                     ref["date_kind"] = s["date_kind"]
                 numbers[key] = ref
+                pages[page] = ref
                 references.append(ref)
-            refs.append(numbers[key])
+            if numbers[key] not in refs:
+                refs.append(numbers[key])
         return refs
 
     for p in points:
@@ -147,8 +176,15 @@ def prepare(issue: dict) -> dict:
             if not isinstance(part, dict):
                 raise ValueError("正文段落须为对象")
             body.append(dict(text=_text(part.get("text"), "正文"), refs=citations(part.get("refs", []))))
+        identities = p.get("source_events", [])
+        if not isinstance(identities, list) or not all(isinstance(s, str) and s for s in identities):
+            raise ValueError("来源事件标识无效")
+        if set(identities) & event_sources:
+            raise ValueError("来源事件标识重复")
+        event_sources.update(identities)
         items.append(dict(event=event, title=_text(p.get("title"), "要点标题"),
-                          date=p["date"], refs=refs, paragraphs=body))
+                          date=p["date"], refs=refs, paragraphs=body, source_events=identities,
+                          locators=[_text(sources[k]["locator"], "发布定位") for k in p["refs"] if sources[k].get("locator")]))
     if set(sources) != set(numbers):
         raise ValueError("来源表包含未引用资料")
     return dict(week=week, start=start.isoformat(), end=end.isoformat(), published_on=published.isoformat(),
@@ -235,5 +271,7 @@ def publish(config: Config, raw: dict) -> str:
                 raise ValueError("本期已发布，不能覆盖已审正文")
             if {p["event"] for p in issue["points"]} & {p["event"] for p in other["points"]}:
                 raise ValueError("往期已报道同一事件；后续进展应标明新的里程碑")
+            if {s for p in issue["points"] for s in p["source_events"]} & {s for p in other["points"] for s in p["source_events"]}:
+                raise ValueError("往期已报道同一来源事件")
         write_json(path, {k: raw[k] for k in ("week", "published_on", "lead", "points", "sources")})
     return key

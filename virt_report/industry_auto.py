@@ -11,7 +11,7 @@ from virt_report.config import Config
 from virt_report.locking import process_lock
 
 log = logging.getLogger(__name__)
-DESK_POLICY_VERSION = 3
+DESK_POLICY_VERSION = 4
 EVIDENCE = """
 这是自动出版的中文资讯。优先交代 CPU、内存、磁盘、网络、GPU 直通和中断路径上的实际变化，
 或启动、迁移、热升级、超分和故障恢复的部署进展。产品明示的能力、开放范围和阶段分别写清；
@@ -184,7 +184,7 @@ def publish_week(config: Config, week: str, *, stage_revision: bool = False) -> 
                     and isinstance(entry.get("reason"), str) and entry["reason"].strip()):
                 audit[entry["ref"]]["reason"] = entry["reason"].strip()[:160]
         events = {p["event"] for edition in history for p in edition["points"]}
-        urls: set[str] = set()
+        source_events = {identity for edition in history for p in edition["points"] for identity in p.get("source_events", [])}
         checks = []
         for i, candidate in enumerate(result["points"], 1):
             if isinstance(candidate, dict):
@@ -202,9 +202,10 @@ def publish_week(config: Config, week: str, *, stage_revision: bool = False) -> 
                 point, sources, quotes = _verified_point(candidate, usable)
                 # Validate one item before admitting it. A bad item must not veto its neighbours.
                 industry.prepare(dict(raw, lead=point["title"], points=[point], sources=sources))
-                links = {watch.source_identity(s["url"]) for s in sources.values()}
-                if point["event"] in events or links & urls:
-                    raise ValueError("与已收录的事件或来源重复")
+                identities = {watch.publication_identity(usable[key]) for key in point["refs"]}
+                if point["event"] in events or identities & source_events:
+                    raise ValueError("与已收录的事件重复")
+                point["source_events"] = sorted(identities)
             except ValueError as exc:
                 checks.append(dict(item=i, skipped=str(exc)))
                 refs = candidate.get("refs") if isinstance(candidate, dict) else None
@@ -215,7 +216,7 @@ def publish_week(config: Config, week: str, *, stage_revision: bool = False) -> 
             raw["points"].append(point)
             raw["sources"].update(sources)
             events.add(point["event"])
-            urls.update(links)
+            source_events.update(identities)
             checks.append(dict(item=i, event=point["event"], evidence=quotes))
             for key in sources:
                 audit[key]["reason"] = "入选"

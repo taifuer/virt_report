@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from itertools import groupby, islice, zip_longest
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import urljoin, urlsplit
 from xml.etree import ElementTree as ET
 
 import feedparser
@@ -403,13 +403,7 @@ def _collect(source: Source, start: date, end: date, fetch, *, api: bool = False
 
 
 def source_identity(url: str) -> str:
-    """Match a publisher's alternate links to the same announcement, preserving dated anchors."""
-    parts = urlsplit(url)
-    if parts.hostname == "techcommunity.microsoft.com" and (post := re.search(r"/(\d+)/?$", parts.path)):
-        return "techcommunity-post:" + post[1]
-    query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
-                       if not k.lower().startswith("utm_")])
-    return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path.rstrip("/"), query, parts.fragment))
+    return industry.source_identity(url)
 
 
 def _reading_order(ranked, publisher, score):
@@ -523,7 +517,7 @@ def research(week: str, history: list[dict], web: discovery.WebTools | None = No
                     status.setdefault("off_topic", []).append({k: row[k] for k in ("title", "url", "date")})
                 continue
             identity = source_identity(row["url"])
-            matching = [c for c in candidates if source_identity(c["url"]) == identity and c["date"] == row["date"]]
+            matching = [c for c in candidates if _identity(c) == _identity(row) and c["date"] == row["date"]]
             if any(c["evidence"] in {"原文节选", "发布记录原文"} and verified_day(c) == row["date"] for c in matching):
                 continue
             candidates = [c for c in candidates if c not in matching]
@@ -531,11 +525,12 @@ def research(week: str, history: list[dict], web: discovery.WebTools | None = No
     for c in candidates:
         c["score"] = _score(c["title"], c["excerpt"]) or min(c["score"], 1)
     # A changelog can be cited on successive weeks, but not twice for the same dated release.
+    cited_ids = {identity for ed in history if ed["week"] < week for p in ed["points"] for identity in p.get("source_events", [])}
     cited_days = {(source_identity(ref["url"]), p["date"]) for ed in history if ed["week"] < week
-                  for p in ed["points"] for ref in p.get("refs", []) if isinstance(ref, dict)}
+                  for p in ed["points"] if not p.get("source_events") for ref in p.get("refs", []) if isinstance(ref, dict)}
     for c in candidates:
         if c.get("date_proof") and (c["date_basis"] == "生效日" or discovery.RELEASE.fullmatch(c["title"].split(" · ")[-1])):
-            c["previously_cited_url"] = (source_identity(c["url"]), c["date"]) in cited_days
+            c["previously_cited_url"] = publication_identity(c) in cited_ids or (source_identity(c["url"]), c["date"]) in cited_days
     return dict(week=week, start=start.isoformat(), end=end.isoformat(),
                 checked_at=datetime.now(industry.BEIJING).isoformat(timespec="seconds"),
                 sources=statuses, candidates=candidates,
@@ -576,6 +571,11 @@ def verified_day(c: dict) -> str | None:
 
 def citation(c: dict) -> dict:
     source = dict(title=c["title"], publisher=c["publisher"], url=c["url"], date=c.get("source_date"))
+    identity = _identity(c)
+    if isinstance(identity, tuple):
+        source.update(locator=c.get("event_locator") or (c["date_proof"] if c.get("date_basis")=="生效日"
+                      else c["title"].split(" · ")[-1]), event_date=c["date"],
+                      page_title=c.get("page_title") or c["title"].rsplit(" · ", 1)[0])
     if not source["date"]:
         source.update(date=c["date"], date_kind=c["date_basis"])
     return source
@@ -617,9 +617,18 @@ def exclusion(c: dict, start: str, end: str) -> str:
 def _identity(c: dict):
     identity = source_identity(c["url"]) if c.get("url") else c["id"]
     # Versioned rows on a shared official changelog may document distinct events.
-    if c.get("date_proof") and discovery.RELEASE.fullmatch(c["title"].split(" · ")[-1]):
-        return identity, c["date"], c["title"]
+    if c.get("date_proof"):
+        if locator := c.get("event_locator"):
+            return identity, c["date"], re.sub(r"\s+", "", locator)
+        if release := discovery.RELEASE.fullmatch(c["title"].split(" · ")[-1]):
+            return identity, c["date"], re.sub(r"\s+", "", release[1])
+        if c.get("date_basis") == "生效日":
+            return identity, c["date"], "effective"
     return identity
+
+
+def publication_identity(c: dict) -> str:
+    return json.dumps(_identity(c), ensure_ascii=False, separators=(",", ":"))
 
 
 def writer_candidates(config: Config, material: dict, instructions: str) -> tuple[dict, dict]:
@@ -744,6 +753,8 @@ def _propose(config: Config, material: dict, draft: dict) -> dict:
     if not ids <= usable.keys():
         raise ValueError("模型引用了候选之外的资料")
     out["sources"] = {key: citation(usable[key]) for key in sorted(ids)}
+    for point in out["points"]:
+        point["source_events"] = sorted({publication_identity(usable[key]) for key in point["refs"]})
     industry.prepare(out)
     return out
 

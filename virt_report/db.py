@@ -11,14 +11,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import sqlite3
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -261,16 +260,29 @@ def connect(db_path: str | Path) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys=ON;")
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     from virt_report.locking import process_lock
-    lock = (nullcontext() if version or str(db_path) == ":memory:" else
+    lock = (nullcontext() if version == SCHEMA_VERSION or str(db_path) == ":memory:" else
             process_lock(Path(str(db_path) + ".schema.lock"), blocking=True))
     try:
         with lock:
-            version = version or conn.execute("PRAGMA user_version").fetchone()[0]
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
                 raise RuntimeError(f"数据库版本 {version} 高于当前程序支持的版本")
             conn.execute("PRAGMA journal_mode=WAL;")
             if version == 0:
                 _initialize_schema(conn)
+            if version < 2:
+                with transaction(conn):
+                    conn.execute("BEGIN IMMEDIATE")
+                    conn.execute("""CREATE TABLE IF NOT EXISTS report_revisions (
+                        period TEXT, period_key TEXT, digest TEXT, generated_at TEXT NOT NULL,
+                        replaced_at TEXT NOT NULL, content_json TEXT NOT NULL,
+                        PRIMARY KEY(period,period_key,digest))""")
+                    fields = {r[1] for r in conn.execute("PRAGMA table_info(topic_entries)")}
+                    for field in ("author", "archive_key"):
+                        if field not in fields:
+                            conn.execute(f"ALTER TABLE topic_entries ADD COLUMN {field} TEXT")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_topic_archive ON topic_entries(archive_key)")
+                    conn.execute("PRAGMA user_version=2")
     except BaseException:
         conn.close()
         raise
@@ -753,9 +765,10 @@ def get_thread_items_as_of(
     state as of that end, including an explicit unknown-history marker for a
     legacy/creation-only observation. It never falls back to the current object.
     """
-    root = row["thread_key"].split(":", 2)[-1]
+    archive_key = dict(row).get("archive_thread_key") or row["thread_key"]
+    root = archive_key.split(":", 2)[-1]
     if row["source"] != "gitlab":
-        return [
+        messages = [
             {**dict(item), "history_known": True, "history_note": ""}
             for item in conn.execute(
                 "SELECT * FROM items WHERE source=? AND project=? "
@@ -764,6 +777,12 @@ def get_thread_items_as_of(
                 (row["source"], row["project"], root, end_utc),
             )
         ]
+        if revision := dict(row).get("revision_root"):
+            from .processing.revisions import split
+            if messages:
+                first = next((m for m in messages if root in (m["native_id"], m.get("message_id"))), messages[0])
+                return next((group for head, group in split(first, messages) if head["native_id"] == revision), [])
+        return messages
     snapshots = conn.execute(
         "SELECT h.* FROM item_activity_history h JOIN items i ON i.id=h.item_id "
         "WHERE i.source=? AND i.project=? AND COALESCE(i.thread_root,i.native_id)=? "
@@ -843,7 +862,7 @@ def _top_threads_in_window(
 ) -> list[dict[str, Any]]:
     # Local import keeps the storage/processing module dependency acyclic.
     from .collectors.base import norm_utc_iso
-    from .processing import classify, events, mail_proof, rank, review_context
+    from .processing import classify, events, mail_proof, ownership, rank, review_context, revisions
 
     if limit == 0:
         return []
@@ -855,18 +874,27 @@ def _top_threads_in_window(
             continue
         key = (item["source"], item["project"], item["thread_root"] or item["native_id"])
         grouped.setdefault(key, []).append(item)
+    def submissions():
+        for (source, project, archive), window in grouped.items():
+            archive_key = f"{source}:{project}:{archive}"
+            base = {"thread_key": archive_key, "source": source, "project": project}
+            context = get_thread_items_as_of(conn, base, end_utc) or window
+            first = next((m for m in context if archive in (m["native_id"], m.get("message_id"))), context[0])
+            if source != "ml":
+                yield base, first, context, window
+                continue
+            active_ids = {m["id"]: m for m in window}
+            for head, group in revisions.split(first, context):
+                active = [active_ids[m["id"]] for m in group if m["id"] in active_ids]
+                if active:
+                    key = archive_key if head is first else f"{source}:{project}:{head['native_id']}"
+                    yield dict(base, thread_key=key, archive_thread_key=archive_key,
+                               revision_root=head["native_id"]), head, group, active
+
     ranked = []
-    for (source, project, root), active in grouped.items():
-        thread = {"thread_key": f"{source}:{project}:{root}",
-                  "source": source, "project": project}
-        context = get_thread_items_as_of(conn, thread, end_utc)
-        # Actual root first, then the earliest available message (HyperKitty's
-        # hash is not a message ID). Future reply subjects cannot rename it.
-        root_item = next(
-            (item for item in context if item["native_id"] == root
-             or item.get("message_id") == root),
-            context[0] if context else active[0],
-        )
+    for thread, root_item, context, active in submissions():
+        source, project = thread["source"], thread["project"]
+        root = root_item["native_id"]
         subject = root_item["subject"] or ""
         thread.update({
             "subject": subject,
@@ -890,18 +918,21 @@ def _top_threads_in_window(
         thread["revision_update"] = ((revision_activity[-1].get("body_excerpt") or "")[:320]
                                      if revision_activity else "")
         thread["update_id"], thread["has_update"] = events.progress_marker(revision_activity)
+        if source == "ml" and start_utc <= root_item["created_at"] < end_utc:
+            thread["has_update"] = True
+            thread["update_id"] = hashlib.sha256((root + ":" + thread["update_id"]).encode()).hexdigest()
         thread["window_carryover"] = bool(source == "ml" and root_item["created_at"] < start_utc
                                          and not thread["has_update"])
         if source == "ml":
-            if any(re.search(r"(?im)^\s*(?:applied\b|(?:and |I have |I've )?pushed to git\b)",
-                             m.get("body_text") or m["body_excerpt"] or "") for m in active):
-                proof = mail_proof.mail_application_evidence(
-                    [item for item in context if review_context.same_revision(root_item, item)], root)
-                if start_utc <= proof.get("at", "") < end_utc:
-                    thread["milestone"] = "已应用"
-            series = events.series_key(project, subject, root_item["author"])
+            thread["target_proof"] = ownership.target(subject, root_item.get("body_text") or root_item.get("body_excerpt") or "")
+            proof = mail_proof.application_status([item for item in context if review_context.same_revision(root_item, item)], root)
+            thread["application_status"] = proof
+            if proof.get("scope") == "series" and start_utc <= proof.get("at", "") < end_utc:
+                thread["milestone"] = "已应用"
+            series = events.series_key(thread["target_proof"].get("project") or project, subject, root_item["author"])
             if series:
                 thread["event_key"], thread["revision"] = series
+                thread["series_author"] = root_item["author"]
             ids = sorted({item["message_id"].strip().strip("<>") for item in context if item["message_id"]})
             if ids and all(item["message_id"] for item in context):
                 thread["crosspost_key"] = hashlib.sha256("\n".join(ids).encode()).hexdigest()
@@ -910,7 +941,9 @@ def _top_threads_in_window(
             merged = norm_utc_iso(metadata.get("merged_at")) if metadata.get("merged_at") else ""
             if metadata.get("state") == "merged" and merged and start_utc <= merged < end_utc:
                 thread["milestone"] = "已合并"
-        if rollout := events.production_evidence(revision_activity, start_utc, end_utc):
+        scope = [item for item in revision_activity if revisions.addresses_submission(root_item, item)]
+        if rollout := events.production_evidence(scope, start_utc, end_utc):
+            rollout.update(revision=subject, revision_url=root_item["url"], revision_id=root)
             thread.update(milestone="生产部署", production_evidence=rollout)
         ranked.append(thread)
     ranked.sort(key=lambda row: (-row["salience_score"], -row["message_count"],
@@ -929,6 +962,29 @@ def save_report(
     model: str | None = None,
 ) -> None:
     with transaction(conn):
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        previous = get_report(conn, period, period_key)
+        stamp = now_utc_iso()
+        if previous:
+            from .report_links import edition_snapshot
+            old = json.loads(previous["content_json"])
+            archived = list(old.get("edition_history", []))
+            snapshot, following = edition_snapshot(old), edition_snapshot(content)
+            if {k: v for k, v in old.items() if k != "edition_history"} != {
+                    k: v for k, v in content.items() if k != "edition_history"}:
+                digest = hashlib.sha256(previous["content_json"].encode()).hexdigest()
+                conn.execute("INSERT OR IGNORE INTO report_revisions VALUES(?,?,?,?,?,?)",
+                             (period,period_key,digest,previous["generated_at"],stamp,previous["content_json"]))
+            if snapshot != following:
+                def keyed(s):
+                    return {r["url"] or r["title"]: r for r in s["items"]}
+                a,b = keyed(snapshot),keyed(following)
+                archived.insert(0,dict(digest=digest,original_at=previous["generated_at"],replaced_at=stamp,
+                                       added=len(b.keys()-a.keys()),removed=len(a.keys()-b.keys()),
+                                       updated=sum(a[k]!=b[k] for k in a.keys() & b.keys()),edition=snapshot))
+            if archived:
+                content["edition_history"] = archived
         conn.execute(
             """
             INSERT INTO reports (period, period_key, tz, generated_at, content_json, html_path, item_count, model)
@@ -942,7 +998,7 @@ def save_report(
                 model = excluded.model
             """,
             (
-                period, period_key, tz, now_utc_iso(),
+                period, period_key, tz, stamp,
                 json.dumps(content, ensure_ascii=False),
                 html_path, item_count, model,
             ),

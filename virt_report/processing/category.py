@@ -19,15 +19,25 @@ _FEATURE_RE = re.compile(
 CATEGORY_LABELS = {"feature": "功能", "bug": "缺陷", "other": "其他"}
 
 
-def classify_change(kind: str | None, subject: str | None) -> str:
+def classify_change(kind: str | None, subject: str | None, *, passages=(), assessment=None) -> str:
     """优先识别缺陷；证据不明确的 patch/RFC 不武断归为功能。"""
     if kind in {"bug", "security"}:
         return "bug"
     text = subject or ""
+    from .engineering import change_evidence
+    maintenance, faults = change_evidence(text, [text, *filter(None, passages)])
+    if maintenance:
+        return "other"
     if _BUG_RE.search(text):
         return "bug"
-    if _FEATURE_RE.search(text):
+    # The change being submitted determines its type. A reviewer's objection
+    # is material for impact ranking, not a change of type of a new capability.
+    opening = next(iter(passages), "") or ""
+    if _FEATURE_RE.search(text) or re.match(
+            r"(?:this |the )(?:series|proposal|patch set) (?:adds|introduces|implements|provides)\b", opening, re.I):
         return "feature"
+    if faults or (assessment or {}).get("failure_evidence"):
+        return "bug"
     return "other"
 
 

@@ -1107,7 +1107,7 @@ def test_topic_merges_patch_versions_and_keeps_curated_evidence(tmp_db):
     new_url = "https://e/live-update-v5"
     _insert(
         tmp_db, "live-v2",
-        subject="[PATCH v2 00/22] vfio/pci: Base Live Update support for VFIO device files",
+        subject="[PATCH v2 00/22] vfio/pci: Base Live Update support for VFIO",
         url=old_url, created="2026-06-01T00:00:00Z",
     )
     _insert(
@@ -1151,7 +1151,7 @@ def test_security_fallback_names_component_risk_and_status():
 
 def test_topic_series_marks_summary_from_an_older_version():
     common = {
-        "project": "QEMU", "thread_key": "thread", "salience_score": 1,
+        "project": "QEMU", "thread_key": "thread", "author": "a@example.org", "salience_score": 1,
         "architectures": [], "cve_ids": [], "status": "评审中",
     }
     result = topics._merge_series([
@@ -1171,8 +1171,9 @@ def test_topic_series_marks_summary_from_an_older_version():
         },
     ], "热迁移")[0]
     assert result["url"] == "https://e/v5"
-    assert "此前版本调整了虚机迁移的切换处理流程" in result["summary"]
-    assert "当前已迭代至 v5" in result["summary"]
+    assert "切换处理流程" not in result["summary"]
+    prior, = result["earlier_revisions"]
+    assert prior["url"] == "https://e/v2" and prior["mentions"][0]["summary"].startswith("v2 调整了")
 
 
 def test_cve_fallback_does_not_claim_more_than_the_title():

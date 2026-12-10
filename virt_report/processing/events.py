@@ -10,6 +10,7 @@ from itertools import groupby
 
 from virt_report.report_projects import project_of
 from .engineering import original_prose
+from . import ownership
 
 
 def series_identity(subject: str) -> tuple[str, int] | None:
@@ -30,17 +31,23 @@ def series_key(project: str, subject: str, author: str) -> tuple[str, int] | Non
     if not revision or not address:
         return None
     # A backport and a mainline proposal may have the same author and title.
-    track = re.findall(r"\b(?:for[- ]\d+(?:\.\d+)*|stable(?:[- ]\d+(?:\.\d+)*)?|\d+(?:\.\d+)+\.y|net-next|net)\b",
-                       subject.split("]", 1)[0].casefold())
-    identity = "\n".join([project, address, *track, revision[0]])
+    bracket = subject.split("]",1)[0].lstrip("[").casefold()
+    track = re.sub(r"\b(?:rfc|patch|resend|v\d+|\d+/\d+)\b"," ",bracket)
+    identity = "\n".join([project_of(project.casefold())[0], address, " ".join(track.split()), revision[0]])
     return hashlib.sha256(identity.encode()).hexdigest(), revision[1]
+
+
+def compatible_targets(rows: list[dict]) -> bool:
+    """Conflicting explicit architecture targets defeat an otherwise matching title."""
+    known = [set(r.get("architectures") or r.get("engineering", {}).get("architectures") or []) for r in rows]
+    return not any(a.isdisjoint(b) for i, a in enumerate(known) for b in known[i+1:] if a and b)
 
 
 _PING = re.compile(r"(?:ping|any updates?|gentle reminder|thanks?(?: you)?|\+1|lgtm)[.!?\s]*", re.I)
 _MILESTONE = re.compile(r"^(?:Reviewed|Tested|Acked)-by:|^(?:I(?:'ve| have)? )?(?:applied|pushed|withdrawn|reverted)\b", re.I | re.M)
 _DEPLOYED = re.compile(r"\b(?:we|I) (?:have )?(?:deployed|rolled out) (?:this (?:patch|change|fix|series)|"
-                       r"these patches) (?:to|in|across) our production (?:hosts?|fleet|cluster|servers?)\b"
-                       r"[^.!?\n]{0,90}?\b(?:on (\d{4}-\d\d-\d\d)|today)\b", re.I)
+                       r"these patches) (?:to|in|across) our (?P<scope>production (?:hosts?|fleet|cluster|servers?))\b"
+                       r"[^.!?\n]{0,90}?\b(?:on (?P<day>\d{4}-\d\d-\d\d)|today)\b", re.I)
 
 
 def production_evidence(active: list[dict], start: str, end: str) -> dict:
@@ -49,12 +56,15 @@ def production_evidence(active: list[dict], start: str, end: str) -> dict:
         if not item.get("author") or not item.get("url"):
             continue
         body = original_prose(item.get("body_text") or item.get("body_excerpt") or "", 1800)
-        match = _DEPLOYED.search(body)
-        if match:
+        for sentence in re.split(r"(?<=[.!?])\s+", body):
+            match = _DEPLOYED.match(sentence)
+            if not match or re.search(r"\b(?:if|unless|would|hypothetically|suppose|not deployed)\b|\?", sentence, re.I):
+                continue
             stamp = item.get("created_at") or ""
-            day = match[1] or stamp[:10]
+            day = match["day"] or stamp[:10]
             if start[:10] <= day <= end[:10] and day <= stamp[:10] and start <= stamp < end:
-                return dict(statement=match[0], at=stamp, day=day, url=item["url"], author=item["author"])
+                return dict(statement=sentence, at=stamp, day=day, url=item["url"], author=item["author"],
+                            revision=item.get("subject"), scope=match["scope"])
     return {}
 
 
@@ -83,19 +93,21 @@ def select(rows: list[dict], limit: int, history: dict, *, continuing_limit: int
            period: str = "daily") -> tuple[list, dict]:
     """Merge exact events *before* spending slots. Balance sources only within equal-value bands."""
     groups: dict[str, list] = defaultdict(list)
-    exact: dict[str, dict] = {}
+    exact = defaultdict(list)
     counts = Counter()
     for original in rows:
         row = dict(original)
         source = {"project": row["project"], "url": row["url"]}
         digest = row.get("crosspost_key")
-        if digest and digest in exact:
-            exact[digest]["sources"].append(source)
-            counts["crossposts"] += 1
-            continue
         row["sources"] = [source]
-        if digest:
-            exact[digest] = row
+        exact[(bool(digest), digest or row["thread_key"])].append(row)
+    for copies in exact.values():
+        owner, sources, proof = ownership.resolve(copies)
+        row = min(copies, key=lambda r: (project_of(r["project"])[0] != owner, r.get("url") or "", r["thread_key"]))
+        row.update(software_project=owner, sources=sources, target_proof=proof)
+        if row.get("series_author") and (identity := series_key(owner, row["subject"], row["series_author"])):
+            row["event_key"], row["revision"] = identity
+        counts["crossposts"] += len(copies)-1
         groups[row.get("event_key") or row["thread_key"]].append(row)
 
     candidates = []
@@ -104,7 +116,7 @@ def select(rows: list[dict], limit: int, history: dict, *, continuing_limit: int
         revisions = [r.get("revision", 0) for r in rows_by_key]
         # An ambiguous resend (same revision but non-identical archive evidence)
         # has no unique successor. Keep all sources and reviews independent.
-        if len(set(revisions)) != len(revisions):
+        if len(set(revisions)) != len(revisions) or not compatible_targets(rows_by_key):
             events.extend((r["thread_key"], [r]) for r in rows_by_key)
         else:
             events.append((key, rows_by_key))
@@ -144,7 +156,7 @@ def select(rows: list[dict], limit: int, history: dict, *, continuing_limit: int
     for _, batch in groupby(candidates, key=band):
         queues = defaultdict(deque)
         for row in batch:
-            queues[project_of(row["project"])[0]].append(row)
+            queues[row["software_project"]].append(row)
         while queues and len(selected) < limit:
             name = min(queues, key=lambda k: (by_source[k], -queues[k][0]["salience_score"], k))
             row = queues[name].popleft()

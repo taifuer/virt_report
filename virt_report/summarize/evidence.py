@@ -7,6 +7,7 @@ from datetime import date
 from email.utils import parseaddr
 
 from virt_report.config import Config
+from virt_report.processing import ownership
 from virt_report.processing.events import series_identity, series_key
 from virt_report.processing.mail_proof import APPLICATION_REPLY as _APPLICATION_REPLY, mail_application_evidence
 from virt_report.report_projects import project_of
@@ -30,7 +31,7 @@ def enrich_series(conn: sqlite3.Connection, evidence: list[dict], end: str) -> N
     projects = sorted({project for project, _ in identities})
     placeholders = ",".join("?" for _ in projects)
     candidates = conn.execute(
-        "SELECT project,subject,author,url,created_at FROM items "
+        "SELECT id,project,subject,author,url,created_at FROM items "
         f"WHERE source='ml' AND project IN ({placeholders}) "
         "AND created_at<? AND (subject LIKE '[PATCH%' OR subject LIKE '[RFC%') "
         "ORDER BY created_at,url", (*projects, end),
@@ -40,8 +41,13 @@ def enrich_series(conn: sqlite3.Connection, evidence: list[dict], end: str) -> N
         if not identity:
             continue
         for card in identities.get((row["project"], identity[0]), []):
+            if identity[1] <= card["latest_known_version"]:
+                continue
             if card.get("event_key"):
-                candidate = series_key(row["project"], row["subject"], row["author"])
+                body = conn.execute("SELECT body_text FROM items WHERE id=?", (row["id"],)).fetchone()[0] or ""
+                target = ownership.target(row["subject"], body)
+                project = target.get("project") or project_of(row["project"])[0]
+                candidate = series_key(project, row["subject"], row["author"])
                 if not candidate or candidate[0] != card["event_key"]:
                     continue
             original_author = parseaddr(card.get("author", ""))[1].casefold()
@@ -83,17 +89,26 @@ def attach_release_evidence(cards: list[dict], config: Config, as_of: date) -> N
 
 def _applied(source: dict) -> bool:
     proof = source.get("application_evidence") or {}
-    return (source.get("state") == "applied" and source.get("source") == "ml"
+    return ((source.get("application_status") or {}).get("scope", "series") == "series"
+            and source.get("state") == "applied" and source.get("source") == "ml"
             and isinstance(proof, dict) and bool(proof.get("at") and proof.get("url"))
             and bool(_APPLICATION_REPLY.fullmatch(proof.get("statement") or "")))
 
 
+def verified_rollout(source: dict) -> bool:
+    proof = source.get("production_evidence") or {}
+    return all(proof.get(k) for k in ("scope", "author", "url", "at", "day", "statement"))
+
+
 def status_label(source: dict) -> str:
     """Derive the public status from evidence known at period end, never from model prose."""
-    if source.get("production_evidence"):
+    if verified_rollout(source):
         return "生产部署"
     if source.get("release_evidence"):
         return "已发布"
+    scoped = (source.get("application_status") or {}).get("scope")
+    if scoped in {"partial", "local", "reverted", "partial-reverted"}:
+        return {"partial": "部分已应用", "local": "本地测试树", "reverted": "已撤销", "partial-reverted": "子补丁已撤销"}[scoped]
     if _applied(source):
         return "已应用"
     if source.get("partial_application"):
@@ -150,8 +165,17 @@ def consistency_error(item: dict, source: dict) -> str | None:
     if (not applied and not merged and (claimed_status == "已应用" or current_claim("应用(?!程序|层)")
             or claims(r"(?:已经|已)应用(?!的|程序|层|于此前)|(?:系列|补丁|修复集|v\d+)\s*应用(?:到|至|[，。；]|$)"))):
         return "unverified_completion"
-    if not source.get("production_evidence") and (claimed_status == "生产部署" or claims(r"(?:已|已经)(?:在生产(?:环境|集群)部署|投入生产)")):
+    if not verified_rollout(source) and (claimed_status == "生产部署" or claims(r"(?:已|已经)(?:在生产(?:环境|集群)部署|投入生产)")):
         return "unverified_completion"
+    actual_scope = (source.get("application_status") or {}).get("scope")
+    for label, scope in (("已撤销", "reverted"), ("本地测试树", "local"), ("部分已应用", "partial")):
+        if claimed_status == label and actual_scope != scope and not (scope == "partial" and source.get("partial_application")):
+            return "unverified_scope"
+    original = " ".join(str(source.get(k) or "") for k in ("subject", "excerpt", "latest_excerpt", "review_excerpt"))
+    if (re.search(r"\bSIGFPE\b|floating point exception", original + " " + text, re.I)
+            and claims(r"(?:宿主(?:机|内核)?|主机|host kernel)(?:发生|触发|出现|发生了)?\s*(?:崩溃|panic)")
+            and not re.search(r"(?:host kernel|host system|kernel) (?:panic|crash)", original, re.I)):
+        return "unverified_host_kernel_failure"
     # Closing an issue proves neither a fix nor a shipped release. A merged MR
     # also does not establish which public release contains it.
     if (claimed_status in {"已修复", "可用"} or current_claim("修复|上线")

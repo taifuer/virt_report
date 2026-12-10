@@ -7,17 +7,15 @@ import re
 import sqlite3
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from difflib import SequenceMatcher
-from functools import lru_cache
 
 from virt_report import db
 from virt_report.report_links import (
     report_item_anchor, report_item_href, selected_item_source, source_url, visible_report_anchors,
 )
-from . import architecture, category, engineering
+from . import architecture, category, engineering, events, mail_proof, ownership, revisions, review_context
 
 
-RULE_VERSION = 11
+RULE_VERSION = 12
 TOPIC_RULES = (
     ("migration", "热迁移", "迁移链路、停机窗口、脏页收敛与跨主机兼容性", (
         "热迁移", "migration", "migrate", "multifd", "postcopy", "precopy", "post-copy", "pre-copy",
@@ -59,7 +57,7 @@ _SECURITY_ENHANCEMENT_RE = re.compile(
     re.IGNORECASE,
 )
 _PROJECT_LABELS = {
-    "qemu-devel": "QEMU", "qemu": "QEMU", "kvm": "KVM",
+    "qemu-devel": "QEMU", "qemu": "QEMU", "kvm": "KVM", "unassigned": "待归属",
     "libvir-list": "Libvirt", "libvirt": "Libvirt",
     "virtio-dev": "Virtio", "virtio-comment": "Virtio", "vhost-user": "QEMU",
 }
@@ -270,16 +268,21 @@ def _thread_entry(conn: sqlite3.Connection, thread: sqlite3.Row,
     security_type, cve_ids = _security_evidence(title_text, evidence_text, labels)
     summary = primary["body_excerpt"] or ""
     summary = " ".join((summary or "").split())[:360]
+    proof = mail_proof.application_status([dict(i) for i in rows
+                  if review_context.same_revision(dict(primary), dict(i))], primary["native_id"])
+    state = {"series": "已应用", "partial": "部分已应用", "local": "本地测试树", "reverted": "已撤销",
+             "partial-reverted": "子补丁已撤销"}.get(proof.get("scope"))
     return {
-        "thread_key": thread["thread_key"], "project": thread["project"],
+        "thread_key": thread["thread_key"], "project": (ownership.target(title, primary["body_text"] or primary["body_excerpt"] or "").get("project") or thread["project"]),
+        "author": primary["author"],
         "source": thread["source"], "title": title, "url": thread["url"] or latest["url"],
         "summary": summary, "activity_at": thread["last_seen"],
-        "category": category.classify_change(thread["kind"], title),
+        "category": category.classify_change(thread["kind"], title, passages=(engineering.original_prose(primary["body_text"] or primary["body_excerpt"] or "",1800),)),
         "architectures": architecture.detect_architectures([
             title, " ".join(labels), evidence_text[:1200],
         ]),
         "cve_ids": cve_ids, "security_type": security_type,
-        "status": _status(latest, raw, title), "body_excerpt": primary["body_excerpt"] or "",
+        "status": state or _status(primary, raw, title), "body_excerpt": primary["body_excerpt"] or "",
     }
 
 
@@ -295,35 +298,41 @@ def sync_topic_index(conn: sqlite3.Connection, *, force: bool = False) -> int:
         "OR x.indexed_last_seen<>t.last_seen OR x.rule_version<>?",
         (RULE_VERSION,),
     ).fetchall()
-    prefetched = None
-    if len(changed) > 50:
-        prefetched = defaultdict(list)
-        for item in conn.execute(
-            "SELECT * FROM items WHERE thread_root IS NOT NULL ORDER BY activity_at DESC"
-        ):
-            prefetched[(item["source"], item["project"], item["thread_root"])].append(item)
     with db.transaction(conn):
         for thread in changed:
-            conn.execute("DELETE FROM topic_entries WHERE thread_key=?", (thread["thread_key"],))
-            entry = _thread_entry(conn, thread, prefetched)
-            if entry:
+            archive = thread["thread_key"]
+            conn.execute("DELETE FROM topic_entries WHERE archive_key=? OR thread_key=?", (archive,archive))
+            rows = db.get_thread_items_as_of(conn, thread, "9999")
+            if not rows:
+                continue
+            root = archive.split(":",2)[-1]
+            first = next((r for r in rows if root in (r["native_id"],r.get("message_id"))),rows[0])
+            for head, members in revisions.split(first, rows) if thread["source"]=="ml" else [(first,rows)]:
+                members = [m for m in members if review_context.same_revision(head, m)]
+                nid = head["native_id"]
+                sub = dict(thread,thread_key=f"{thread['source']}:{thread['project']}:{nid}",
+                           subject=head["subject"],url=head["url"],last_seen=max(r["activity_at"] for r in members))
+                key=(thread["source"],thread["project"],nid)
+                entry = _thread_entry(conn,sub,{key:sorted(members,key=lambda r:r["activity_at"],reverse=True)})
+                if head is first:
+                    entry["thread_key"]=archive
                 for topic_key in classify_item(entry):
                     conn.execute(
                         "INSERT OR REPLACE INTO topic_entries "
                         "(topic_key,thread_key,project,source,title,url,summary,activity_at,"
-                        "category,architectures,cve_ids,security_type,status) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        "category,architectures,cve_ids,security_type,status,author,archive_key) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (topic_key, entry["thread_key"], entry["project"], entry["source"],
                          entry["title"], entry["url"], entry["summary"], entry["activity_at"],
                          entry["category"], json.dumps(entry["architectures"], ensure_ascii=False),
-                         json.dumps(entry["cve_ids"]), entry["security_type"], entry["status"]),
+                         json.dumps(entry["cve_ids"]), entry["security_type"], entry["status"],entry["author"],archive),
                     )
             conn.execute(
                 "INSERT OR REPLACE INTO topic_indexed_threads "
                 "(thread_key,indexed_last_seen,rule_version) VALUES (?,?,?)",
                 (thread["thread_key"], thread["last_seen"], RULE_VERSION),
             )
-        conn.execute("DELETE FROM topic_entries WHERE thread_key NOT IN (SELECT thread_key FROM threads)")
+        conn.execute("DELETE FROM topic_entries WHERE COALESCE(archive_key,thread_key) NOT IN (SELECT thread_key FROM threads)")
         conn.execute("DELETE FROM topic_indexed_threads WHERE thread_key NOT IN (SELECT thread_key FROM threads)")
     return len(changed)
 
@@ -464,121 +473,34 @@ def _apply_report_evidence(item: dict, name: str, mentions: list[dict]) -> None:
         item["report_keys"] = []
 
 
-@lru_cache(maxsize=4096)
-def _series_tokens(title: str) -> frozenset[str]:
-    return frozenset(token[:-1] if len(token) > 4 and token.endswith("s") else token
-                     for token in title.split())
-
-
-def _series_keys(title: str):
-    yield "exact", title
-    if len(title) >= 18 and not title.startswith("cve:"):
-        yield from (("word", w) for w in _series_tokens(title))
-        yield from (("trigram", title[i:i + 3]) for i in range(len(title) - 2))
-
-
-def _same_series(left: str, right: str) -> bool:
-    if not left or not right:
-        return False
-    if left == right:
-        return True
-    if left.startswith("cve:") or right.startswith("cve:"):
-        return False
-    if min(len(left), len(right)) < 18:
-        return False
-    left_tokens, right_tokens = _series_tokens(left), _series_tokens(right)
-    common = len(left_tokens & right_tokens)
-    if common >= 4 and common >= .88 * min(len(left_tokens), len(right_tokens)):
-        return True
-    matcher = SequenceMatcher(None, left, right)
-    return matcher.real_quick_ratio() >= .84 and matcher.quick_ratio() >= .84 and matcher.ratio() >= .84
-
-
-def _series_version(title: str) -> int:
-    match = re.match(r"^\[[^\]]*\bv(\d+)\b", title or "", re.IGNORECASE)
-    return int(match.group(1)) if match else 0
-
-
 def _merge_series(items: list[dict], name: str) -> list[dict]:
-    """合并同一补丁系列的跨版本线程，并把旧版本报告证据带到最新版本。"""
-    grouped: list[tuple[str, str, list[dict]]] = []
-    postings = defaultdict(set)
-    ordered = sorted(items, key=lambda item: item.get("activity_at") or "", reverse=True)
-    for item in ordered:
-        canonical = _canonical_title(item) or item["thread_key"]
-        project = item.get("project") or ""
-        keys = {(project, key) for key in _series_keys(canonical)}
-        # Word overlap requires shared words. A .84 character match of titles
-        # >=18 chars also has a common trigram: without one, each matching run
-        # consumes at most two characters per intervening unmatched character.
-        candidates = set().union(*(postings.get(key, ()) for key in keys))
-        match = next((i for i in sorted(candidates) if _same_series(canonical, grouped[i][0])), None)
-        if match is not None:
-            grouped[match][2].append(item)
-        else:
-            for key in keys:
-                postings[key].add(len(grouped))
-            grouped.append((canonical, project, [item]))
-
-    merged = []
-    for _canonical, _project, members in grouped:
-        representative = max(
-            members,
-            key=lambda member: (
-                _series_version(member.get("title") or ""),
-                member.get("activity_at") or "",
-            ),
-        )
-        latest = dict(representative)
-        latest["series_count"] = len(members)
-        latest["series_version"] = max(
-            (_series_version(member.get("title") or "") for member in members),
-            default=0,
-        )
-        latest["series_titles"] = [member["title"] for member in members]
-        latest["activity_at"] = max(
-            (member.get("activity_at") or "" for member in members),
-            default=latest.get("activity_at") or "",
-        )
-        latest["time"] = latest["activity_at"][:10]
-        latest["salience_score"] = max(
-            float(member.get("salience_score") or 0) for member in members
-        )
-        latest["architectures"] = list(dict.fromkeys(
-            architecture_name
-            for member in members
-            for architecture_name in member.get("architectures", [])
-        ))
-        latest["cve_ids"] = list(dict.fromkeys(
-            cve for member in members for cve in member.get("cve_ids", [])
-        ))
-        mentions = []
-        seen_mentions = set()
-        for member in members:
-            for mention in member.get("report_mentions", []):
-                key = (mention.get("period"), mention.get("period_key"),
-                       mention.get("generated_at"), mention.get("summary"))
-                if key not in seen_mentions:
-                    seen_mentions.add(key)
-                    mentions.append(mention)
-        _apply_report_evidence(latest, name, mentions)
-        mentioned_versions = [
-            int(value) for value in re.findall(
-                r"\bv(\d+)(?!\d)", latest.get("summary") or "", re.IGNORECASE,
-            )
-        ]
-        if (latest["series_version"] > 1 and mentioned_versions
-                and max(mentioned_versions) < latest["series_version"]):
-            latest["summary"] = re.sub(
-                r"\bv\d+(?!\d)\s*", "此前版本", latest["summary"],
-                flags=re.IGNORECASE,
-            ).rstrip("。； ")
-            latest["summary"] += (
-                f"；当前已迭代至 v{latest['series_version']}，"
-                "最新变化以原始线程为准。"
-            )
-        merged.append(latest)
-    return merged
+    """Group identified revisions; never borrow another submission's published prose."""
+    groups = defaultdict(list)
+    for item in items:
+        identity = events.series_key(item.get("project",""), item.get("title",""), item.get("author",""))
+        key = ("series", identity[0]) if identity else ("source", item.get("url") or item["thread_key"])
+        groups[key].append((identity[1] if identity else 0, item))
+    result = []
+    for group in groups.values():
+        versions = [v for v, _ in group]
+        bundles = ([group] if len(set(versions)) == len(versions) and events.compatible_targets([r for _, r in group])
+                   else [[entry] for entry in group])
+        for bundle in bundles:
+            ordered = sorted(bundle, key=lambda e: (e[0], e[1].get("activity_at",""), e[1].get("url","")), reverse=True)
+            version, head = ordered[0]
+            item = dict(head, series_count=len(ordered), series_version=version,
+                        series_titles=[m["title"] for _,m in ordered], earlier_revisions=[])
+            _apply_report_evidence(item, name, list(head.get("report_mentions", [])))
+            for older, member in ordered[1:]:
+                item["earlier_revisions"].append(dict(version=older, url=member.get("url"), title=member["title"],
+                                                      mentions=member.get("report_mentions", [])))
+            # A series can belong to long-form coverage; the headline, claims and
+            # direct report links above remain those of the selected revision.
+            if any(m.get("period") in {"weekly","monthly"} for r in item["earlier_revisions"] for m in r["mentions"]):
+                if item["scope"] != "curated":
+                    item.update(scope="curated", scope_label="往期修订已收录")
+            result.append(item)
+    return result
 
 
 def _load_topic_items(conn: sqlite3.Connection, topic_key: str, name: str,
@@ -614,7 +536,7 @@ def _deduplicate(items: list[dict]) -> list[dict]:
     seen = set()
     result = []
     for item in items:
-        canonical = _canonical_title(item) or item["thread_key"]
+        canonical = item.get("url") or item["thread_key"]
         if canonical in seen:
             continue
         seen.add(canonical)
@@ -642,7 +564,7 @@ def _partition_items(items: list[dict], topic_key: str, reference: datetime) -> 
             activity = datetime.fromisoformat(item["activity_at"].replace("Z", "+00:00"))
         except (AttributeError, TypeError, ValueError):
             return False
-        if activity < cutoff or item["curated_mentions"]:
+        if activity < cutoff or item.get("scope") == "curated":
             return False
         if item["daily_mentions"]:
             item["scope"] = "recent"
@@ -661,7 +583,7 @@ def _partition_items(items: list[dict], topic_key: str, reference: datetime) -> 
             return True
         return False
 
-    curated = [item for item in items if item["curated_mentions"]]
+    curated = [item for item in items if item.get("scope") == "curated"]
     watch = [item for item in items if recent(item)]
 
     def curated_key(item: dict) -> tuple:

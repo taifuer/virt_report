@@ -218,7 +218,11 @@ def _parse_reports(conn: sqlite3.Connection, documents: dict[str, dict],
                     document["summary"] = _clean(item.get("summary"))
                 if _clean(item.get("impact")):
                     document["impact"] = _clean(item.get("impact"))
-                if item.get("category") in dict(CATEGORIES):
+                certified = evidence.get(item.get("ref"), {}).get("category_policy")
+                if certified:
+                    document["verified_category"] = True
+                    document["project"], document["project_label"] = _project_fields(item_project)
+                if item.get("category") in dict(CATEGORIES) and (certified or not document.get("verified_category")):
                     document["category"] = item["category"]
                 document["architectures"] = _merge_list(
                     document["architectures"], item.get("architectures", [])
@@ -277,7 +281,7 @@ def _parse_topic_snapshots(conn: sqlite3.Connection, documents: dict[str, dict],
                     document["summary"] = _clean(item.get("summary"))
                 if not document["impact"] and _clean(item.get("impact")):
                     document["impact"] = _clean(item.get("impact"))
-                if item.get("category") in dict(CATEGORIES):
+                if not document.get("verified_category") and item.get("category") in dict(CATEGORIES):
                     document["category"] = item["category"]
                 document["architectures"] = _merge_list(
                     document["architectures"], item.get("architectures", [])

@@ -41,6 +41,43 @@ def point(key="a", **changes):
                                                    evidence=[dict(ref=key, quote=QUOTE)])]), **changes)
 
 
+def test_shared_official_release_log_end_to_end(cfg, monkeypatch):
+    from virt_report import industry_auto as auto
+    src = next(s for s in watch.SOURCES if s.kind == "api-history")
+    original_research = watch.research
+    passages = {
+        41: ("2026-11-24", "本次增加云硬盘热迁移进度查询接口，新增字段显示各块设备尚待复制的字节数。"),
+        42: ("2026-11-26", "本次增加云网卡多队列配置接口，网络设备可以为各队列设置独立的中断亲和性。"),
+        43: ("2026-12-01", "本次增加虚拟机 vCPU 热插拔与热迁移兼容性查询接口，返回目的端可上线的处理器数量。"),
+    }
+    doc = '<div id="docArticleContent">' + ''.join(
+        f'<h2>第 {n} 次发布</h2><p>发布时间：{day} 01:05:30</p><p>{quote}适用于指定实例类型。</p>'
+        for n, (day, quote) in passages.items()) + '</div>'
+    def research(week, history, web=None, **kwargs):
+        return original_research(week, history, sources=[src], fetch=lambda *_: doc.encode())
+    monkeypatch.setattr(watch, "research", research)
+    def writer(config, material, pool, *args):
+        out = []
+        for key, row in pool.items():
+            n = next(n for n in passages if str(n) in row["title"].split(" · ")[-1])
+            day, quote = passages[n]
+            out.append(dict(event=f"actual-release-{n}", date=day, title=quote.rstrip("。"), refs=[key],
+                       paragraphs=[dict(text=quote, evidence=[dict(ref=key,quote=quote)])]))
+        assert len(out) == (2 if material["week"] == "2026-W48" else 1)
+        return dict(points=[*out, dict(out[0], event="same-release-another-headline")])
+    monkeypatch.setattr(watch, "write_proposal", writer)
+    for week, expected in (("2026-W48", {41,42}), ("2026-W49", {43})):
+        assert auto.publish_week(cfg, week)
+        edition = industry.get(cfg, week)
+        assert {p["event"] for p in edition["points"]} == {f"actual-release-{n}" for n in expected}
+        assert len(edition["sources"]) == 1
+        assert all(p["refs"][0]["number"] == 1 and len(p["source_events"]) == 1 for p in edition["points"])
+        html = render.render_industry_html(cfg, week, editions=industry.issues(cfg))
+        assert all(f"第 {n} 次发布" in html and passages[n][1] in html for n in expected)
+        decisions = json.loads((watch.desk_path(cfg, week)/"publication-checks.json").read_text())
+        assert "事件重复" in decisions[-1]["skipped"]
+
+
 def test_draft_and_automatic_writer_receive_identical_sources_and_measure_input(cfg, monkeypatch):
     from collections import Counter
     from virt_report import industry_auto as auto

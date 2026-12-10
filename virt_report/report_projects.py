@@ -39,8 +39,10 @@ def projects_for_period(period: str) -> tuple[tuple[str, str, tuple[str, ...]], 
 
 def project_of(source: str) -> tuple[str, str]:
     """Map a configured source to its report category."""
+    if source == "unassigned":
+        return "unassigned", "待归属"
     for key, name, members in REPORT_PROJECTS:
-        if source in members:
+        if source == key or source in members:
             return key, name
     return "qemu", "QEMU"
 

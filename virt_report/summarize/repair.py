@@ -43,7 +43,7 @@ def apply(draft: dict, response: object, diagnostics: list[dict], cards: list[di
         edits[ref] = value
     if set(edits) != set(expected):
         return None
-    projects = {project_of(c["project"])[0] for c in cards if c["ref"] in edits}
+    projects = {project_of(c.get("software_project") or c["project"])[0] for c in cards if c["ref"] in edits}
     sections = []
     for section in draft["sections"]:
         if not isinstance(section, dict) or not isinstance(section.get("items"), list):

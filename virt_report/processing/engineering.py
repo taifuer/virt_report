@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-POLICY = "server-engineering-v2"
+POLICY = "server-engineering-v3"
 ITEM_LIMIT = {"daily": 12, "weekly": 16, "monthly": 18}
 
 
@@ -66,6 +66,41 @@ _CAPABILITY = re.compile(r"\b(?:ioctls?|ABI|(?:KVM|VFIO|libvirt|virtio) API|gues
 _CPU_ABI = re.compile(r"\b(?:named|versioned|baseline) CPU models?\b", re.I)
 _RESOURCE_CHARGE = re.compile(r"\b(?:charg(?:e|es|ing)|account(?:ing)?)\b.{0,90}\b(?:memcg|cgroups?|memory budget|tenant quota)\b|租户资源核算|虚机内存记账", re.I)
 _OPERATION_FAILURE = re.compile(r"\b(?:migration|hot[- ]?plug\w*|boot|resume)\b.{0,90}\b(?:fails?|aborts?|hangs?)\b|\b(?:won't|cannot) boot\b", re.I)
+_MISSED = re.compile(r"\b(?:miss(?:es|ed)?|loses?|drops?)\b.{0,65}\b(?:dirty (?:log|page)|write|interrupt|event|wake.?up)\b|\b(?:would|can|could|will) (?:be )?hung\b|\bnever (?:be )?(?:signalled|signaled|woken)\b", re.I)
+_MAINT_OBJECT = re.compile(r"\b(?:docs?/|documentation|README|comments?|test (?:fixture|case|helper|suite|expectation)|unit tests?|build (?:system|script)|local variable name|log formatting|diagnostic output)\b", re.I)
+_NONFACT = re.compile(r"(?:\b(?:no|without|neither)\b[^.;:!?]{0,100}|\b(?:not|never) (?:cause|observe|trigger|reproduce)\w*\s*(?:any\s*)?|\b(?:historical|previously fixed)\s+)$", re.I)
+
+
+def change_evidence(title: str, passages: list[str]) -> tuple[bool, list[str]]:
+    """Separate what is changed from supporting work and locate affirmed failure predicates."""
+    actions = re.split(r"\s*(?:[,;]|\band\b|\bto\b)\s+(?=(?:add|update|fix|include|extend|document|prevent)\b)", title, flags=re.I)
+    principal = actions[0]
+    # A mailing-list or protocol name is an identifier, not the object being edited.
+    action = re.sub(r"\bvirtio-comment\b", "virtio", principal, flags=re.I)
+    supporting_only = bool(_MAINT_OBJECT.search(action) or _ROUTINE.search(principal) or
+                           re.search(r"(?:^|:\s*|\]\s*)(?:document|describe|explain|add (?:a |an )?(?:regression |unit )?tests?)\b", principal, re.I))
+    damage = _FAULT.search(principal)
+    ancillary = _MAINT_OBJECT.search(action)
+    if (damage and ancillary and damage.start() < ancillary.start() and
+            re.search(r"\b(?:fix|prevent|avoid|repair|eliminate)\s+(?:a |the )?$", principal[:damage.start()], re.I)):
+        supporting_only = False
+    # Coordinated predicates can have different subjects and polarity, e.g.
+    # "the CPU records no PML entry and userspace can miss the page".
+    boundary = (r"(?<=[.!?;。；])\s+|\s+(?:but|whereas)\s+|\s+and\s+"
+                r"(?=(?:userspace|the (?:guest|host|device|driver|kernel)|KVM|QEMU)\s+(?:can|may|will|must|fails?)\b)")
+    clauses = [s.strip() for p in passages for s in re.split(boundary, p, flags=re.I) if s.strip()]
+    faults = []
+    for clause in clauses:
+        if any(_NONFACT.search(clause[:m.start()]) is None
+               and not re.search(r"\b(?:I|we)(?:'ve| have)?\s+$", clause[:m.start()], re.I)
+               for rule in (_FAULT, _OPERATION_FAILURE, _MISSED) for m in rule.finditer(clause)):
+            faults.append(clause)
+        elif any(_NONFACT.search(clause[:m.start()]) is None and
+                 _RESOURCE.search(clause, max(0,m.start()-55), m.end()+65)
+                 for m in _DAMAGE.finditer(clause)):
+            faults.append(clause)
+    maintenance = supporting_only or (_MAINTENANCE.search(principal) or _HOUSEKEEPING.search(principal)) and not faults
+    return bool(maintenance), faults
 
 
 def original_prose(value: str, limit: int = 900) -> str:
@@ -93,10 +128,7 @@ def assess(title: str, opening: str = "", update: str = "", *, reviews: tuple[st
     accounting = any(_RESOURCE_CHARGE.search(p) for p in passages)
     if accounting:
         operations.append("资源核算")
-    primary = re.split(r"[,;]\s*(?:and\s+)?(?:add|update|include|extend) (?:an? )?(?:regression |unit )?"
-                       r"(?:tests?|documentation|comments?)\b", title, maxsplit=1, flags=re.I)[0]
-    maintenance = bool(_ROUTINE.search(primary) or _MAINTENANCE.search(primary) or _HOUSEKEEPING.search(primary)
-                       or re.search(r"(?:^|:\s+|\]\s+)(?:document|describe|explain)\b", primary, re.I))
+    maintenance, faults = change_evidence(title, passages)
     blocker = bool(_COMMON_BLOCKER.search(title + " " + original_prose(opening, 350)))
     if not blocker and (maintenance or _SOURCE_MIGRATION.search(title) or _PERIPHERAL.search(title)):
         return {"tier": 0, "paths": [], "operations": [], "impact": "", "performance": False,
@@ -106,8 +138,8 @@ def assess(title: str, opening: str = "", update: str = "", *, reviews: tuple[st
     server = bool(paths or (operations and _HOST.search(text)) or
                   re.search(r"\b(?:live migration|migration:|host kernel|host (?:crash|panic)|QEMU process)\b|热迁移", text, re.I))
     clauses = [c for p in passages for c in re.split(r"(?<=[.!?。；;])\s+", p) if c]
-    risk = any((_FAULT.search(c) or (_DAMAGE.search(c) and _RESOURCE.search(c)) or
-                _HANDOFF.search(c) or _OPERATION_FAILURE.search(c)) for c in clauses)
+    risk = bool(faults) or any(((_DAMAGE.search(c) and _RESOURCE.search(c)) or
+                                _HANDOFF.search(c)) and not re.search(r"\b(?:no|without)\b", c, re.I) for c in clauses)
     measure = any(_METRIC.search(c) and (_EFFECT.search(c) or _MEASURED.search(c)) for c in clauses)
     contract = any(_CONTRACT.search(c) for c in clauses)
     capability = any((_CAPABILITY.search(c) or ("GPU" in paths and re.search(r"\blive migration\b", c, re.I)))
@@ -130,11 +162,42 @@ def assess(title: str, opening: str = "", update: str = "", *, reviews: tuple[st
         tier, kind, impact = 1, "unknown", ""
     # Explicit runtime effects in a title/technical objection are stronger than
     # architecture or an incidental keyword elsewhere in a long design history.
-    direct = tier == 3 and (any(_OBSERVED.search(p) for p in (title, *reviews))
+    def conditional(p):
+        return bool(re.search(r"\b(?:if|unless|could|might|would|can|may)\b", p, re.I))
+    direct = tier == 3 and (any(_OBSERVED.search(p) and not conditional(p) for p in faults if p in title or any(p in r for r in reviews))
                             or (measure and any(_METRIC.search(c) and _MEASURED.search(c) for c in clauses)))
-    return {"tier": tier, "kind": kind, "direct_effect": direct, "paths": paths, "operations": operations, "impact": impact,
+    fault = next(iter(faults), "")
+    return {"tier": tier, "kind": kind, "direct_effect": direct, "failure_evidence": fault[:360],
+            "failure_scope": ("conditional" if conditional(fault) else "stated") if fault else "",
+            "paths": paths, "operations": operations, "impact": impact,
             "performance": server and measure,
             "reason": impact or "待按原始材料判断"}
+
+
+def priority_review(cards: list[dict], period: str) -> list[str]:
+    """Give a few independent, explicitly evidenced runtime failures a disposition.
+
+    This spends no extra candidate or publication slots. A writer can prefer
+    another item, but must identify it and account for the trade-off.
+    """
+    if period != "daily" or len(cards) <= ITEM_LIMIT[period]:
+        return []
+    covered, result = set(), []
+    for card in cards:
+        a = card.get("engineering") or {}
+        paths = a.get("paths") or []
+        fault = a.get("failure_evidence") or ""
+        opening = " ".join((card.get("subject","") + " " + card.get("excerpt","")).split()).casefold()
+        available = [path for path in paths if path not in covered]
+        if (not available or not fault or not a.get("direct_effect")
+                or a.get("failure_scope") != "stated" or card.get("category") != "bug"
+                or " ".join(fault.split()).casefold() not in opening):
+            continue
+        covered.add(available[0])
+        result.append(card["ref"])
+        if len(result) == 4:
+            break
+    return result
 
 
 def performance_topic(assessment: dict) -> bool:

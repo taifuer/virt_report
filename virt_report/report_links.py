@@ -56,7 +56,7 @@ def selected_item_source(item: dict, section: dict, evidence: dict) -> tuple[str
     """Prefer collector-backed evidence over model-supplied item fields."""
     source = evidence.get(item.get("ref"))
     if source is not None:
-        return canonical_project(source.get("project")), source_url(source.get("url"))
+        return canonical_project(source.get("software_project") or source.get("project")), source_url(source.get("url"))
     return canonical_project(section.get("key") or section.get("name")), source_url(item.get("url"))
 
 
@@ -99,7 +99,26 @@ def revision_sources(previous: dict, current: dict) -> list[dict]:
     return list(result.values())
 
 
-def reference_parts(value: object, evidence: dict, selected: dict) -> list[dict]:
+def edition_snapshot(content: dict) -> dict:
+    """Immutable reader projection; keep unpublished candidate inputs out of public history."""
+    items = []
+    for sec in content.get("sections", []):
+        for it in sec.get("items", []):
+            items.append(dict(project=sec.get("name") or sec.get("key"), url=source_url(it.get("url")),
+                              **{k: it.get(k) or "" for k in ("title","original_title","summary","impact","status","time","category_label")}))
+    refs = {it.get("ref") for sec in content.get("sections", []) for it in sec.get("items", [])}
+    for field in ("watchlist", "overview", "period_analysis"):
+        for note in content.get(field, []):
+            refs.update(re.findall(r"\bT\d{3,}\b", str(note)))
+    sources = [{"ref": c["ref"], "title": c.get("subject", ""), "url": source_url(c.get("url"))}
+               for c in content.get("top_threads", []) if c.get("ref") in refs and source_url(c.get("url"))]
+    return dict(headline=content.get("headline") or "", items=items, sources=sources,
+                stats=content.get("stats") or {}, model=content.get("model") or "",
+                overview=content.get("overview") or [], watchlist=content.get("watchlist") or [],
+                progress=content.get("period_analysis") or [])
+
+
+def reference_parts(value: object, evidence: dict, selected: dict, labels: dict | None = None) -> list[dict]:
     """Tokenize references for autoescaped templates; never produce trusted HTML."""
     text = str(value or "")
     parts, position = [], 0
@@ -109,9 +128,10 @@ def reference_parts(value: object, evidence: dict, selected: dict) -> list[dict]
             continue
         if match.start() > position:
             parts.append({"text": text[position:match.start()]})
-        anchor = report_item_anchor(source.get("project"), source.get("url"))
+        anchor = report_item_anchor(source.get("software_project") or source.get("project"), source.get("url"))
         internal = bool(anchor and anchor in selected)
-        parts.append({"text": source["subject"],
+        ref = match.group(1) or match.group(2)
+        parts.append({"text": (labels or {}).get(ref, source["subject"]),
                       "href": f"#{anchor}" if internal else source_url(source["url"]),
                       "external": not internal})
         position = match.end()
@@ -156,13 +176,16 @@ def _daily_notes(watchlist: list, sections: list, evidence: dict, selected: dict
             continue
         body = " ".join(str(item.get(k) or "") for k in ("title", "summary", "impact"))
         body += " " + " ".join(additions.get(id(item), []))
-        terms, pairs = vocabulary(reason)
         known_terms, known_pairs = vocabulary(body)
-        same = (compact(reason) in compact(body) or
-                (terms and terms <= known_terms and len(pairs) >= 6 and
-                 len((terms | pairs) & (known_terms | known_pairs)) >= 0.72 * len(terms | pairs)))
-        if not same:
-            additions.setdefault(id(item), []).append(reason)
+        for clause in re.findall(r"[^。；;，,]+[。；;，,]?", reason):
+            # An archive always retains the complete observation. Borrow only
+            # a concrete new identity/result, never a loosely related paraphrase.
+            terms, pairs = vocabulary(clause)
+            if (compact(clause) not in compact(body) and
+                    (terms - known_terms or (len(pairs) >= 5 and
+                     len(pairs & known_pairs) < len(pairs) / 4 and
+                     re.search(r"验证|测试|等待|待定|未定|待确认", clause)))):
+                additions.setdefault(id(item), []).append(clause.rstrip("，,；;。") + "。")
     if rows:
         (anchor if anchor is not None else rows[0][1])["old_watch_anchor"] = True
     for _key, item in rows:
@@ -233,6 +256,9 @@ def prepare_report_links(content: dict) -> dict:
                     for o in content.get("overview", []))
             elif field == "watchlist":
                 _daily_notes(content.get("watchlist", []), prepared["sections"], evidence, selected)
+                prepared["archived_observations"] = [w for w in content.get("watchlist", []) if isinstance(w,dict) and w.get("reason")]
+                prepared["archived_overview"] = [o for o in content.get("overview", []) if isinstance(o,dict)
+                                                 and o.get("summary") and o["summary"].rstrip("。") != "本期未观察到显著动态"]
             prepared[field] = []
             continue
         for item in content.get(field, []):
@@ -242,7 +268,9 @@ def prepare_report_links(content: dict) -> dict:
                 continue
             entry = dict(item)
             for text_field in text_fields:
-                entry[text_field + "_parts"] = reference_parts(item.get(text_field), evidence, selected)
+                refs = item.get("refs") or [e.get("ref") for e in item.get("evidence", [])]
+                labels = {ref: f"〔{n}〕" for n, ref in enumerate(dict.fromkeys(refs),1)} if field=="period_analysis" else None
+                entry[text_field + "_parts"] = reference_parts(item.get(text_field), evidence, selected, labels)
             if field == "period_analysis":
                 refs = item.get("refs") or [value.get("ref") for value in item.get("evidence", [])]
                 entry["evidence"] = []
@@ -250,11 +278,12 @@ def prepare_report_links(content: dict) -> dict:
                     source = evidence.get(ref)
                     if not source or not source.get("subject") or not source_url(source.get("url")):
                         continue
-                    anchor = report_item_anchor(source.get("project"), source["url"])
+                    owner = source.get("software_project") or source.get("project")
+                    anchor = report_item_anchor(owner, source["url"])
                     internal = bool(anchor and anchor in selected)
-                    entry["evidence"].append({"title": source["subject"],
+                    entry["evidence"].append({"title": source["subject"], "label": labels[ref],
                                               "project": {"qemu": "QEMU", "kvm": "KVM", "libvirt": "Libvirt"}.get(
-                                                  canonical_project(source.get("project")), source.get("project", "")),
+                                                  canonical_project(owner), owner),
                                               "url": f"#{anchor}" if internal else source_url(source["url"]),
                                               "external": not internal})
             values.append(entry)

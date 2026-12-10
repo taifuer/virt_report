@@ -186,6 +186,8 @@ def originals(title: str, body: str, url: str, start: date, end: date) -> list[d
         excerpt = block[max(0, offset-850):offset+2000].strip()
         rows.append(dict(title=heading, date=day, date_basis=basis, date_proof=proof,
                          source_date=pub, excerpt=excerpt, evidence="原文节选"))
+        if sections and heading.startswith(title + " · "):
+            rows[-1].update(event_locator=heading[len(title)+3:], page_title=title)
     return rows
 
 

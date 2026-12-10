@@ -96,7 +96,7 @@ def test_schema_runs_once_and_preserves_user_data(tmp_path, monkeypatch):
         assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 30000
     monkeypatch.setattr(db, "_initialize_schema", lambda *_: pytest.fail("repeated schema migration"))
     with closing(db.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
     with closing(db.connect_readonly(path)) as conn:
         assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 30000
 

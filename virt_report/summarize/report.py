@@ -268,9 +268,12 @@ def _thread_context(conn: sqlite3.Connection, row,
         raw = json.loads(latest_item["raw_json"] or "{}")
     except (TypeError, ValueError):
         raw = {}
-    application = evidence_rules.mail_application_evidence(scoped, _parse_root(row["thread_key"]))
-    partial = (evidence_rules.mail_application_evidence(scoped, _parse_root(row["thread_key"]), fix_only=True)
-               if not application and row["source"] == "ml" else {})
+    root = dict(row).get("revision_root") or _parse_root(row["thread_key"])
+    from virt_report.processing.mail_proof import application_status
+    proof = row.get("application_status") if isinstance(row, dict) else None
+    proof = application_status(scoped, root) if proof is None else proof
+    application = proof if proof.get("scope") == "series" else {}
+    partial = proof if proof.get("scope") == "partial" else {}
     state = (raw.get("state", "") or "") if latest_item.get("history_known", True) else ""
     if application:
         state = "applied"
@@ -288,6 +291,7 @@ def _thread_context(conn: sqlite3.Connection, row,
         "review_at": (review_item.get("activity_at") or review_item["created_at"]) if review_item else "",
         "state": state,
         "application_evidence": application,
+        "application_status": proof,
         "partial_application": partial,
         "author": items[0].get("author") or "",
         "history_known": items[-1].get("history_known", True),
@@ -355,10 +359,13 @@ def _build_threads_data(conn: sqlite3.Connection, rows, excerpt_len: int = 300,
             "ref": f"T{i:03d}",
             "rank": i,
             "project": r["project"],
+            "source_channel": r["project"], "software_project": r.get("software_project"),
+            "target_proof": r.get("target_proof", {}),
             "source": r["source"],
             "author": context.get("author", ""),
             "kind": r["kind"],
-            "category": classify_change(r["kind"], r["subject"]),
+            "category": classify_change(r["kind"], r["subject"], passages=(context["excerpt"], context["latest_excerpt"]),
+                                        assessment=r.get("engineering")), "category_policy": engineering.POLICY,
             "msg_count": r["message_count"],
             "participants": r["participant_count"],
             "topic": r["topic_tag"],
@@ -372,6 +379,7 @@ def _build_threads_data(conn: sqlite3.Connection, rows, excerpt_len: int = 300,
             "review_at": context.get("review_at", ""),
             "state": context["state"],
             "application_evidence": context.get("application_evidence", {}),
+            "application_status": context.get("application_status", {}),
             "partial_application": context.get("partial_application", {}),
             "history_known": context.get("history_known", True),
             "evidence_note": context.get("evidence_note", ""),
@@ -398,20 +406,19 @@ def _deduplicate_crossposts(cards: list[dict]) -> list[dict]:
     Different revisions or lists with additional replies remain independent
     evidence. Raw archive records and per-source collection statistics stay intact.
     """
-    result, seen = [], {}
+    from virt_report.processing import ownership
+    result, groups = [], {}
     for original in cards:
         card = dict(original)
         mids = tuple(sorted(set(card.pop("message_ids", []))))
         key = mids if card.get("source") == "ml" and mids else None
-        provenance = {"project": card["project"], "url": card["url"]}
-        if key and key in seen:
-            target = seen[key]
-            if provenance not in target["crossposts"]:
-                target["crossposts"].append(provenance)
-            continue
-        card["crossposts"] = card.get("crossposts") or [provenance]
-        if key:
-            seen[key] = card
+        if not card.get("target_proof") and card.get("source") == "ml":
+            card["target_proof"] = ownership.target(card.get("subject") or "", card.get("excerpt") or "")
+        groups.setdefault(key or ("",len(groups)), []).append(card)
+    for copies in groups.values():
+        owner, archives, proof = ownership.resolve(copies)
+        card = min(copies, key=lambda c: (project_of(c["project"])[0] != owner, c.get("url") or ""))
+        card.update(software_project=owner, crossposts=archives, target_proof=proof, source_channel=card["project"])
         result.append(card)
     for n, card in enumerate(result, 1):
         card["ref"], card["rank"] = f"T{n:03d}", n
@@ -470,12 +477,12 @@ def _source_label(t: dict) -> str:
             "kvm": "KVM 邮件列表"}.get(proj, f"邮件列表 {proj}")
 
 
-_PROJECT_GROUPS = REPORT_PROJECTS
+_PROJECT_GROUPS = (*REPORT_PROJECTS, ("unassigned", "待归属", ()))
 
 
 def _project_of(t: dict) -> tuple[str, str]:
     """线程 -> (key, display_name)。"""
-    return project_of(t.get("project", ""))
+    return project_of(t.get("software_project") or t.get("project", ""))
 
 
 def _fallback(threads_data: list[dict], period: str, period_key: str,
@@ -489,7 +496,7 @@ def _fallback(threads_data: list[dict], period: str, period_key: str,
         buckets[key].append(t)
     overview: list[dict] = []
     sections: list[dict] = []
-    for key, name, _ in projects_for_period(period):
+    for key, name, _ in (*projects_for_period(period), ("unassigned","待归属",())):
         ts = buckets[key]
         if not ts:
             continue
@@ -589,7 +596,7 @@ def _sanitize(overview: list, sections: list,
         secs = [
             {"key": key, "name": name, "items": buckets[key]}
             for key, name, _members in _PROJECT_GROUPS
-            if key != "virtio" or buckets[key]
+            if key not in {"virtio","unassigned"} or buckets[key]
         ]
         return reconcile_overview(ov, secs, threads_data), secs
 
@@ -761,6 +768,24 @@ def _limit_sections(sections: list[dict], limit: int) -> list[dict]:
     return [{**sec, "items": [it for it in sec.get("items", []) if id(it) in keep]} for sec in sections]
 
 
+def _priority_disposition(draft: dict, protected: list[str], limit: int) -> tuple[dict, str]:
+    """Resolve each protected identity against the edition after its real size cap."""
+    final = {item["ref"] for section in _limit_sections(draft["sections"], limit)
+             for item in section["items"]}
+    notes = draft.get("deferred")
+    decisions = {ref: {"outcome": "published"} for ref in protected if ref in final}
+    for entry in notes if isinstance(notes, list) else ():
+        if not isinstance(entry, dict):
+            continue
+        ref, alternative, reason = (entry.get(k) for k in ("ref", "instead_of", "reason"))
+        if (isinstance(ref, str) and ref in protected and ref not in decisions
+                and isinstance(alternative, str) and alternative in final
+                and isinstance(reason, str) and 8 <= len(reason.strip()) <= 500):
+            decisions[ref] = {"outcome": "deferred", "instead_of": alternative, "reason": reason.strip()}
+    missing = [ref for ref in protected if ref not in decisions]
+    return decisions, "unaccounted_priority_refs: " + ", ".join(missing) if missing else ""
+
+
 def _legacy_limit(sections: list[dict], limit: int) -> list[dict]:
     """Frozen pre-refactor display rules preserve existing anchors in historical reports."""
     candidates: list[tuple[int, int, int, int, dict]] = []
@@ -923,7 +948,10 @@ def enrich_architectures(content: dict) -> dict:
             thread.get("subject"), thread.get("topic"),
         ))
         thread["architectures"] = architectures
-        category = classify_change(thread.get("kind"), thread.get("subject"))
+        category = (thread["category"] if thread.get("category_policy") and thread.get("category") in {"bug","feature","other"}
+                    else classify_change(thread.get("kind"), thread.get("subject"),
+                         passages=(thread.get("excerpt"),thread.get("latest_excerpt"),thread.get("review_excerpt")),
+                         assessment=thread.get("engineering")))
         thread["category"] = category
         if thread.get("ref"):
             evidence[thread["ref"]] = (architectures, category)
@@ -990,6 +1018,9 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
     llm_attempts = 0
     validation_error = ""
     validation_diagnostics: list[dict] = []
+    writer_rounds = []
+    protected = engineering.priority_review(threads_data, period)
+    dispositions = {}
 
     parsed = None
     repair_draft = None
@@ -1035,6 +1066,15 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
                     candidate = parsed
                     parsed, validation_error = _validated_response(
                         parsed, threads_data, diagnostics=validation_diagnostics, diagnostic_limit=None)
+                    if parsed and protected:
+                        dispositions, validation_error = _priority_disposition(parsed, protected, ITEM_LIMIT[period])
+                        if validation_error:
+                            parsed = None
+                    writer_rounds.append(dict(refs=[item.get("ref") for section in candidate.get("sections", [])
+                        if isinstance(section, dict) for item in section.get("items", []) if isinstance(item, dict)
+                        and isinstance(item.get("ref"), str) and re.fullmatch(r"T\d{3,}", item["ref"])],
+                        error=validation_error, rejected=[{"ref": d.get("ref"), "reason": d.get("error")}
+                                                          for d in validation_diagnostics]))
                     if parsed:
                         if repair_draft is not None:
                             parsed["headline"] = "；".join(i["title"] for s in parsed["sections"]
@@ -1136,6 +1176,9 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
         "validation_error": validation_error if not parsed else "",
         "validation_diagnostics": validation_diagnostics if not parsed else [],
         "evidence_validation": parsed.get("evidence_validation", {}) if parsed else {},
+        "publication_trace": {"writer_rounds": writer_rounds, "priority_refs": protected,
+                              "priority_decisions": dispositions if parsed else {},
+                              "published_refs": sorted(final_refs) if not fallback else []},
     }
     published = not fallback or publish_fallback
     if (validation_error and not parsed) or ((reviewed_empty or screened_empty) and not no_highlights):

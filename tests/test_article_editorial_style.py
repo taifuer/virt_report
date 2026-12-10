@@ -78,7 +78,17 @@ def test_published_site_omits_stock_caveats():
     site = Path(__file__).resolve().parents[1] / "site"
     matches = {}
     for page in site.rglob("*.html"):
-        match = STOCK_CAVEAT.search(page.read_text(encoding="utf-8"))
+        text = page.read_text(encoding="utf-8")
+        # The previous edition and a verbatim historical observation are
+        # evidence, not the current editor's words. Check all other content.
+        if STOCK_CAVEAT.search(text) and page.parent.name in {"daily", "weekly", "monthly"}:
+            from scripts.refresh_static_presentation import Document
+            originals = [n for n in Document(text).nodes if n.tag == "details" and n.has_class("sources")
+                         and (n.attrs.get("id") == "original-notes" or
+                              re.fullmatch(r"revision-[a-f0-9]{64}", n.attrs.get("id", "")))]
+            for n in reversed(originals):
+                text = text[:n.start] + text[n.end:]
+        match = STOCK_CAVEAT.search(text)
         if match:
             matches[str(page.relative_to(site))] = match.group()
     assert not matches, matches

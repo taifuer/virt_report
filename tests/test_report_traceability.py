@@ -57,7 +57,8 @@ def test_daily_folds_only_attributed_additional_observations_into_the_item():
     item = html.split('class="dyn', 1)[1].split("</article>")[0]
     assert item.count("解释迁移变化。") == item.count("64 KiB 配置仍挂起。") == 1
     assert "另一组测试使用" in item and 'href="https://example.org/not-selected"' in item
-    assert not any(text in html for text in ("错误项目。", "无效引用。", "模糊匹配。", "该补丁已合并。"))
+    assert not any(text in item for text in ("错误项目。", "无效引用。", "模糊匹配。", "该补丁已合并。"))
+    assert "原刊概览与观察" in html and "模糊匹配。" in html  # exact archive, not current evidence
 
 
 def test_empty_daily_with_empty_project_buckets_has_no_toc():

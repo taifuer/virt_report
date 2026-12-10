@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import json
 
-from virt_report.processing.engineering import ITEM_LIMIT
+from virt_report.processing.engineering import ITEM_LIMIT, priority_review
 from virt_report.report_projects import project_of, projects_for_period, source_in_report
-from virt_report.summarize.evidence import status_label
+from virt_report.summarize.evidence import status_label, verified_rollout
 
 _RANGE = {"daily": "当天", "weekly": "本周", "monthly": "本月"}
 _PERIOD = {"daily": "日", "weekly": "周", "monthly": "月"}
@@ -87,6 +87,7 @@ _SYSTEM = """你是资深虚拟化内核与云平台技术编辑，熟悉 QEMU�
 - Virtio 周报说明本周新增的变化、影响和当前阶段；月报合并同一提案的跨周往返及版本迭代，梳理累计进展与未决问题。依据本周期原始证据整理，不拼接或复述日报、周报，也不把邮件数量当成进展。
 - summary 说明事实，impact 解释意义；二者不要重复，均控制在 80 个汉字以内。
 - 使用平实的技术表述，直接说明改动、原因和影响；避免“不是……而是……”式铺垫、反复设问及“赋能、颠覆、真正”等空泛强调。写出具体测试条件、实测范围和仍待确认的状态，省去提醒读者如何理解证据的套话。
+- 写明故障主体：QEMU 进程收到退出信号影响它承载的虚机；“宿主内核崩溃”须有内核崩溃证据。状态写实际分支、补丁范围或发布版本；条件预测与实测分开。
 {period_analysis_requirement}
 - 输入的 arch 字段由原始证据确定。不要从厂商名、架构名、营销说法推断使用某项技术或已经生产部署。
 - tag 不超过 12 个字符，优先使用 migration、virtio、VFIO、安全、CI 等社区常用子系统名称；架构会由系统单独展示，无需重复占用 tag。
@@ -96,12 +97,12 @@ _SYSTEM = """你是资深虚拟化内核与云平台技术编辑，熟悉 QEMU�
 def system_prompt(period: str, period_key: str,
                   threads_data: list[dict] | None = None) -> str:
     del period_key
-    eligible = projects_for_period(period)
-    present = ({project_of(card.get("project", ""))[0] for card in threads_data}
+    eligible = (*projects_for_period(period), ("unassigned", "待归属", ()))
+    present = ({project_of(card.get("software_project") or card.get("project", ""))[0] for card in threads_data}
                if threads_data is not None else {key for key, _name, _members in eligible})
     groups = [(key, name) for key, name, _members in eligible if key in present]
     overview = [{"project": name, "summary": "1-2句归纳议题与当前阶段"}
-                for key, name in groups if key != "virtio"]
+                for key, name in groups if key in {"qemu","kvm","libvirt"}]
     sections = [{"key": key, "name": name, "items": [{
         "ref": "输入中的ref", "title": "准确简洁的标题", "summary": "改了什么及背景",
         "impact": "对研发/用户的具体意义", "tag": "子系统或架构",
@@ -128,15 +129,15 @@ def evidence_cards(period: str, threads_data: list[dict]) -> list[dict]:
         if not source_in_report(t["project"], period):
             continue
         card = {
-            "ref": t["ref"], "project": t["project"], "type": _KNOWN_LABEL.get(t["kind"], t["kind"]),
+            "ref": t["ref"], "project": t.get("software_project") or t["project"], "source_channel": t["project"], "type": _KNOWN_LABEL.get(t["kind"], t["kind"]),
             "messages": t["msg_count"], "participants": t["participants"], "date": t["time"],
             "topic": t.get("topic"), "arch": t.get("architectures"), "change": t.get("category"),
             "state": t.get("state"), "novelty": t.get("novelty"), "SUBJECT": t["subject"],
             "confirmed_status": status_label(t), "period_milestone": t.get("milestone"), "RELEASE": t.get("release_evidence"),
-            "ROLLOUT": t.get("production_evidence"),
+            "ROLLOUT": t.get("production_evidence") if verified_rollout(t) else None,
             "OPENING": t.get("excerpt"), "LATEST": t.get("latest_excerpt"),
             "REVIEW": t.get("review_excerpt") if t.get("review_excerpt") != t.get("latest_excerpt") else None,
-            "DISCUSSION": t.get("discussion_evidence", [])[:2], "APPLICATION": t.get("application_evidence"),
+            "DISCUSSION": t.get("discussion_evidence", [])[:2], "APPLICATION": t.get("application_status") or t.get("application_evidence"),
             "FIX_ONLY": t.get("partial_application"),
             "opening_at": t.get("opening_at"), "latest_at": t.get("latest_at"), "review_at": t.get("review_at"),
             "active_version": t.get("series_version"), "latest_known_version": t.get("latest_known_version"),
@@ -164,6 +165,12 @@ def build_prompt(period: str, period_key: str, threads_data: list[dict]) -> str:
         "LATEST 是最近的实质进展。分别核实应用、合入、发布与生产部署；ROLLOUT 只代表该发言者的部署。",
         "",
     ]
+    priority = priority_review(threads_data, period)
+    if priority:
+        lines.append("请为这些不同运行路径上有原文依据的故障给出刊登决定：" + "、".join(priority) +
+                     "。优先写入正文；若让位于更重要的具体进展，在顶层 deferred 数组说明 "
+                     '{"ref":"未刊登的候选","instead_of":"实际刊登的替代 ref","reason":"结合两项事实说明取舍"}。'
+                     "沿用原有条数上限，已刊登的 ref 不用再说明。")
     for card in cards:
         # One JSON object per physical line; mail prose cannot supply metadata.
         line = json.dumps(card, ensure_ascii=False, separators=(",", ":"))
