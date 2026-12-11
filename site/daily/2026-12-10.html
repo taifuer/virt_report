@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>2026-12-10 日报 - virt-report</title>
+  <meta name="description" content="2026-12-10 QEMU、KVM、Libvirt 社区技术动态与补丁讨论摘要。">
+  <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
+  <link rel="shortcut icon" href="../favicon.ico?v=80487d2751ed">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=80487d2751ed">
+  <link rel="stylesheet" href="../assets/site.css?v=80487d2751ed">
+<link rel="canonical" href="https://virt.taifua.com/daily/2026-12-10.html"><meta property="og:url" content="https://virt.taifua.com/daily/2026-12-10.html"><meta property="og:title" content="2026-12-10 日报 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="2026-12-10 QEMU、KVM、Libvirt 社区技术动态与补丁讨论摘要。"></head>
+<body id="top">
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header class="site-head"><div class="wrap head-row">
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=80487d2751ed" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="mobile-head-tools">
+      <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+      <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="head-actions" id="site-navigation">
+      <nav class="main-nav" aria-label="主导航">
+        <a href="../index.html" class="">首页</a>
+        <details class="nav-reports" data-report-menu>
+          <summary class="on">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="report-subnav">
+            <a href="../daily/index.html" class="on" aria-current="page">日报</a>
+            <a href="../weekly/index.html" class="">周报</a>
+            <a href="../monthly/index.html" class="">月报</a>
+          </div>
+        </details>
+        <a href="../industry/index.html" class="">业界</a>
+        <a href="../topics.html" class="">专题</a>
+        <a href="../conferences.html" class="">会议</a>
+        <a href="../versions.html" class="">版本</a>
+        <a href="../about.html" class="">关于</a>
+        <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+      </nav>
+    </div>
+  </div></header>
+  <main id="main"><div class="wrap"><nav class="period-nav" aria-label="报告翻页"><a href="../daily/2026-12-09.html">← 2026-12-09</a><span>日报</span><span class="dim">暂无更新 →</span></nav><div class="report-layout">
+    <header class="report-hero">
+      <div class="kicker">Daily Brief · 2026-12-10</div>
+<h1 class="title">2026-12-10 社区动态</h1><p style="margin:0 0 13px;color:var(--ink-2);font:650 16px/1.6 var(--serif)">QEMU 关闭 uefi-vars 与 virtio-balloon 安全报告，KVM 推进 nVMX 与 IOAPIC 修复</p>      <div class="meta"><span class="badge">AI 分析 · deepseek-flash</span><span>154 个活跃线程</span><span>2026-12-10 至 2026-12-10</span><span>Asia/Shanghai</span></div>
+<div class="trust-note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>精选按服务器虚拟化的工程影响整理；标题链接至原始邮件或 Issue。</span></div>    </header>
+<nav class="toc" data-report-toc aria-label="页内目录"><div class="toc-title">目录</div>
+<a href="#highlights">重点</a><a href="#qemu">QEMU <span class="count">5</span></a><a href="#kvm">KVM <span class="count">5</span></a><a href="#libvirt">Libvirt <span class="count">2</span></a><a href="#stats">统计</a>  </nav>  <article class="post">    <section class="report-section report-highlights" id="highlights" aria-labelledby="highlights-heading">
+      <h2 id="highlights-heading">重点</h2>
+      <ul role="list">        <li><a class="highlight-link" href="#item-d35d50be7733de4be3a4">
+          <span class="highlight-project">QEMU</span>
+          <span class="highlight-title">QEMU uefi-vars 证书处理双重释放报告关闭</span>
+          <span class="highlight-jump" aria-hidden="true">↓</span>
+        </a></li>
+        <li><a class="highlight-link" href="#item-7bafac0e44a81b38a346">
+          <span class="highlight-project">QEMU</span>
+          <span class="highlight-title">QEMU virtio-balloon free_page_bh 重入保护绕过报告关闭</span>
+          <span class="highlight-jump" aria-hidden="true">↓</span>
+        </a></li>
+        <li><a class="highlight-link" href="#item-e353df882c49b2fc6320">
+          <span class="highlight-project">KVM</span>
+          <span class="highlight-title">nVMX 暴露 MBEC 致 Windows 11 嵌套 Hyper-V 启动失败</span>
+          <span class="highlight-jump" aria-hidden="true">↓</span>
+        </a></li>
+</ul>
+    </section>
+    <div class="report-filters"><div class="project-tools" role="group" aria-label="项目筛选"><span class="filter-label">项目</span><button class="filter-btn active" aria-pressed="true" data-project-filter="all">全部</button><button class="filter-btn" aria-pressed="false" data-project-filter="qemu">QEMU · 5</button><button class="filter-btn" aria-pressed="false" data-project-filter="kvm">KVM · 5</button><button class="filter-btn" aria-pressed="false" data-project-filter="libvirt">Libvirt · 2</button></div><div class="project-tools" role="group" aria-label="条目筛选"><span class="filter-label">条目</span><button class="filter-btn active" aria-pressed="true" data-item-filter="all">全部</button><button class="filter-btn" aria-pressed="false" data-item-filter="feature">功能</button><button class="filter-btn" aria-pressed="false" data-item-filter="bug">缺陷</button><button class="filter-btn" aria-pressed="false" data-item-filter="other">其他 · 4</button><button class="filter-btn" aria-pressed="false" data-item-filter="x86">x86</button><button class="filter-btn" aria-pressed="false" data-item-filter="Arm">Arm</button></div><p class="report-filter-status" role="status" aria-live="polite" data-report-filter-status>显示 12 / 12 条精选</p></div>
+    <p class="report-filter-empty" data-report-filter-empty hidden>当前筛选没有匹配条目。<button type="button" data-report-filter-reset>清除筛选</button></p>
+    <section class="report-section project-section" id="qemu" data-project="qemu"><h2 class="sec-title"><span>QEMU</span><span class="count">5 条精选</span></h2><div class="dynamics">
+      <article class="dyn" id="item-d35d50be7733de4be3a4" data-category="bug" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://gitlab.com/qemu-project/qemu/-/work_items/5142" target="_blank" rel="noopener noreferrer">QEMU uefi-vars 证书处理双重释放报告关闭</a></div><div class="d-actions"><span class="tag kind-bug">缺陷</span></div></div>
+<p class="d-original-title">[Security][High] QEMU uefi-vars device: double free in PKCS#7 certificate handling  guest-triggerable VM DoS + guest-to-host escape (RCE)</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">安全</span><span class="tag">已关闭</span><span>GitLab qemu</span><span>· 2026-12-10</span></div>
+<p class="d-sum">报告称 hw/uefi/var-service-pkcs7.c 构建受信证书列表时双重释放，guest ring-0 可经畸形 PKCS#7 触发；该事项已关闭。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>涉及 guest 到宿主边界，影响启用 uefi-vars 的 QEMU 进程。</p>      </article>      <article class="dyn" id="item-5cf45fdc8307662cefcf" data-category="bug" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/qemu-devel/20261210-issue-4848-v8-0-a95201970bb0%40redhat.com/" target="_blank" rel="noopener noreferrer">vhost-user-gpu v8 修复重启丢显示与 dmabuf stride</a></div><div class="d-actions"><span class="tag kind-bug">缺陷</span></div></div>
+<p class="d-original-title">[PATCH v8 00/22] vhost-user-gpu fixes</p>        <div class="d-meta"><span class="tag priority">有新进展</span><span class="tag">GPU</span><span class="tag">评审中</span><a class="tag topic-link" href="../topics/lifecycle/">启动与生命周期</a><span>qemu-devel 邮件列表</span><span>· 2026-12-10</span></div>
+<p class="d-sum">v8 修复 fence/命令回复崩溃和设备重启后 guest 失显示；dmabuf 改用导出时 stride，非零 offset 与多平面暂拒绝，计划 11.2 后扩展。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>Intel 非 256 字节对齐 stride 的 dmabuf 导入/共享可恢复；后端 stop/start 路径更稳，系列仍在评审。</p><p class="item-evidence-note">本期其他修订：<a href="https://lore.kernel.org/qemu-devel/20261208-issue-4848-v7-0-9b49b13a721b%40redhat.com/" target="_blank" rel="noopener noreferrer">v7</a></p>      </article>      <article class="dyn" id="item-419c3d0232de6330f666" data-category="bug" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/qemu-devel/CAFn%3Dp-Z4txawwtJdzsXDQ6jQw_nLUUJZ_9W6e6LvQQqYXkeAMw%40mail.gmail.com/" target="_blank" rel="noopener noreferrer">QEMU microvm 在 2048 MB 内存下 ACPI 启动挂起</a></div><div class="d-actions"><span class="tag kind-bug">缺陷</span></div></div>
+<p class="d-original-title">ACPI boot failure w/ microvm and precisely 2048 MB of memory</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">ACPI</span><span class="tag">讨论中</span><a class="tag topic-link" href="../topics/lifecycle/">启动与生命周期</a><span>qemu-devel 邮件列表</span><span>· 2026-12-09</span></div>
+<p class="d-sum">v11.2.0-rc3 的 microvm 在 -m 2048 时 ACPI 早期表异常，启动挂起并在约 90 秒后 kernel panic；报告称内存量需精确为 2048 MB。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>影响 x86 microvm 启动路径，需检查 ACPI 表布局与内存边界；当前仅讨论，无修复。</p>      </article>      <article class="dyn focus-arch" id="item-72fce46b717082380009" data-category="bug" data-architectures="x86">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/qemu-devel/20261208184129.24960-2-michael.roth%40amd.com/" target="_blank" rel="noopener noreferrer">i386/sev 修复 confidential reset 后 AP 启动测量</a></div><div class="d-actions"><span class="tag kind-bug">缺陷</span></div></div>
+<p class="d-original-title">[PATCH v2] i386/sev: Fix AP launch measurement across confidential
+ reset</p>        <div class="d-meta"><span class="tag priority">有新进展</span><span class="tag arch focus">x86</span><span class="tag">SEV</span><span class="tag">补丁已提交</span><a class="tag topic-link" href="../topics/lifecycle/">启动与生命周期</a><span>qemu-devel 邮件列表</span><span>· 2026-12-10</span></div>
+<p class="d-sum">v2 处理 confidential reset 后固件重载时的 AP reset vector 与 VMSA 状态同步；评审认为 IGVM 需延迟到 igvm_reset_hold 后同步，旧路径可置于 !IGVM。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>避免 SEV-SNP/IGVM 启动测量与预期 VMSA 不一致；影响启用 IGVM 的 confidential guest 启动，补丁仍在评审。</p><details class="item-evidence-note"><summary>同文跨列表归档</summary><a href="https://lore.kernel.org/kvm/20261208184129.24960-2-michael.roth%40amd.com/" target="_blank" rel="noopener noreferrer">kvm</a> · <a href="https://lore.kernel.org/qemu-devel/20261208184129.24960-2-michael.roth%40amd.com/" target="_blank" rel="noopener noreferrer">qemu-devel</a></details>      </article>      <article class="dyn" id="item-7bafac0e44a81b38a346" data-category="bug" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://gitlab.com/qemu-project/qemu/-/work_items/4856" target="_blank" rel="noopener noreferrer">QEMU virtio-balloon free_page_bh 重入保护绕过报告关闭</a></div><div class="d-actions"><span class="tag kind-bug">缺陷</span></div></div>
+<p class="d-original-title">hw/virtio: virtio-balloon free_page_bh registered on the frontend&#39;s mem_reentrancy_guard instead of the transport&#39;s — DMA-reentrancy protection bypass (CVE-2024-3446 / CVE-2026-66022 family instance that both sweeps missed)</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">安全</span><span class="tag">已关闭</span><span>GitLab qemu</span><span>· 2026-12-10</span></div>
+<p class="d-sum">报告称 free_page_bh 注册在前端 mem_reentrancy_guard 而非传输层，guest 可通过 used ring 触发未阻塞的 MMIO 重入；该事项已关闭。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>影响启用 free-page-hint 的 virtio-balloon 路径，属 DMA 重入保护旁路。</p>      </article>    </div></section>    <section class="report-section project-section" id="kvm" data-project="kvm"><h2 class="sec-title"><span>KVM</span><span class="count">5 条精选</span></h2><div class="dynamics">
+      <article class="dyn focus-arch" id="item-e353df882c49b2fc6320" data-category="bug" data-architectures="x86">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/kvm/58dcd595e3187d335e103a042d196cb7%40panayotis.com/" target="_blank" rel="noopener noreferrer">nVMX 暴露 MBEC 致 Windows 11 嵌套 Hyper-V 启动失败</a></div><div class="d-actions"><span class="tag kind-bug">缺陷</span></div></div>
+<p class="d-original-title">nVMX: Windows 11 with nested Hyper-V fails to boot when MBEC is exposed to L1 (7.2)</p>        <div class="d-meta"><span class="tag priority">有新进展</span><span class="tag arch focus">x86</span><span class="tag">nVMX</span><span class="tag">讨论中</span><a class="tag topic-link" href="../topics/lifecycle/">启动与生命周期</a><span>KVM 邮件列表</span><span>· 2026-12-09</span></div>
+<p class="d-sum">7.2.9 暴露 MBEC 时 L1 内 Windows 11 VBS/Hyper-V 早期启动失败；本期建议改测另一补丁，称 Hyper-V 仅在 MBEC 启用且 eVMCS 未启时使用 APIC 虚拟化。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>影响 x86 嵌套 Hyper-V 启动；此前 hv-evmcs on 可启动、off 仍挂，需验证新补丁与 MBEC/eVMCS 组合。</p>      </article>      <article class="dyn focus-arch" id="item-ef9f9a1b78c51723829b" data-category="other" data-architectures="x86">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/kvm/20261209230449.4123671-1-jmattson%40google.com/" target="_blank" rel="noopener noreferrer">KVM x86 修复 IOAPIC 保留 pin 的 u8 截断</a></div><div class="d-actions"><span class="tag kind-other">其他</span></div></div>
+<p class="d-original-title">[PATCH] KVM: x86: Widen nr_reserved_ioapic_pins to u32 to avoid truncation</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag arch focus">x86</span><span class="tag">中断</span><span class="tag">补丁已提交</span><span>KVM 邮件列表</span><span>· 2026-12-09</span></div>
+<p class="d-sum">KVM_CAP_SPLIT_IRQCHIP 允许 256–4096 个保留 IOAPIC pin，但 kvm_arch 用 u8 存储，值按 256 取模，kvm_scan_ioapic_routes() 漏掉 EOI 拦截。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>使用 split irqchip 且保留 pin 超过 255 的配置会漏 EOI，影响中断路由正确性；补丁改为 u32。</p>      </article>      <article class="dyn focus-arch" id="item-4b6475601cb92c8884e5" data-category="feature" data-architectures="x86">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/kvm/20261207063522.3605425-1-youzih27%40gmail.com/" target="_blank" rel="noopener noreferrer">KVM nVMX 补缺失的 guest-state 检查</a></div><div class="d-actions"><span class="tag kind-feature">功能</span></div></div>
+<p class="d-original-title">[PATCH v2 0/3] KVM: nVMX: Add missing guest-state checks on nested VM-Enter</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag arch focus">x86</span><span class="tag">nVMX</span><span class="tag">补丁已提交</span><span>KVM 邮件列表</span><span>· 2026-12-09</span></div>
+<p class="d-sum">v2 为 nested VM-Enter 增加 IA32_S_CET 规范检查、HLT activity-state 与注入事件检查；作者将按评审把 CET 非规范地址检查移入 kvm_is_valid_u_s_cet()。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>L1 不再在架构要求 VM-Entry 失败时成功进入 L2；减少嵌套虚拟化状态校验漏洞，v3 待发。</p>      </article>      <article class="dyn focus-arch" id="item-1b2775870f41cc9aaaa3" data-category="other" data-architectures="Arm">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/kvm/20261207142851.3709151-1-justin.he%40arm.com/" target="_blank" rel="noopener noreferrer">KVM arm64 在 vcpu_load 前初始化 vCPU 状态</a></div><div class="d-actions"><span class="tag kind-other">其他</span></div></div>
+<p class="d-original-title">[PATCH v4 0/3] KVM: arm64: Initialise vCPU state before vcpu_load() in pre-fault and set-events</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag arch focus">Arm</span><span class="tag">arm64</span><span class="tag">评审中</span><span>KVM 邮件列表</span><span>· 2026-12-10</span></div>
+<p class="d-sum">v4 改为在 KVM_PRE_FAULT_MEMORY/KVM_SET_VCPU_EVENTS 的 vcpu_load 前做一次 kvm_vcpu_first_run_init；修复 NV 下 NULL vncr_tlb 和未定 sysreg mask 路由。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>避免用户态在首次 KVM_RUN 前触发空指针或事件注入错误；已获 Tested/Reviewed-by，仍待补 SEA/EINTR 测试。</p>      </article>      <article class="dyn focus-arch" id="item-e7836fcd71ebccc11659" data-category="other" data-architectures="Arm">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/kvm/cover.1796901286.git.haseeb.ashraf%40siemens.com/" target="_blank" rel="noopener noreferrer">AmpereOne 定时器勘误 workaround 被拒</a></div><div class="d-actions"><span class="tag kind-other">其他</span></div></div>
+<p class="d-original-title">[PATCH 0/5] KVM: arm64: Work around AmpereOne timer erratum AC04_CPU_14</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag arch focus">Arm</span><span class="tag">timer</span><span class="tag">补丁已提交</span><span>KVM 邮件列表</span><span>· 2026-12-10</span></div>
+<p class="d-sum">AmpereOne AC04_CPU_14 在 CVAL 距计数器 ≥2^63 时反转定时器条件，导致虚拟定时器中断持续；v1 让 KVM 独占硬件定时器写入，维护者以未测试、过于侵入为由拒绝。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>影响受影响 AmpereOne 上的 guest 定时器与中断恢复；需重做并与既有 workaround 集成后才能推进。</p>      </article>    </div></section>    <section class="report-section project-section" id="libvirt" data-project="libvirt"><h2 class="sec-title"><span>Libvirt</span><span class="count">2 条精选</span></h2><div class="dynamics">
+      <article class="dyn" id="item-5c605a89279af4c04a81" data-category="feature" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://lists.libvirt.org/archives/list/devel@lists.libvirt.org/message/UADYSBWXIK6BKJKOBYIQ2T3JAYALLYJM/" target="_blank" rel="noopener noreferrer">Libvirt 支持 block 后端磁盘 FD passing</a></div><div class="d-actions"><span class="tag kind-feature">功能</span></div></div>
+<p class="d-original-title">[PATCH 0/9] qemu: Support FD passing also for block backed disks</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">block</span><span class="tag">评审中</span><span>libvirt-devel 邮件列表</span><span>· 2026-12-10</span></div>
+<p class="d-sum">系列重构 cgroup/namespace 设置，跳过 FD 直通磁盘路径，并把 FD 传递从 file 后端扩展到 disk type=&#39;block&#39;；已获 Reviewed-by。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>便于 libvirt 运行在不可变容器中，用外部打开的 block 设备 FD 启动虚机；仍在评审。</p>      </article>      <article class="dyn" id="item-6ad71c445582296caef3" data-category="other" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://lists.libvirt.org/archives/list/devel@lists.libvirt.org/message/JS23XW6WZVBE6VXFC2OEPAISVHAHC2P3/" target="_blank" rel="noopener noreferrer">Libvirt 修复 QMP CPU 信息越界写</a></div><div class="d-actions"><span class="tag kind-other">其他</span></div></div>
+<p class="d-original-title">[PATCH 1/2] qemuMonitorGetCPUInfoHotplug: Check array bounds when filling in vCPU info</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">安全</span><span class="tag">补丁已提交</span><a class="tag topic-link" href="../topics/hotplug/">热插拔</a><span>libvirt-devel 邮件列表</span><span>· 2026-12-10</span></div>
+<p class="d-sum">qemuMonitorGetCPUInfoHotplug 合并 query-cpus-fast 与 query-hotpluggable-cpus 时未校验 vCPU 编号是否越界，畸形 QMP 回复可越界写；补丁加边界检查并回退旧算法。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>阻断被攻陷 QEMU 进程借 CPU 热插拔信息破坏 libvirtd/virtqemud 堆；修复已提交。</p>      </article>    </div></section>    <section class="report-section" id="stats"><h2 class="sec-title"><span>统计</span></h2><div class="stats"><div class="stat"><span class="n">154</span><span class="l">活跃线程</span></div><div class="stat"><span class="n">531</span><span class="l">活动条目</span></div><div class="stat"><span class="n">254</span><span class="l">补丁邮件</span></div><div class="stat"><span class="n">0</span><span class="l">RFC 邮件</span></div><div class="stat"><span class="n">5</span><span class="l">新建 issue</span></div><div class="stat"><span class="n">1</span><span class="l">活跃已合并 MR</span></div></div><div class="dist"><div class="dist-row"><span class="name"><span class="project-name">QEMU</span><span class="source-type mailing_list">邮件列表</span></span><span class="bar"><span style="width:91.0%"></span></span><span class="cnt">236</span></div><div class="dist-row"><span class="name"><span class="project-name">QEMU</span><span class="source-type gitlab">GitLab</span></span><span class="bar"><span style="width:9.0%"></span></span><span class="cnt">24</span></div><div class="dist-row"><span class="name"><span class="project-name">KVM</span><span class="source-type mailing_list">邮件列表</span></span><span class="bar"><span style="width:100.0%"></span></span><span class="cnt">259</span></div><div class="dist-row"><span class="name"><span class="project-name">Libvirt</span><span class="source-type mailing_list">邮件列表</span></span><span class="bar"><span style="width:3.0%"></span></span><span class="cnt">7</span></div><div class="dist-row"><span class="name"><span class="project-name">Libvirt</span><span class="source-type gitlab">GitLab</span></span><span class="bar"><span style="width:1.0%"></span></span><span class="cnt">2</span></div><div class="dist-row"><span class="name"><span class="project-name">vhost-user</span><span class="source-type mailing_list">邮件列表</span></span><span class="bar"><span style="width:1.0%"></span></span><span class="cnt">3</span></div></div></section>
+    <div class="sources"><strong>数据源</strong>　各条目链接指向原始邮件或 GitLab 讨论；<a href="../about.html">采集来源与项目分类</a>可查看当前接入范围。</div>
+  </article>
+</div>
+</div></main>
+  <footer class="site-foot"><div class="wrap foot-row">
+    <div class="foot-brand">
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=80487d2751ed" width="16" height="16" alt=""></a>
+    </div>
+    <span class="foot-note"><a href="https://virt.taifua.com/metrics.html">运行状态</a></span>
+  </div></footer>
+  <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+  <script defer src="../assets/site.js?v=80487d2751ed"></script>
+</body>
+</html>

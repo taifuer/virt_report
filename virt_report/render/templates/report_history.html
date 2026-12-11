@@ -6,6 +6,7 @@
 {% block content %}
 <article class="post">
   <header><h1>{{ label }} · 历史稿</h1><p><a href="../{{ key }}.html">返回本期报告</a></p></header>
+  <noscript><nav aria-label="历史稿目录">{% for v in editions %}<p><a href="#revision-{{ v.digest }}">{{ v.edition.headline or label }}</a></p>{% endfor %}{% for e in former_sources %}<p><a href="#{{ e.anchor }}">{{ e.title }}</a></p>{% endfor %}</nav></noscript>
   {% for v in editions %}<section class="archived-record" id="revision-{{ v.digest }}">
     <h2>{{ v.edition.headline or label }}</h2>
     {% for o in v.edition.overview %}<p>{{ o.project }}：{{ o.summary }}</p>{% endfor %}

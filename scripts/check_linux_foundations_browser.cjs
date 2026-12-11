@@ -7,6 +7,7 @@ const {launchBrowser} = require('./browser_runtime.cjs');
 const base = (process.argv[2] || 'http://127.0.0.1:8091').replace(/\/$/, '');
 const shots = process.env.LINUX_SCREENSHOT_DIR || '/tmp/virt-linux-browser';
 const slugs = ['linux-kernel-evolution', 'linux-execution-scheduling', 'linux-memory', 'linux-interrupts', 'linux-block-io', 'linux-network-io'];
+const {articles} = require('../virt_report/content/mechanisms.json');
 (async () => {
   fs.mkdirSync(shots, {recursive: true});
   const browser = await launchBrowser({headless: true});
@@ -21,8 +22,8 @@ const slugs = ['linux-kernel-evolution', 'linux-execution-scheduling', 'linux-me
       for (const slug of slugs) {
         const response = await page.goto(`${base}/mechanisms/${slug}.html`);
         assert.equal(response.status(), 200);
-        assert.equal(await page.locator('.mechanism-section').count(),
-          ['linux-kernel-evolution', 'linux-execution-scheduling', 'linux-memory'].includes(slug) ? 10 : 8);
+        const sections = articles.find(a => a.slug === slug).sections;
+        assert.deepEqual(await page.locator('.mechanism-section').evaluateAll(ns=>ns.map(n=>n.id)),sections.map(s=>s.id));
         if (slug === 'linux-execution-scheduling') {
           assert.equal(await page.locator('h1').innerText(), 'Linux 进程：执行与调度');
         }

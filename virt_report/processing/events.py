@@ -10,7 +10,7 @@ from itertools import groupby
 
 from virt_report.report_projects import project_of
 from .engineering import original_prose
-from . import ownership
+from . import ownership, revisions
 
 
 def series_identity(subject: str) -> tuple[str, int] | None:
@@ -38,9 +38,26 @@ def series_key(project: str, subject: str, author: str) -> tuple[str, int] | Non
 
 
 def compatible_targets(rows: list[dict]) -> bool:
-    """Conflicting explicit architecture targets defeat an otherwise matching title."""
+    """Known contradictory targets veto a title/author match; missing paths are unknown."""
     known = [set(r.get("architectures") or r.get("engineering", {}).get("architectures") or []) for r in rows]
-    return not any(a.isdisjoint(b) for i, a in enumerate(known) for b in known[i+1:] if a and b)
+    if any(a.isdisjoint(b) for i, a in enumerate(known) for b in known[i+1:] if a and b):
+        return False
+    proofs = [r.get("target_proof") or {} for r in rows]
+    for i, left in enumerate(proofs):
+        for right in proofs[i+1:]:
+            a, b = left.get("paths"), right.get("paths")
+            if a and b and set(a).isdisjoint(b):
+                if not any(x.get("parent_id") and x["parent_id"] == y.get("submission_id")
+                           for x, y in ((left, right), (right, left))):
+                    return False
+    return True
+
+
+def target_basis(rows: list[dict]) -> str:
+    paths = [set((r.get("target_proof") or {}).get("paths") or []) for r in rows]
+    if not paths or not all(paths):
+        return "author_track_title"
+    return "patch_paths" if set.intersection(*paths) else "submission_lineage"
 
 
 _PING = re.compile(r"(?:ping|any updates?|gentle reminder|thanks?(?: you)?|\+1|lgtm)[.!?\s]*", re.I)
@@ -50,7 +67,7 @@ _DEPLOYED = re.compile(r"\b(?:we|I) (?:have )?(?:deployed|rolled out) (?:this (?
                        r"[^.!?\n]{0,90}?\b(?:on (?P<day>\d{4}-\d\d-\d\d)|today)\b", re.I)
 
 
-def production_evidence(active: list[dict], start: str, end: str) -> dict:
+def production_evidence(active: list[dict], start: str, end: str, root: dict | None = None) -> dict:
     """A dated, first-person rollout of this exact change, not 'production-ready' or CI."""
     for item in reversed(active):
         if not item.get("author") or not item.get("url"):
@@ -63,8 +80,12 @@ def production_evidence(active: list[dict], start: str, end: str) -> dict:
             stamp = item.get("created_at") or ""
             day = match["day"] or stamp[:10]
             if start[:10] <= day <= end[:10] and day <= stamp[:10] and start <= stamp < end:
+                subject = item.get("subject")
+                scope = revisions.target_scope(subject)
+                if root and not revisions.addresses_submission(root, item) and scope != "partial":
+                    continue
                 return dict(statement=sentence, at=stamp, day=day, url=item["url"], author=item["author"],
-                            revision=item.get("subject"), scope=match["scope"])
+                            revision=subject, patch_subject=subject, target_scope=scope, scope=match["scope"])
     return {}
 
 
@@ -93,17 +114,16 @@ def select(rows: list[dict], limit: int, history: dict, *, continuing_limit: int
            period: str = "daily") -> tuple[list, dict]:
     """Merge exact events *before* spending slots. Balance sources only within equal-value bands."""
     groups: dict[str, list] = defaultdict(list)
-    exact = defaultdict(list)
+    exact = []
     counts = Counter()
     for original in rows:
         row = dict(original)
         source = {"project": row["project"], "url": row["url"]}
-        digest = row.get("crosspost_key")
         row["sources"] = [source]
-        exact[(bool(digest), digest or row["thread_key"])].append(row)
-    for copies in exact.values():
+        exact.append(row)
+    for copies in ownership.copy_groups(exact):
         owner, sources, proof = ownership.resolve(copies)
-        row = min(copies, key=lambda r: (project_of(r["project"])[0] != owner, r.get("url") or "", r["thread_key"]))
+        row = ownership.canonical_copy(copies, owner)
         row.update(software_project=owner, sources=sources, target_proof=proof)
         if row.get("series_author") and (identity := series_key(owner, row["subject"], row["series_author"])):
             row["event_key"], row["revision"] = identity
@@ -127,8 +147,10 @@ def select(rows: list[dict], limit: int, history: dict, *, continuing_limit: int
         if row is None:
             counts["unchanged"] += 1
             continue
+        row["series_basis"] = target_basis(versions)
         row["related_versions"] = [{"version": r["revision"], "subject": r["subject"], "url": r["url"],
                                     "time": r["last_seen"], "sources": r["sources"],
+                                    "target_proof": r.get("target_proof"), "reviews": (r.get("editorial_context") or {}).get("reviews", []),
                                     "update": original_prose(r.get("revision_update", ""), 240)}
                                     for r in versions if r is not row and not r.get("window_carryover")]
         if not row["engineering"]["tier"]:
@@ -148,7 +170,15 @@ def select(rows: list[dict], limit: int, history: dict, *, continuing_limit: int
         a = r["engineering"]
         stage = {"已应用": 1, "已合并": 2, "已发布": 3, "生产部署": 4}.get(r.get("milestone"), 0)
         mature = stage if period != "daily" and a["tier"] >= 2 and (a.get("paths") or a.get("operations")) else 0
-        return parts["impact"], parts.get("effect", 0), mature, parts["operation"], parts["architecture"]
+        effect = parts.get("effect", 0)
+        if (period != "daily" and a["tier"] == 3 and r.get("source") == "ml" and r.get("url")
+                and series_identity(r["subject"])
+                and (a.get("implementation_evidence") or {}).get("url") == r["url"]):
+            # A current, attributable implementation is also a material event in
+            # a roll-up. This only affects ranking within its existing impact tier;
+            # it does not establish application, deployment, or an observed fault.
+            effect = max(effect, 6)
+        return parts["impact"], effect, mature, parts["operation"], parts["architecture"]
 
     candidates.sort(key=lambda r: (band(r), r["salience_score"], r["last_seen"], r["thread_key"]), reverse=True)
     selected, by_source = [], Counter()

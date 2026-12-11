@@ -55,6 +55,35 @@ print(json.dumps(pages))
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   try {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({width,height:900});
+      for (const day of ['2026-12-09','2026-12-10']) {
+        await page.goto(base+'/daily/'+day+'.html');
+        const cards = page.locator('article.dyn'), other = page.locator('[data-item-filter="other"]');
+        const group = cards.locator('xpath=self::*[@data-category="other"]');
+        const expected = await group.count();
+        assert.equal((await other.innerText()).trim(),'其他 · '+expected);
+        await other.click();
+        assert.equal(await page.locator('article.dyn:visible').count(),expected);
+        assert.equal(await page.locator('article.dyn[data-category="other"]:visible').count(),expected);
+        if (day.endsWith('09')) {
+          await page.locator('[data-item-filter="feature"]').click();
+          for (const text of ['命名 CPU 模型','并行状态切换'])
+            assert(await cards.filter({hasText:text}).first().isVisible());
+          await page.locator('[data-item-filter="bug"]').click();
+          assert(await cards.filter({hasText:'DMA 访问 ECAM'}).first().isVisible());
+        } else assert(expected > 0);
+      }
+    }
+    await page.goto(base+'/weekly/2026-W48.html');
+    const protocol = await page.locator('[data-project="virtio"] article.dyn').evaluateAll(nodes =>
+      nodes.map(n=>({id:n.id,source:n.querySelector('.d-title a').href})));
+    assert(protocol.length > 0);
+    for(const item of protocol) {
+      assert(/^item-[a-f0-9]+$/.test(item.id));
+      await page.goto(base+'/weekly/2026-W48.html#'+item.id);
+      assert.equal(await page.locator('article.dyn:target .d-title a').getAttribute('href'),item.source);
+    }
     for (const width of [1440, 768, 390, 320]) {
       await page.setViewportSize({width, height: 900});
       await page.goto(`${base}/about.html#data-sources`);
@@ -103,6 +132,7 @@ print(json.dumps(pages))
         }
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name}/${width}: overflow`);
         if (name === 'weekly-mixed') {
+          assert.match(await page.locator('#virtio article.dyn').getAttribute('id'),/^item-[0-9a-f]+$/);
           const first = page.locator('.dyn').first(), anchor = await first.getAttribute('id');
           await page.locator('[data-project-filter="virtio"]').click();
           assert(await first.isHidden());
@@ -114,8 +144,20 @@ print(json.dumps(pages))
       }
     }
     const plain = await browser.newContext({javaScriptEnabled: false, viewport: {width: 320, height: 900}});
-    await plain.route('**/*', localRoute);
+    await plain.route('**/*', r=>r.request().resourceType()==='script' ? r.abort() : localRoute(r));
     const reader = await plain.newPage();
+    await reader.goto(base+'/weekly/2026-W49.html');
+    const legacy = reader.locator('a.report-history-link[id^="revision-"]').first();
+    assert(!await legacy.isVisible());
+    const bookmark = await legacy.getAttribute('id');
+    await reader.goto('about:blank');
+    await reader.goto(base+'/weekly/2026-W49.html#'+bookmark);
+    const historyLink = reader.locator('a.report-history-link:target');
+    assert(await historyLink.isVisible());
+    await historyLink.press('Enter');
+    await reader.waitForURL(url=>url.pathname==='/weekly/history/2026-W49.html' && url.hash==='#'+bookmark);
+    assert.match(await reader.locator('.archived-record:target').innerText(),/主机崩溃/);
+    assert(await reader.getByRole('navigation',{name:'历史稿目录'}).isVisible());
     await reader.goto(`${base}/__report-policy__/daily-mixed.html`);
     assert(await reader.locator('.d-original-title').first().isVisible());
     assert.equal(await reader.locator('.dyn details,[data-copy-report-link]').count(), 0);

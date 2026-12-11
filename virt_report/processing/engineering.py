@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-POLICY = "server-engineering-v3"
+POLICY = "server-engineering-v4"
 ITEM_LIMIT = {"daily": 12, "weekly": 16, "monthly": 18}
 
 
@@ -14,7 +14,7 @@ def _patterns(rules: dict[str, str]) -> dict[str, re.Pattern]:
 PATHS = _patterns({
     "CPU": r"\b(?:vcpus?|cpuid|vmx|n?svm|nvmx|vmcb|vmcs|kvm.run|vcpu_load|vm.exit|halt.polling|kvmclock|kvm/x86)\b|\bCPU (?:model|scheduling|overcommit)|虚拟处理器|处理器调度",
     "内存": r"\b(?:mmu|memslots?|gfn|ept|npt|guest.memfd|dirty (?:ring|pages?)|hugepages?|numa|balloon|virtio.mem|stage[- ]2|S2 (?:tracking|mapping|page tables?)|memory (?:management|tiering|overcommit)|page faults?|TLBs?)\b|内存|脏页",
-    "磁盘": r"\b(?:virtio[-_/](?:blk|scsi)|vhost[-_/](?:blk|scsi)|nvme|qcow2|scsi|blkdebug|blockdev|iothreads?|FUA|IOPS|flush ordering|block[:/])|虚拟磁盘|块设备|存储卷",
+    "磁盘": r"\b(?:virtio[-_/](?:blk|scsi)|vhost[-_/](?:blk|scsi)|nvme|qcow2|scsi|blkdebug|blockdev|block jobs?|iothreads?|FUA|IOPS|flush ordering|block[:/])|虚拟磁盘|块设备|存储卷",
     "网络": r"\b(?:virtio[-_/]net|vhost[-_/]net|vhost-user-net|vdpa|rdma|tap|passt|vmxnet3|net_socket|net/socket|net:|virtqueue pairs?)|虚拟网卡|网络卸载|收发队列",
     "GPU": r"\b(?:vgpu|virtio[-_/]gpu|vhost-user-gpu|mxgpu|mig-backed)\b|\bNVIDIA\b.{0,24}\b(?:VFIO|FSP)\b|GPU.{0,8}(?:直通|虚拟化|热迁移)",
     "直通与设备": r"\b(?:vfio|virtio|vhost|virtqueues?|iommufd|iommu|smmuv?[23]?|sr-iov|pci passthrough|dma-buf|iova)\b|设备直通|设备分配",
@@ -65,10 +65,73 @@ _HANDOFF = re.compile(r"\b(?:clear|invalidate|flush|unmap)\w*\b.{0,65}\b(?:asid|
 _CAPABILITY = re.compile(r"\b(?:ioctls?|ABI|(?:KVM|VFIO|libvirt|virtio) API|guest.memfd|dirty (?:logging|tracking)|pre.fault|precopy|postcopy|live[- ]update|atomic switchover|device state transfer|multiqueue|vGPU (?:manager|migration interface))\b|\bKVM_[A-Z0-9]+_[A-Z0-9_]+\b", re.I)
 _CPU_ABI = re.compile(r"\b(?:named|versioned|baseline) CPU models?\b", re.I)
 _RESOURCE_CHARGE = re.compile(r"\b(?:charg(?:e|es|ing)|account(?:ing)?)\b.{0,90}\b(?:memcg|cgroups?|memory budget|tenant quota)\b|租户资源核算|虚机内存记账", re.I)
-_OPERATION_FAILURE = re.compile(r"\b(?:migration|hot[- ]?plug\w*|boot|resume)\b.{0,90}\b(?:fails?|aborts?|hangs?)\b|\b(?:won't|cannot) boot\b", re.I)
+_OPERATION_FAILURE = re.compile(
+    r"\b(?:migration|hot[- ]?plug\w*|boot|resume)"
+    r"(?:\s+(?:from|to|of|on|with|between|using)(?:\s+(?!and\b)[\w./:+-]+){1,9})?"
+    r"\s+(?:(?:still|sometimes|consistently|always|can|may|might|would|does|did|not)\s+)*"
+    r"(?:fails?|aborts?|hangs?)\b|\b(?:won't|cannot) boot\b", re.I)
 _MISSED = re.compile(r"\b(?:miss(?:es|ed)?|loses?|drops?)\b.{0,65}\b(?:dirty (?:log|page)|write|interrupt|event|wake.?up)\b|\b(?:would|can|could|will) (?:be )?hung\b|\bnever (?:be )?(?:signalled|signaled|woken)\b", re.I)
 _MAINT_OBJECT = re.compile(r"\b(?:docs?/|documentation|README|comments?|test (?:fixture|case|helper|suite|expectation)|unit tests?|build (?:system|script)|local variable name|log formatting|diagnostic output)\b", re.I)
-_NONFACT = re.compile(r"(?:\b(?:no|without|neither)\b[^.;:!?]{0,100}|\b(?:not|never) (?:cause|observe|trigger|reproduce)\w*\s*(?:any\s*)?|\b(?:historical|previously fixed)\s+)$", re.I)
+_BOUNDARY = re.compile(r"\s*\[…\]\s*|(?<=[.!?;。；])\s+|\s+(?:but|whereas|however)\s+|\s+and\s+(?=(?:userspace|the (?:guest|host|device|driver|kernel)|KVM|QEMU)\s+)", re.I)
+_NEGATED = re.compile(r"\b(?:no(?: longer)?|without|never|not|neither|cannot|can't|cannot reproduce|can't reproduce|could not reproduce|unable to reproduce|previously fixed|historical)\s+(?:(?:a|an|the|any|able to|evidence of|longer|observed?|reproduc\w*|cause[ds]?|trigger\w*|experience\w*)\s+)*$", re.I)
+_RESOLVED = re.compile(r"\b(?:no longer reproducible|(?:cannot|can't|could not|unable to) reproduce|(?:is|was|has been) (?:already )?(?:fixed|resolved|ruled out))\b", re.I)
+_FAIL_PRED = re.compile(r"\b(?:fail(?:s|ed|ure)?|abort(?:s|ed)?|hang(?:s|ing)?|hung|stall(?:s|ed)?|crash(?:es|ed)?|miss(?:es|ed)?|dropped?|los(?:e|es|t)|deadlock\w*|corrupt\w*|regression|reproducible)\b", re.I)
+_REPRO = re.compile(r"\b(?:(?:can be|is|was|consistently|reliably) reproduced|(?:I|we) (?:can |could |have )?reproduc(?:e|ed)|(?:is |consistently )?reproducible)\b", re.I)
+_TRIGGER = re.compile(r"\b(?:whenever|every time|always|consistently)\b|\bwhen\b(?!.*\b(?:could|might|may|would)\b)", re.I)
+_HYPOTHESIS = re.compile(r"\b(?:if|unless|could|might|would|can|may|possible|potential|suppose|imagine)\b|\?", re.I)
+_EXTRA_FAULT = re.compile(r"\b(?:regression(?! (?:test|coverage|check))|no longer reproducible)\b|\b(?:lose[sd]?|lost) (?:the |a )?(?:page|packet|write|interrupt)s?\b", re.I)
+_DIRECT = {"observed", "reproducible", "triggered"}
+# A named guest register/flag is a state-transfer object. Bind its loss to the
+# migration/restore predicate; a bare register name or an example is not a defect.
+_STATE_LOSS = re.compile(r"\b(?:migration|restore|resume)\b.{0,45}?\b(?:loses?|lost|drops?)\s+(?:the\s+)?(?:guest\s+)?(?:[A-Z][A-Z0-9_]+[\s`]+)?(?:register|device|interrupt|CPU)?\s*state\b", re.I)
+_PROCESS_EXIT = re.compile(r"\b(?:aborts?|crashes?)\s+(?:the\s+)?(?:QEMU|VMM|hypervisor)(?:\s+process)?(?=\s*(?:[.:,;!?(]|$))|\b(?:QEMU|VMM|hypervisor)(?:\s+process)?\s+aborts?\b(?!\s+(?:the |a )?(?:operation|job|request|transfer|migration)\b)", re.I)
+
+
+def fault_records(passage: str, origin: str, source: dict | None = None) -> list[dict]:
+    """Bind modality to the fault predicate in an authored clause, before ranking."""
+    records = []
+    for clause in filter(None, (s.strip() for s in _BOUNDARY.split(passage))):
+        hits = [m for rule in (_FAULT, _MISSED, _OPERATION_FAILURE, _EXTRA_FAULT, _STATE_LOSS, _PROCESS_EXIT)
+                for m in rule.finditer(clause)]
+        hits += [m for m in _DAMAGE.finditer(clause)
+                 if _RESOURCE.search(clause, max(0, m.start()-55), m.end()+65)]
+        hits = [m for m in hits if not re.match(r"hang(?:s|ing)? on to\b", clause[m.start():], re.I)]
+        if not hits:
+            continue
+        affirmed = []
+        for hit in hits:
+            pred = _FAIL_PRED.search(clause, hit.start(), hit.end())
+            if not (_NEGATED.search(clause[:hit.start()]) or
+                    (pred and _NEGATED.search(clause[:pred.start()]))):
+                affirmed.append(hit)
+        imperative_fix = origin in {"title", ""} and re.search(
+            r"(?:^|:\s*)do not\s+(?:spin|drop|lose|reuse|corrupt)\b", clause, re.I)
+        if (not affirmed and not imperative_fix) or _RESOLVED.search(clause):
+            status = "negated"
+        elif re.search(r"\b(?:I|we) (?:have |already )?(?:fixed|addressed|resolved)\b", clause, re.I):
+            status = "addressed"
+        elif re.match(r"(?:if|unless|assuming|suppose)\b", clause, re.I) or clause.rstrip().endswith("?"):
+            status = "possible"
+        elif _REPRO.search(clause):
+            status = "reproducible"
+        elif _TRIGGER.search(clause) and not re.search(r"\b(?:could|might|would|may)\b|\?", clause, re.I):
+            status = "triggered"
+        elif _HYPOTHESIS.search(clause) or re.search(r"\b(?:to (?:minimi[sz]e|reduce|limit)|risk of)\b", clause, re.I):
+            status = "possible"
+        elif (_OBSERVED.search(clause) or _FAIL_PRED.search(clause) or _FAULT.search(clause)
+              or _MISSED.search(clause) or imperative_fix):
+            status = "observed"
+        else:
+            status = "possible"
+        # A reviewer may quote an earlier failure and the author can report its
+        # resolution. Carry both statements; do not manufacture an open issue.
+        evidence = {k: v for k, v in (source or {}).items() if k in {"at", "url", "issue", "response"}}
+        if evidence.get("response"):
+            status = "addressed"
+        records.append(dict(evidence, origin=origin, statement=clause, status=status,
+                            consequence=bool(_OBSERVED.search(clause) or _OPERATION_FAILURE.search(clause) or _STATE_LOSS.search(clause) or _PROCESS_EXIT.search(clause)
+                                             or status in {"triggered", "reproducible"})))
+    return records
 
 
 def change_evidence(title: str, passages: list[str]) -> tuple[bool, list[str]]:
@@ -86,19 +149,7 @@ def change_evidence(title: str, passages: list[str]) -> tuple[bool, list[str]]:
         supporting_only = False
     # Coordinated predicates can have different subjects and polarity, e.g.
     # "the CPU records no PML entry and userspace can miss the page".
-    boundary = (r"(?<=[.!?;。；])\s+|\s+(?:but|whereas)\s+|\s+and\s+"
-                r"(?=(?:userspace|the (?:guest|host|device|driver|kernel)|KVM|QEMU)\s+(?:can|may|will|must|fails?)\b)")
-    clauses = [s.strip() for p in passages for s in re.split(boundary, p, flags=re.I) if s.strip()]
-    faults = []
-    for clause in clauses:
-        if any(_NONFACT.search(clause[:m.start()]) is None
-               and not re.search(r"\b(?:I|we)(?:'ve| have)?\s+$", clause[:m.start()], re.I)
-               for rule in (_FAULT, _OPERATION_FAILURE, _MISSED) for m in rule.finditer(clause)):
-            faults.append(clause)
-        elif any(_NONFACT.search(clause[:m.start()]) is None and
-                 _RESOURCE.search(clause, max(0,m.start()-55), m.end()+65)
-                 for m in _DAMAGE.finditer(clause)):
-            faults.append(clause)
+    faults = [r["statement"] for p in passages for r in fault_records(p, "") if r["status"] != "negated"]
     maintenance = supporting_only or (_MAINTENANCE.search(principal) or _HOUSEKEEPING.search(principal)) and not faults
     return bool(maintenance), faults
 
@@ -108,6 +159,13 @@ def original_prose(value: str, limit: int = 900) -> str:
     lines = []
     for line in (value or "")[:3 * limit].splitlines():
         line = line.strip()
+        if re.match(r"^(?:(?:changes (?:in|from|since) (?:v|rc)\d+|in v\d+|version history)\s*:|[- ]*(?:begin )?forwarded message\b)", line, re.I):
+            break
+        # Git shortlogs enumerate other commits; they are not assertions made
+        # about this submission, even when there is no mail signature separator.
+        if (re.match(r"^[0-9a-f]{7,40}:\s+\S", line)
+                or re.fullmatch(r"[A-Z][\w.’'-]+(?: [A-Z][\w.’'-]+){1,4} \(\d+\):", line)):
+            break
         if line in {"---", "--"} or line.startswith(("diff --git ", "@@ ", "-----Original Message-----",
                                                      "-----BEGIN PGP SIGNATURE", "________________________________")):
             break
@@ -117,10 +175,31 @@ def original_prose(value: str, limit: int = 900) -> str:
     return " ".join(lines)[:limit]
 
 
-def assess(title: str, opening: str = "", update: str = "", *, reviews: tuple[str, ...] = ()) -> dict:
+def assess(title: str, opening: str = "", update: str = "", *, reviews: tuple[str, ...] = (),
+           context: dict | None = None) -> dict:
     """Separate path, operation and consequence. Architecture and popularity cannot establish value."""
     title = " ".join((title or "").split())
-    passages = [title, *(original_prose(x) for x in (opening, *reviews, update) if x)]
+    context = context or {}
+    root = context.get("opening") or {"excerpt": opening}
+    latest = context.get("latest") or {"excerpt": update}
+    discussion = context.get("reviews", [{"excerpt": r} for r in reviews])
+    lanes = [("title", {"at": root.get("at"), "url": root.get("url"), "excerpt": title}), ("opening", root),
+             *(("review", r) for r in discussion)]
+    known = {r.get("url") for r in discussion} | {(r.get("response") or {}).get("url") for r in discussion}
+    if not latest.get("url") or latest["url"] not in known:
+        lanes.append(("update", latest))
+    passages = [original_prose(c.get("excerpt", ""), 1800) for _, c in lanes]
+    records = [r for (origin, c), p in zip(lanes, passages)
+               for r in fault_records(c.get("fault_statement") or p, origin, c)]
+    # A repeated observation in the cover and a review is one assertion. An
+    # explicit author response supersedes that assertion, not unrelated faults.
+    def assertion(s: str) -> str:
+        s = re.sub(r"^(?:I|we) (?:observed|reproduced|confirmed|found) (?:that )?", "", s, flags=re.I)
+        return " ".join(re.findall(r"[\w]+", s.casefold()))
+    responses = {assertion(r["statement"]):r["response"] for r in records if r.get("response")}
+    for r in records:
+        if r["status"] in _DIRECT and (reply := responses.get(assertion(r["statement"]))):
+            r.update(status="addressed",response=reply)
     text = " ".join(passages)
     paths = [key for key, pattern in PATHS.items() if pattern.search(text)]
     operations = [key for key, pattern in OPERATIONS.items() if pattern.search(text)
@@ -128,18 +207,18 @@ def assess(title: str, opening: str = "", update: str = "", *, reviews: tuple[st
     accounting = any(_RESOURCE_CHARGE.search(p) for p in passages)
     if accounting:
         operations.append("资源核算")
-    maintenance, faults = change_evidence(title, passages)
+    maintenance, _ = change_evidence(title, [title])
     blocker = bool(_COMMON_BLOCKER.search(title + " " + original_prose(opening, 350)))
     if not blocker and (maintenance or _SOURCE_MIGRATION.search(title) or _PERIPHERAL.search(title)):
         return {"tier": 0, "paths": [], "operations": [], "impact": "", "performance": False,
                 "kind": "maintenance", "reason": "板级模拟或例行维护"}
     # Require the predicate and its object in the same authored passage. A title
     # can identify the subsystem; an unrelated sentence cannot supply the damage.
-    server = bool(paths or (operations and _HOST.search(text)) or
+    server = bool(paths or ((operations or (records and re.search(r"\b(?:host|guest|x86|arm64)\b", text, re.I))) and _HOST.search(text)) or
                   re.search(r"\b(?:live migration|migration:|host kernel|host (?:crash|panic)|QEMU process)\b|热迁移", text, re.I))
     clauses = [c for p in passages for c in re.split(r"(?<=[.!?。；;])\s+", p) if c]
-    risk = bool(faults) or any(((_DAMAGE.search(c) and _RESOURCE.search(c)) or
-                                _HANDOFF.search(c)) and not re.search(r"\b(?:no|without)\b", c, re.I) for c in clauses)
+    risk = any(r["status"] != "negated" for r in records) or any(
+        _HANDOFF.search(c) and not re.search(r"\b(?:no|without|never|not)\b", c, re.I) for c in clauses)
     measure = any(_METRIC.search(c) and (_EFFECT.search(c) or _MEASURED.search(c)) for c in clauses)
     contract = any(_CONTRACT.search(c) for c in clauses)
     capability = any((_CAPABILITY.search(c) or ("GPU" in paths and re.search(r"\blive migration\b", c, re.I)))
@@ -162,15 +241,29 @@ def assess(title: str, opening: str = "", update: str = "", *, reviews: tuple[st
         tier, kind, impact = 1, "unknown", ""
     # Explicit runtime effects in a title/technical objection are stronger than
     # architecture or an incidental keyword elsewhere in a long design history.
-    def conditional(p):
-        return bool(re.search(r"\b(?:if|unless|could|might|would|can|may)\b", p, re.I))
-    direct = tier == 3 and (any(_OBSERVED.search(p) and not conditional(p) for p in faults if p in title or any(p in r for r in reviews))
-                            or (measure and any(_METRIC.search(c) and _MEASURED.search(c) for c in clauses)))
-    fault = next(iter(faults), "")
-    return {"tier": tier, "kind": kind, "direct_effect": direct, "failure_evidence": fault[:360],
-            "failure_scope": ("conditional" if conditional(fault) else "stated") if fault else "",
+    order = {"reproducible": 0, "triggered": 0, "observed": 1, "addressed": 2, "possible": 3, "negated": 4}
+    record = min(records, key=lambda r: (order[r["status"]], not r["consequence"]), default={})
+    status = record.get("status")
+    measurements = [c for c in clauses if _METRIC.search(c) and _EFFECT.search(c) and _MEASURED.search(c)
+                    and not _HYPOTHESIS.search(c)]
+    measured_effect = measure and bool(measurements)
+    comparison = next((c for c in measurements if re.search(
+        r"\b\d[\d.,]*(?:[kKmM]|\s*(?:ns|us|ms|IOPS|GB/s|%))?\s*(?:[\w/%]+\s+)?(?:to|versus|vs\.?)\s+\d", c, re.I)), "")
+    # In a long-period pool hundreds of one-off reports can describe a fault.
+    # Preserve separately what the author says the current submission implements.
+    # A reviewer's wish, cited shortlog or future design cannot supply this receipt.
+    implementation = next((s for s in _BOUNDARY.split(passages[1])
+        if re.search(r"(?:^|[,!]\s+)(?:this|the) (?:series|patch(?: series| set)?|change) "
+                     r"(?:implements|adds|introduces|enables)\b", s, re.I)
+        and _CAPABILITY.search(s) and not _HYPOTHESIS.search(s)
+        and not re.search(r"\b(?:proposal|prototype plan|possible|future)\b", s, re.I)), "")
+    direct = tier == 3 and (status in _DIRECT or measured_effect)
+    return {"tier": tier, "kind": kind, "direct_effect": direct, "failure_record": record,
+            "failure_evidence": record.get("statement", "") if status != "negated" else "",
+            "failure_scope": ("stated" if status in _DIRECT else "conditional" if status == "possible" else status or ""),
             "paths": paths, "operations": operations, "impact": impact,
-            "performance": server and measure,
+            "performance": server and measure, "measured_effect": measured_effect, "measured_comparison": comparison,
+            "implementation_evidence": {"statement": implementation, "url": root.get("url")} if implementation else {},
             "reason": impact or "待按原始材料判断"}
 
 
@@ -185,15 +278,15 @@ def priority_review(cards: list[dict], period: str) -> list[str]:
     covered, result = set(), []
     for card in cards:
         a = card.get("engineering") or {}
-        paths = a.get("paths") or []
-        fault = a.get("failure_evidence") or ""
-        opening = " ".join((card.get("subject","") + " " + card.get("excerpt","")).split()).casefold()
-        available = [path for path in paths if path not in covered]
-        if (not available or not fault or not a.get("direct_effect")
-                or a.get("failure_scope") != "stated" or card.get("category") != "bug"
-                or " ".join(fault.split()).casefold() not in opening):
+        record = a.get("failure_record") or {}
+        if (record.get("origin") not in {"title", "opening", "review", "update"}
+                or record.get("status") not in _DIRECT or not a.get("direct_effect")
+                or a.get("kind") not in {"compatibility", "correctness"}):
             continue
-        covered.add(available[0])
+        key = card.get("url") or (card.get("subject"), record["statement"])
+        if key in covered:
+            continue
+        covered.add(key)
         result.append(card["ref"])
         if len(result) == 4:
             break
@@ -203,3 +296,19 @@ def priority_review(cards: list[dict], period: str) -> list[str]:
 def performance_topic(assessment: dict) -> bool:
     return bool(assessment["tier"] and (assessment["performance"]
                 or "超分与调度" in assessment["operations"]))
+
+
+def evidenced_operations(body: str) -> set[str]:
+    """Topic admission from prose requires an operation, affected object and action together."""
+    result = set()
+    for sentence in _BOUNDARY.split(original_prose(body, 2400)):
+        facts = fault_records(sentence, "opening")
+        observed = any(r["status"] in _DIRECT for r in facts)
+        if (not _OBJECT.search(sentence) or _SOURCE_MIGRATION.search(sentence)
+                or _UNIMPLEMENTED.search(sentence) or (_HYPOTHESIS.search(sentence) and not observed)):
+            continue
+        if not (_CHANGE.search(sentence) or _EFFECT.search(sentence)
+                or observed):
+            continue
+        result.update(k for k, pattern in OPERATIONS.items() if pattern.search(sentence))
+    return result

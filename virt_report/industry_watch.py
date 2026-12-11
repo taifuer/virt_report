@@ -418,7 +418,6 @@ def _reading_order(ranked, publisher, score):
 def research(week: str, history: list[dict], web: discovery.WebTools | None = None, *, sources=SOURCES, fetch=download) -> dict:
     """Discover and read candidate sources; uncertainty stays in the private record."""
     start, end = industry.week_dates(week)
-    seen_urls = {source_identity(s["url"]) for ed in history if ed["week"] < week for s in ed["sources"]}
 
     def collect(source: Source) -> tuple[dict, list]:
         status, rows = _collect(source, start, end, fetch, api=bool(source.releases_api))
@@ -439,7 +438,7 @@ def research(week: str, history: list[dict], web: discovery.WebTools | None = No
         unique = {}
         for source, (_, rows) in zip(sources, batches):
             for row in rows:
-                key = (row["url"], row["title"], row["date"])
+                key = (_identity(row), row["title"], row["date"])
                 if key not in unique:
                     unique[key] = (source, row)
         ranked = sorted(unique.values(), key=lambda pair: (-pair[1]["score"], pair[1]["date"], pair[1]["title"]))
@@ -449,8 +448,7 @@ def research(week: str, history: list[dict], web: discovery.WebTools | None = No
 
         def read(pair: tuple[Source, dict]) -> dict:
             source, item = pair
-            item["previously_cited_url"] = source_identity(item["url"]) in seen_urls
-            item["id"] = "s-" + hashlib.sha256((item["url"]+"\n"+item["title"]).encode()).hexdigest()[:14]
+            item["id"] = "s-" + hashlib.sha256((publication_identity(item)+"\n"+item["title"]).encode()).hexdigest()[:14]
             url = item["url"] if source.kind == "feed" else item["related"]
             if item["evidence"] == "发布记录原文" or not url or id(item) not in selected:
                 return item
@@ -472,7 +470,6 @@ def research(week: str, history: list[dict], web: discovery.WebTools | None = No
                     item["excerpt"] = copy[:3100]
                     item["evidence"] = "原文节选"
                     item["url"] = url
-                    item["previously_cited_url"] = source_identity(url) in seen_urls
             except (requests.RequestException, OSError, ValueError, RecursionError) as exc:
                 item["article_error"] = str(exc)[:250]
             return item
@@ -516,21 +513,14 @@ def research(week: str, history: list[dict], web: discovery.WebTools | None = No
                 if status is not None:
                     status.setdefault("off_topic", []).append({k: row[k] for k in ("title", "url", "date")})
                 continue
-            identity = source_identity(row["url"])
             matching = [c for c in candidates if _identity(c) == _identity(row) and c["date"] == row["date"]]
             if any(c["evidence"] in {"原文节选", "发布记录原文"} and verified_day(c) == row["date"] for c in matching):
                 continue
             candidates = [c for c in candidates if c not in matching]
-            candidates.append(dict(row, score=score, previously_cited_url=identity in seen_urls))
+            candidates.append(dict(row, score=score))
     for c in candidates:
         c["score"] = _score(c["title"], c["excerpt"]) or min(c["score"], 1)
-    # A changelog can be cited on successive weeks, but not twice for the same dated release.
-    cited_ids = {identity for ed in history if ed["week"] < week for p in ed["points"] for identity in p.get("source_events", [])}
-    cited_days = {(source_identity(ref["url"]), p["date"]) for ed in history if ed["week"] < week
-                  for p in ed["points"] if not p.get("source_events") for ref in p.get("refs", []) if isinstance(ref, dict)}
-    for c in candidates:
-        if c.get("date_proof") and (c["date_basis"] == "生效日" or discovery.RELEASE.fullmatch(c["title"].split(" · ")[-1])):
-            c["previously_cited_url"] = publication_identity(c) in cited_ids or (source_identity(c["url"]), c["date"]) in cited_days
+    stamp_history(candidates, history, week)
     return dict(week=week, start=start.isoformat(), end=end.isoformat(),
                 checked_at=datetime.now(industry.BEIJING).isoformat(timespec="seconds"),
                 sources=statuses, candidates=candidates,
@@ -542,7 +532,8 @@ def review_sheet(material: dict) -> str:
     """A compact editor-facing reading list, not a public issue or a model summary."""
     lines = [f"{industry.TITLE}待核资料 · {material['week']}", f"{material['start']} 至 {material['end']} · 北京时间", ""]
     for n, c in enumerate(material["candidates"], 1):
-        repeated = " · 往期引用过此页，核对本次增量" if c["previously_cited_url"] else ""
+        repeated = " · 往期已刊登此事件" if c.get("previously_published_event") else (
+            " · 往期引用过此页" if c.get("previously_cited_page") else "")
         original = f" · 原文 {c['source_date']}" if c["source_date"] and c["source_date"] != c["date"] else ""
         lines.extend([f"{n}、{c['title']}", f"{c['publisher']} · {c['date']}（{c['date_basis']}）{original} · {c['evidence']}{repeated}",
                       c["url"], c["excerpt"][:650], ""])
@@ -603,7 +594,7 @@ def exclusion(c: dict, start: str, end: str) -> str:
     if not (any(s.publisher == c["publisher"] and s.allows(c["url"]) for s in SOURCES) or
             any(d.publisher == c["publisher"] and d.accepts(c["url"]) for d in discovery.DESKS)):
         return "链接不属于该来源收录的官方渠道"
-    if c.get("previously_cited_url"):
+    if c.get("previously_published_event", c.get("previously_cited_url") and not isinstance(_identity(c), tuple)):
         return "往期已刊登"
     if problem := evidence_problem(c):
         return problem
@@ -617,9 +608,9 @@ def exclusion(c: dict, start: str, end: str) -> str:
 def _identity(c: dict):
     identity = source_identity(c["url"]) if c.get("url") else c["id"]
     # Versioned rows on a shared official changelog may document distinct events.
+    if (locator := c.get("event_locator")) and c.get("date"):
+        return identity, c["date"], re.sub(r"\s+", "", locator)
     if c.get("date_proof"):
-        if locator := c.get("event_locator"):
-            return identity, c["date"], re.sub(r"\s+", "", locator)
         if release := discovery.RELEASE.fullmatch(c["title"].split(" · ")[-1]):
             return identity, c["date"], re.sub(r"\s+", "", release[1])
         if c.get("date_basis") == "生效日":
@@ -629,6 +620,49 @@ def _identity(c: dict):
 
 def publication_identity(c: dict) -> str:
     return json.dumps(_identity(c), ensure_ascii=False, separators=(",", ":"))
+
+
+def historical_events(editions) -> tuple[set[str], set[tuple[str, str]]]:
+    """Read exact identities first. A legacy page citation covers at most its issue date."""
+    ids, legacy = set(), set()
+    for edition in editions:
+        for point in edition.get("points", []):
+            if points := point.get("source_events"):
+                ids.update(points)
+                continue
+            for ref in point.get("refs", []):
+                if not isinstance(ref, dict) or not ref.get("url"):
+                    continue
+                day = point.get("date")
+                locators = [loc for date, loc in ref.get("locators", []) if date == day
+                            and loc in point.get("locators", [])]
+                if ref.get("locator") and not ref.get("locators"):
+                    locators = [ref["locator"]]
+                # Some older editions saved the official release heading in the
+                # citation title, before source_events was introduced. Recover
+                # that heading instead of suppressing its same-day siblings.
+                if not locators and urlsplit(ref["url"]).hostname == "cloud.tencent.com":
+                    heading = re.split(r"[:：·]", ref.get("title") or "")[-1].strip()
+                    if release := discovery.RELEASE.fullmatch(heading):
+                        locators = [release[1]]
+                if locators:
+                    ids.update(publication_identity(dict(url=ref["url"], date=day, event_locator=loc)) for loc in locators)
+                else:
+                    legacy.add((source_identity(ref["url"]), day))
+    return ids, legacy
+
+
+def stamp_history(candidates: list[dict], history: list[dict], week: str) -> None:
+    """Refresh page and event receipts separately, also when retrying a saved desk."""
+    prior = [ed for ed in history if ed["week"] < week]
+    pages = {source_identity(s["url"]) for ed in prior for s in ed.get("sources", [])}
+    ids, legacy = historical_events(prior)
+    for c in candidates:
+        page = source_identity(c["url"])
+        located = isinstance(_identity(c), tuple)
+        repeated = publication_identity(c) in ids or ((page,c["date"]) in legacy if located else page in pages)
+        c.update(previously_cited_page=page in pages, previously_published_event=repeated,
+                 previously_cited_url=repeated)
 
 
 def writer_candidates(config: Config, material: dict, instructions: str) -> tuple[dict, dict]:

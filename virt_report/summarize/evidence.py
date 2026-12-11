@@ -7,7 +7,10 @@ from datetime import date
 from email.utils import parseaddr
 
 from virt_report.config import Config
-from virt_report.processing import ownership
+from virt_report import db
+from virt_report.processing import ownership, events
+from virt_report.processing.architecture import evidence_architectures
+from virt_report.processing.revisions import target_scope
 from virt_report.processing.events import series_identity, series_key
 from virt_report.processing.mail_proof import APPLICATION_REPLY as _APPLICATION_REPLY, mail_application_evidence
 from virt_report.report_projects import project_of
@@ -31,7 +34,7 @@ def enrich_series(conn: sqlite3.Connection, evidence: list[dict], end: str) -> N
     projects = sorted({project for project, _ in identities})
     placeholders = ",".join("?" for _ in projects)
     candidates = conn.execute(
-        "SELECT id,project,subject,author,url,created_at FROM items "
+        "SELECT id,native_id,thread_root,project,subject,author,url,created_at FROM items "
         f"WHERE source='ml' AND project IN ({placeholders}) "
         "AND created_at<? AND (subject LIKE '[PATCH%' OR subject LIKE '[RFC%') "
         "ORDER BY created_at,url", (*projects, end),
@@ -43,13 +46,19 @@ def enrich_series(conn: sqlite3.Connection, evidence: list[dict], end: str) -> N
         for card in identities.get((row["project"], identity[0]), []):
             if identity[1] <= card["latest_known_version"]:
                 continue
-            if card.get("event_key"):
-                body = conn.execute("SELECT body_text FROM items WHERE id=?", (row["id"],)).fetchone()[0] or ""
-                target = ownership.target(row["subject"], body)
-                project = target.get("project") or project_of(row["project"])[0]
-                candidate = series_key(project, row["subject"], row["author"])
-                if not candidate or candidate[0] != card["event_key"]:
-                    continue
+            archive = row["thread_root"] or row["native_id"]
+            group = db.get_thread_items_as_of(conn, dict(source="ml", project=row["project"],
+                thread_key=f"ml:{row['project']}:{archive}", revision_root=row["native_id"]), end)
+            if not group:
+                continue
+            target = ownership.submission(group[0], group)
+            project = target.get("project") or project_of(row["project"])[0]
+            candidate = series_key(project, row["subject"], row["author"])
+            if card.get("event_key") and (not candidate or candidate[0] != card["event_key"]):
+                continue
+            if not events.compatible_targets([card, dict(target_proof=target,
+                    architectures=evidence_architectures([row["subject"]], [group[0].get("body_excerpt") or ""]))]):
+                continue
             original_author = parseaddr(card.get("author", ""))[1].casefold()
             candidate_author = parseaddr(row["author"] or "")[1].casefold()
             if original_author and candidate_author and original_author != candidate_author:
@@ -89,7 +98,7 @@ def attach_release_evidence(cards: list[dict], config: Config, as_of: date) -> N
 
 def _applied(source: dict) -> bool:
     proof = source.get("application_evidence") or {}
-    return ((source.get("application_status") or {}).get("scope", "series") == "series"
+    return ((source.get("application_status") or {}).get("scope", target_scope(source.get("subject"))) == "series"
             and source.get("state") == "applied" and source.get("source") == "ml"
             and isinstance(proof, dict) and bool(proof.get("at") and proof.get("url"))
             and bool(_APPLICATION_REPLY.fullmatch(proof.get("statement") or "")))
@@ -97,7 +106,8 @@ def _applied(source: dict) -> bool:
 
 def verified_rollout(source: dict) -> bool:
     proof = source.get("production_evidence") or {}
-    return all(proof.get(k) for k in ("scope", "author", "url", "at", "day", "statement"))
+    return (proof.get("target_scope", target_scope(source.get("subject"))) == "series"
+            and all(proof.get(k) for k in ("scope", "author", "url", "at", "day", "statement")))
 
 
 def status_label(source: dict) -> str:
@@ -134,6 +144,10 @@ def consistency_error(item: dict, source: dict) -> str | None:
     state = source.get("state", "").casefold()
     text = "。".join(item[key] for key in ("title", "summary", "impact") if item.get(key))
     claimed_status = item.get("status", "") or ""
+    issue = (source.get("engineering") or {}).get("failure_record") or {}
+    if issue.get("status") == "addressed" and re.search(
+            r"(?:该故障|该问题|死锁|损坏|崩溃|挂起|迁移失败)(?:仍然?|依然|尚未|仍未)(?:存在|持续|发生|解决|修复|复现)", text):
+        return "addressed_review_presented_as_open"
 
     def claims(pattern: str) -> bool:
         for match in re.finditer(pattern, text):

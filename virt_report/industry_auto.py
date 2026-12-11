@@ -11,7 +11,7 @@ from virt_report.config import Config
 from virt_report.locking import process_lock
 
 log = logging.getLogger(__name__)
-DESK_POLICY_VERSION = 4
+DESK_POLICY_VERSION = 5
 EVIDENCE = """
 这是自动出版的中文资讯。优先交代 CPU、内存、磁盘、网络、GPU 直通和中断路径上的实际变化，
 或启动、迁移、热升级、超分和故障恢复的部署进展。产品明示的能力、开放范围和阶段分别写清；
@@ -155,6 +155,7 @@ def publish_week(config: Config, week: str, *, stage_revision: bool = False) -> 
         if not reused:
             material, raw = watch.refresh_desk(base, week, history, use_search=search)
         else:
+            watch.stamp_history(material["candidates"], history, week)
             raw = dict(week=week, published_on=datetime.now(industry.BEIJING).date().isoformat(),
                        lead="", points=[], sources={})
         if stage_revision:
@@ -184,7 +185,7 @@ def publish_week(config: Config, week: str, *, stage_revision: bool = False) -> 
                     and isinstance(entry.get("reason"), str) and entry["reason"].strip()):
                 audit[entry["ref"]]["reason"] = entry["reason"].strip()[:160]
         events = {p["event"] for edition in history for p in edition["points"]}
-        source_events = {identity for edition in history for p in edition["points"] for identity in p.get("source_events", [])}
+        source_events, _ = watch.historical_events(history)
         checks = []
         for i, candidate in enumerate(result["points"], 1):
             if isinstance(candidate, dict):

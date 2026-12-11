@@ -20,7 +20,7 @@ from virt_report.processing.architecture import (
     focus_priority,
     normalize_architectures,
 )
-from virt_report.processing.category import category_label, classify_change
+from virt_report.processing.category import category_label, classify_change, evidenced_category
 from virt_report.processing.topics import topic_links_for_item
 from virt_report.report_projects import (
     OVERVIEW_PROJECTS, REPORT_PROJECTS, VIRTIO_SOURCES, in_project_order, project_of,
@@ -364,7 +364,8 @@ def _build_threads_data(conn: sqlite3.Connection, rows, excerpt_len: int = 300,
             "source": r["source"],
             "author": context.get("author", ""),
             "kind": r["kind"],
-            "category": classify_change(r["kind"], r["subject"], passages=(context["excerpt"], context["latest_excerpt"]),
+            "category": classify_change(r["kind"], r["subject"], passages=(
+                                        ((r.get("editorial_context") or {}).get("opening") or {}).get("excerpt") or context["excerpt"],),
                                         assessment=r.get("engineering")), "category_policy": engineering.POLICY,
             "msg_count": r["message_count"],
             "participants": r["participant_count"],
@@ -391,9 +392,11 @@ def _build_threads_data(conn: sqlite3.Connection, rows, excerpt_len: int = 300,
             "engineering": r.get("engineering", {}), "update_id": r.get("update_id"),
             "milestone": r.get("milestone"), "release_evidence": r.get("release_evidence"),
             "production_evidence": r.get("production_evidence"),
+            "partial_rollout": r.get("partial_rollout"), "series_basis": r.get("series_basis"),
             "event_key": r.get("event_key"), "related_versions": r.get("related_versions", []),
             "crossposts": r.get("sources", []),
             "message_ids": context.get("message_ids", []),
+            "crosspost_key": r.get("crosspost_key"),
         })
     data = _deduplicate_crossposts(data)
     evidence_rules.enrich_series(conn, data, end_iso or db.now_utc_iso())
@@ -407,17 +410,19 @@ def _deduplicate_crossposts(cards: list[dict]) -> list[dict]:
     evidence. Raw archive records and per-source collection statistics stay intact.
     """
     from virt_report.processing import ownership
-    result, groups = [], {}
+    result, rows = [], []
     for original in cards:
         card = dict(original)
         mids = tuple(sorted(set(card.pop("message_ids", []))))
-        key = mids if card.get("source") == "ml" and mids else None
+        key = (card.get("crosspost_key") if card.get("crosspost_key") is not None else
+               ownership.copy_key(card.get("subject", ""), list(mids))) if card.get("source") == "ml" else None
         if not card.get("target_proof") and card.get("source") == "ml":
             card["target_proof"] = ownership.target(card.get("subject") or "", card.get("excerpt") or "")
-        groups.setdefault(key or ("",len(groups)), []).append(card)
-    for copies in groups.values():
+        card["crosspost_key"] = key
+        rows.append(card)
+    for copies in ownership.copy_groups(rows):
         owner, archives, proof = ownership.resolve(copies)
-        card = min(copies, key=lambda c: (project_of(c["project"])[0] != owner, c.get("url") or ""))
+        card = ownership.canonical_copy(copies, owner)
         card.update(software_project=owner, crossposts=archives, target_proof=proof, source_channel=card["project"])
         result.append(card)
     for n, card in enumerate(result, 1):
@@ -948,7 +953,7 @@ def enrich_architectures(content: dict) -> dict:
             thread.get("subject"), thread.get("topic"),
         ))
         thread["architectures"] = architectures
-        category = (thread["category"] if thread.get("category_policy") and thread.get("category") in {"bug","feature","other"}
+        category = (evidenced_category(thread) if thread.get("category_policy")
                     else classify_change(thread.get("kind"), thread.get("subject"),
                          passages=(thread.get("excerpt"),thread.get("latest_excerpt"),thread.get("review_excerpt")),
                          assessment=thread.get("engineering")))

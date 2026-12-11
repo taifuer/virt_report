@@ -136,10 +136,12 @@ def evidence_cards(period: str, threads_data: list[dict]) -> list[dict]:
             "state": t.get("state"), "novelty": t.get("novelty"), "SUBJECT": t["subject"],
             "confirmed_status": status_label(t), "period_milestone": t.get("milestone"), "RELEASE": t.get("release_evidence"),
             "ROLLOUT": t.get("production_evidence") if verified_rollout(t) else None,
+            "PARTIAL_ROLLOUT": t.get("partial_rollout"),
             "OPENING": t.get("excerpt"), "LATEST": t.get("latest_excerpt"),
             "REVIEW": t.get("review_excerpt") if t.get("review_excerpt") != t.get("latest_excerpt") else None,
             "DISCUSSION": t.get("discussion_evidence", [])[:2], "APPLICATION": t.get("application_status") or t.get("application_evidence"),
             "FIX_ONLY": t.get("partial_application"),
+            "FAULT": (t.get("engineering") or {}).get("failure_record"),
             "opening_at": t.get("opening_at"), "latest_at": t.get("latest_at"), "review_at": t.get("review_at"),
             "active_version": t.get("series_version"), "latest_known_version": t.get("latest_known_version"),
             "SERIES_NOTE": t.get("series_note"), "EVIDENCE_LIMIT": t.get("evidence_note"),
@@ -168,7 +170,7 @@ def build_prompt(period: str, period_key: str, threads_data: list[dict]) -> str:
     ]
     priority = priority_review(threads_data, period)
     if priority:
-        lines.append("请为这些不同运行路径上有原文依据的故障给出刊登决定：" + "、".join(priority) +
+        lines.append("请为这些有原文依据的独立故障给出刊登决定：" + "、".join(priority) +
                      "。优先写入正文；若让位于更重要的具体进展，在顶层 deferred 数组说明 "
                      '{"ref":"未刊登的候选","instead_of":"实际刊登的替代 ref","reason":"结合两项事实说明取舍"}。'
                      "沿用原有条数上限，已刊登的 ref 不用再说明。")

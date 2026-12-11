@@ -223,7 +223,7 @@ def _parse_reports(conn: sqlite3.Connection, documents: dict[str, dict],
                     document["verified_category"] = True
                     document["project"], document["project_label"] = _project_fields(item_project)
                 if item.get("category") in dict(CATEGORIES) and (certified or not document.get("verified_category")):
-                    document["category"] = item["category"]
+                    document["category"] = category.evidenced_category(evidence[item["ref"]], item["category"]) if certified else item["category"]
                 document["architectures"] = _merge_list(
                     document["architectures"], item.get("architectures", [])
                 )

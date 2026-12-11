@@ -49,7 +49,7 @@ async function responsive(page, width) {
     overflow:document.documentElement.scrollWidth>innerWidth+1,
     controls:[...document.querySelectorAll('[data-mechanism-toggle]')].map(button=>{
       const r=button.getBoundingClientRect();
-      const heading=button.parentElement.querySelector('h3').getBoundingClientRect();
+      const heading=button.previousElementSibling.getBoundingClientRect(); // title or its adjacent ▷ link
       return {width:r.width,height:r.height,left:r.left,right:r.right,
         gap:r.left-heading.right,text:button.innerText.trim(),label:button.getAttribute('aria-label')};
     }),
@@ -85,7 +85,8 @@ async function check(page,width) {
   assert.equal(await page.locator('a[href="#block-operations"],a[href="mechanisms/qemu-virtio-mem.html"],a[href="mechanisms/qemu-live-block-operations.html"]').count(),0);
   assert.equal(chipCounts['kvm-internals'],9);
   assert.equal(chipCounts['cpu-virtualization'],2);
-  assert.equal(chipCounts['memory-virtualization'],2);
+  assert.deepEqual(catalogue.articles.filter(a=>a.topic==='memory-virtualization').map(a=>a.slug),
+    ['memory-virtualization'], 'the retired balloon article does not inflate the memory count');
   const buttons=page.locator('[data-mechanism-toggle]');
   assert.equal(await buttons.count(),published.filter(topic => topic.details.length).length,
     'only topics with detail articles get a toggle');
@@ -98,7 +99,7 @@ async function check(page,width) {
     'mechanisms/live-upgrade-overview.html', 'live upgrade has a cross-layer overview');
   assert.equal(await page.locator('.mechanism-list-item:visible').count(),0,'detail lists initially collapsed');
   assert.equal(await page.locator('.mechanism-topic-header p:visible').count(),published.length,'topic summaries remain visible');
-  for(const id of ['virtualization-basics', 'interrupt-virtualization']) {
+  for(const id of ['virtualization-basics', 'interrupt-virtualization', 'memory-virtualization']) {
     assert.equal(await toggle(page,id).count(),0,`${id}: no empty or demo disclosure`);
     assert(await topic(page,id).locator('h3 a').isVisible());
   }
@@ -131,7 +132,7 @@ async function check(page,width) {
   const kvmTopic=topic(page,'kvm-internals');
   assert.deepEqual(await kvmTopic.locator('.mechanism-cluster > h4').allTextContents(),
     ['执行与协作','内存管理'], 'KVM implementation articles are grouped within the shared catalogue');
-  assert.deepEqual(await kvmTopic.locator('.mechanism-list-item a').evaluateAll(nodes =>
+  assert.deepEqual(await kvmTopic.locator('.mechanism-list-item a:not(.mechanism-demo-link)').evaluateAll(nodes =>
     nodes.map(node => node.getAttribute('href'))), [
     'mechanisms/kvm-vm-creation.html','mechanisms/kvm-vcpu-requests.html','mechanisms/kvm-vcpu-halt.html',
     'mechanisms/kvm-virtual-time.html','mechanisms/kvm-nested-vmx.html',
@@ -158,7 +159,7 @@ async function check(page,width) {
   await toggle(page,'linux-foundations').click(); await expanded(page,'linux-foundations',false);
 
   await toggle(page,'device-virtualization').click(); await expanded(page,'device-virtualization');
-  await toggle(page,'memory-virtualization').click(); await expanded(page,'memory-virtualization');
+  await toggle(page,'qemu-internals').click(); await expanded(page,'qemu-internals');
   const titleStyles = await page.locator('.mechanism-list-item :is(h4,h5)').evaluateAll(nodes => nodes.map(node => {
     const style = getComputedStyle(node);
     return [style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight, style.marginBottom];
@@ -192,7 +193,7 @@ async function check(page,width) {
   await page.screenshot({path:path.join(shots,`directory-${width}-hierarchy.png`)});
   await responsive(page,width);
   await toggle(page,'device-virtualization').click(); await expanded(page,'device-virtualization',false);
-  await toggle(page,'memory-virtualization').click(); await expanded(page,'memory-virtualization',false);
+  await toggle(page,'qemu-internals').click(); await expanded(page,'qemu-internals',false);
 
   await toggle(page,'live-upgrade').click(); await expanded(page,'live-upgrade');
   assert.equal(await list(page,'live-upgrade').locator('.mechanism-list-item').count(),2);
@@ -217,14 +218,14 @@ async function check(page,width) {
   await positioned(page,'cpu-virtualization');
   await page.screenshot({path:path.join(shots,`directory-${width}-expanded.png`)});
   await toggle(page,'cpu-virtualization').click(); await expanded(page,'cpu-virtualization',false);
-  await nav(page,'memory-virtualization').click(); await expanded(page,'memory-virtualization');
+  await nav(page,'qemu-internals').click(); await expanded(page,'qemu-internals');
   await page.goBack(); await expanded(page,'cpu-virtualization'); await positioned(page,'cpu-virtualization');
-  await expanded(page,'memory-virtualization');
-  await toggle(page,'memory-virtualization').click(); await expanded(page,'memory-virtualization',false);
-  await page.goForward(); await expanded(page,'memory-virtualization'); await positioned(page,'memory-virtualization');
-  await toggle(page,'memory-virtualization').click(); await expanded(page,'memory-virtualization',false);
-  await nav(page,'memory-virtualization').click(); await expanded(page,'memory-virtualization');
-  await positioned(page,'memory-virtualization');
+  await expanded(page,'qemu-internals');
+  await toggle(page,'qemu-internals').click(); await expanded(page,'qemu-internals',false);
+  await page.goForward(); await expanded(page,'qemu-internals'); await positioned(page,'qemu-internals');
+  await toggle(page,'qemu-internals').click(); await expanded(page,'qemu-internals',false);
+  await nav(page,'qemu-internals').click(); await expanded(page,'qemu-internals');
+  await positioned(page,'qemu-internals');
   await responsive(page,width);
 
   await page.goto(`${url}#io-virtualization`); await ready(page);

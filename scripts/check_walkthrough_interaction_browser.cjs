@@ -108,6 +108,7 @@ async function buffers(page, prefix) {
         }
       }
       await page.goto(`${base}/mechanisms/network-io.html`);
+      await page.locator('[data-execution-lab]').scrollIntoViewIfNeeded();
       await page.locator('[data-execution-next]').waitFor();
       const scenarios = await page.evaluate(() => JSON.parse(document.querySelector('#execution-demo-data').textContent).scenarios.map(s => s.id));
       assert.equal(scenarios.length, 8);

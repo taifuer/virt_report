@@ -3,14 +3,21 @@ from __future__ import annotations
 
 import json
 import re
+from . import revisions
+from .review_context import same_revision
 
 
 APPLICATION_REPLY = re.compile(
     r"(?:applied(?:[,.!]\s*(?:thanks|thank you))?[.!]?|"
     r"applied to kvm-x86 [\w/-]+(?:,\s*(?:thanks|thank you)!?|,\s*with the tweaked comment in patch \d+\.\s*thanks!)?[.!]?|"
-    r"(?:and |I have |I've )?pushed to git[.!]?)", re.I,
+    r"(?:and |I have |I've )?pushed to git[.!]?|(?:I (?:have )?)?applied (?:the (?:entire|whole) series|all (?:the )?patches)(?: to [\w/-]+)?[.!]?)", re.I,
 )
 FIX_ONLY_REPLY = re.compile(r"applied (?:only )?the fix to kvm-x86 [\w/-]+\.", re.I)
+_WITHDRAWAL = re.compile(
+    r"(?:(?:but|however)[, ]+)?(?:(?:I|we|this|it|the (?:patch|series))\s+(?:(?:have|has|was|is|been)\s+)*)?"
+    r"(?:reverted|unapplied|dropped)(?:\s+(?:(?:this|the) (?:change|patch|(?:whole |entire )?series)|"
+    r"(?P<member>patch\s+[0-9]+(?:/[0-9]+)?)|it))?(?:\s+afterwards)?[.!]?", re.I)
+_COMMIT_LIST = re.compile(r"(?m)^\[(\d+)/(\d+)\]\s*([^\n]+)\n\s*(https://[^\s<>]+/commit/[0-9a-f]{7,64})\s*$", re.I)
 
 
 def application_status(items: list[dict], root: str) -> dict:
@@ -41,13 +48,13 @@ def application_status(items: list[dict], root: str) -> dict:
         value = re.sub(r"^(?:\s*re:\s*)+", "", value or "", flags=re.I)
         return " ".join(value.split()).casefold()
 
-    confirmed = {}
+    confirmed, applied_parts = {}, {}
     children = {message_id(m.get("message_id") or m.get("native_id")): m for m in items
                 if not re.match(r"\s*re:", m.get("subject") or "", re.I)
-                and re.search(r"\[[^\]]*\b[1-9]\d*/\d+\]", m.get("subject") or "")}
+                and revisions.target_scope(m.get("subject")) == "partial"}
     confirmation_targets = {}
     for item in sorted(items, key=lambda r: (r.get("created_at") or "", r.get("id", 0))):
-        if item is root_item or item.get("source") != "ml":
+        if item is root_item or item.get("source") != "ml" or not same_revision(root_item, item):
             continue
         body = item.get("body_text") or item.get("body_excerpt") or ""
         parent = message_id(item.get("in_reply_to"))
@@ -60,7 +67,11 @@ def application_status(items: list[dict], root: str) -> dict:
         lines = [l.strip() for l in re.split(r"(?m)^\s*(?:---\s*$|-- $|diff --git |@@ )", body, 1)[0].splitlines()
                  if l.strip() and not l.lstrip().startswith(">") and not re.match(r"On .+ wrote:", l.strip(), re.I)]
         text = "\n".join(lines)
-        withdrawal = re.search(r"(?:^|[.!;]\s*|\n)(?:(?:but|however)[,\s]+)?(?:(?:I|we|this|it|the (?:patch|series))\s+(?:(?:have|has|was|is|been)\s+)*)?(?:reverted|unapplied|dropped)\b", text, re.I)
+        # A soft line break before "reverted?" is part of a review question.
+        # A past design decision ("we dropped this from the last revision")
+        # is not a withdrawal of the patch under review.
+        sentences = re.split(r"(?<=[.!?;])\s+", " ".join(text.split()))
+        withdrawal = next((m for s in sentences if (m := _WITHDRAWAL.fullmatch(s))), None)
         if not text or re.search(r"\b(?:if|would|hypothetically)\b[^.\n]*(?:appl(?:y|ied)|revert)", text, re.I):
             continue
         if parent in confirmation_targets and not withdrawal:
@@ -72,16 +83,50 @@ def application_status(items: list[dict], root: str) -> dict:
         if not withdrawal and not statement and not (partial and re.match(r"applied\b", text, re.I)):
             continue
         local = re.search(r"\b(?:local(?:ly)?|my (?:local )?test tree)\b", text, re.I)
-        scope = (("reverted" if target is root_item and not partial else "partial-reverted") if withdrawal else "local" if local else
-                 "partial" if partial or fix or target is not root_item else "series")
+        whole = bool(re.search(r"(?:the (?:entire|whole) series|all (?:the )?patches)", statement, re.I) or
+                     (withdrawal and re.search(r"\bseries\b",withdrawal[0],re.I)))
+        member_scope = "series" if whole else revisions.target_scope(target.get("subject"))
+        if withdrawal and withdrawal["member"]:
+            number = int(re.search(r"\d+",withdrawal["member"])[0])
+            named = [m for m in children.values() if (p := revisions.patch_part(m["subject"])) and p[1]==number
+                     and same_revision(root_item,m)]
+            if len(named)==1:
+                target=named[0]
+        limited = partial or fix or member_scope == "partial" or (withdrawal and withdrawal["member"])
+        scope = (("partial-reverted" if limited else "reverted") if withdrawal else "local" if local else
+                 "partial" if limited else "series")
         if not withdrawal and re.search(r"\b(?:not applied|did not apply)\b", text, re.I) and not partial:
             continue
         branch = re.search(r"\bto (kvm-x86 [\w/-]+|[\w/-]+ tree)\b", text, re.I)
-        confirmed = dict(scope=scope, action="reverted" if withdrawal else "applied",
-                         statement=statement or text, original=text, author=item.get("author") or "",
+        record = dict(scope=scope, action="reverted" if withdrawal else "applied",
+                         statement=withdrawal[0] if withdrawal else statement or text, original=text, author=item.get("author") or "",
                          at=item.get("created_at") or "", url=item.get("url") or "", revision=root_item.get("subject"),
-                         target=target.get("url") or "", patch_scope=(partial[0] if partial else target.get("subject")),
+                         target=target.get("url") or "", target_scope="partial" if limited else "series",
+                         patch_scope=(partial[0] if partial else target.get("subject")),
                          branch=branch[1] if branch else "", fix_only=bool(fix))
+        part = revisions.patch_part(target.get("subject"))
+        if part and part[1] and withdrawal:
+            applied_parts.pop(part, None)
+        elif part and part[1] and scope == "partial" and not partial and not fix:
+            applied_parts[part] = record
+            # A reply to 1/N can explicitly document every sibling. Require each
+            # ordinal, submitted subject and distinct commit receipt before promotion.
+            listed = {}
+            for n,total,title,url in _COMMIT_LIST.findall(text):
+                key = (part[0],int(n),int(total))
+                matches = [m for m in children.values() if revisions.patch_part(m["subject"]) == key
+                           and subject(re.sub(r"^\s*\[[^\]]+\]\s*", "", m["subject"])) == subject(title)]
+                if len(matches)==1 and key not in listed:
+                    listed[key] = dict(record,target=matches[0]["url"],commit_url=url)
+            if len(listed)==part[2] and len({v["commit_url"] for v in listed.values()})==len(listed):
+                applied_parts.update(listed)
+        if scope == "reverted":
+            applied_parts.clear()
+        confirmed = record if scope != "partial" or confirmed.get("scope") != "series" else confirmed
+        if part and part[2] > 0 and len(applied_parts) >= part[2] and scope == "partial":
+            members = [applied_parts.get((part[0], n, part[2])) for n in range(1, part[2]+1)]
+            if all(m and m["url"] and m["at"] for m in members):
+                confirmed = dict(record, scope="series", target_scope="series", members=members)
         for field in ("message_id", "native_id"):
             if mid := message_id(item.get(field)):
                 confirmation_targets[mid] = target

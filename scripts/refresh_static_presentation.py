@@ -139,6 +139,12 @@ def protected_report_parts(html: str) -> list[str]:
 def refresh_report_html(html: str) -> tuple[str, dict[tuple[str, str], str]]:
     doc, edits, targets = Document(html), [], {}
     entries = [node for node in doc.nodes if node.has_class("dyn")]
+    other_count = sum(node.attrs.get("data-category") == "other" for node in entries)
+    if not any(node.attrs.get("data-item-filter") == "other" for node in doc.nodes):
+        for button in doc.nodes:
+            if button.attrs.get("data-item-filter") == "bug":
+                edits.append((button.end, button.end, '<button class="filter-btn" aria-pressed="false" '
+                              f'data-item-filter="other">其他 · {other_count}</button>'))
     used_ids = {node.attrs["id"] for node in doc.nodes if node.attrs.get("id")}
     for node in entries:
         children = [child for child in doc.descendants(node) if child.parent is node]

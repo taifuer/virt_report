@@ -35,7 +35,7 @@ def source_url(value: object) -> str:
 def report_item_anchor(project: object, url: object) -> str:
     """Keep an item address unchanged when its title, rank or T-number changes."""
     project_key, trusted_url = canonical_project(project), source_url(url)
-    if project_key not in {"qemu", "kvm", "libvirt"} or not trusted_url:
+    if project_key not in {"qemu", "kvm", "libvirt", "virtio"} or not trusted_url:
         return ""
     identity = f"{project_key}\n{trusted_url}".encode("utf-8")
     return "item-" + hashlib.sha256(identity).hexdigest()[:20]
@@ -230,6 +230,8 @@ def prepare_report_links(content: dict) -> dict:
     # TOC, filters and body share this sequence; editorial leads keep their own rank.
     prepared["sections"] = in_project_order(sections, "key")
     prepared["selected_count"] = sum(len(section["items"]) for section in sections)
+    prepared["other_count"] = sum((item.get("category") or "other") == "other"
+                                  for section in sections for item in section["items"])
     if content.get("editorial_policy") and not content.get("fallback"):
         # Rank is assigned by the collector across all project sections; never
         # link a model-provided URL or point at an item removed by the limit.

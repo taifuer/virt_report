@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from email.utils import parseaddr
 
-from .engineering import original_prose
+from .engineering import fault_records, original_prose
 
 _ISSUES = {k: re.compile(v, re.I) for k, v in {
     "compatibility": r"compatib|older (?:guest|host|version)|old migration stream|cannot (?:resume|restore|migrate)|ABI break",
@@ -12,6 +12,7 @@ _ISSUES = {k: re.compile(v, re.I) for k, v in {
     "lifetime": r"use.after.free|double.free|lifetime|prematurely freed|file descriptor leak",
     "consistency": r"data (?:loss|corruption)|lost writes?|stale (?:mapping|entr)|inconsistent state|drops? (?:the )?pending interrupt",
     "recovery": r"rollback|failure recovery|fails? to (?:resume|restore)|unrecoverable",
+    "execution": r"\b(?:crash(?:es|ed)?|hangs?|stalls?|migration (?:fails?|failure))\b",
 }.items()}
 _RESPONSE = re.compile(r"\b(?:I(?:'ve| have)? |we (?:have )?)?(?:fixed|addressed|corrected|resolved|restored)\b", re.I)
 _UNCERTAIN = re.compile(r"\b(?:not|isn't|wasn't|will|could|should|if|might|whether|unresolved)\b|\?", re.I)
@@ -59,7 +60,12 @@ def extract(items: list[dict], root: dict | None = None) -> dict:
         start = max(300, min(450 + constraint.start() - 80, len(design) - 590))
         opening_text = design[:300] + "\n[…]\n" + design[start:start + 590]
     opening = card(root, opening_text)
-    latest, concerns = {}, {}
+    if design != opening_text:
+        detail = next((r["statement"] for r in fault_records(design, "opening")
+                       if r["status"] in {"observed", "triggered", "reproducible"}), "")
+        if detail:
+            opening["fault_statement"] = detail
+    latest, concerns, source_ids = {}, {}, {}
     for item in items:
         if item is root or not same_revision(root, item):
             continue
@@ -76,9 +82,18 @@ def extract(items: list[dict], root: dict | None = None) -> dict:
                 # unrelated fix elsewhere in a long mail or a promise for a future v2.
                 sentence = next((s for s in re.split(r"(?<=[.;!?])\s+", body)
                                  if _ISSUES[kind].search(s) and _RESPONSE.search(s) and not _UNCERTAIN.search(s)), "")
-                if prior and sentence:
+                parent = (item.get("in_reply_to") or "").strip("<>")
+                if prior and sentence and (not parent or parent in source_ids.get(prior["url"], set())):
                     prior["response"] = card(item, _span(sentence, _ISSUES[kind].search(sentence), 240))
             continue
+        source_ids[item.get("url") or ""] = {(item.get(k) or "").strip("<>") for k in ("message_id", "native_id")}
+        if not hits:
+            fact = next((r for r in fault_records(body, "review")
+                         if r["status"] in {"observed", "reproducible", "triggered"}), None)
+            if fact:
+                concerns["runtime"] = {**card(item, fact["statement"][:360]), "issue": "runtime",
+                                       "fault_statement": fact["statement"]}
+                continue
         if not hits:
             match = re.search(r"\b(?:EPT|NPT|GIC|SMMU|VMCS|VMCB|virtqueue|IOVA)\b", body, re.I)
             if match and re.search(r"\b(?:invalidat\w*|flush\w*|mapp?ing|inject\w*|restore|routing)\b", body, re.I):

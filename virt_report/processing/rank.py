@@ -11,9 +11,8 @@ def evaluate(thread: dict, items: list, *, evidence: dict | None = None) -> dict
     title = thread.get("subject") or ""
     ctx = evidence if evidence is not None else review_context.extract([dict(i) for i in items])
     opening, update = (ctx[k].get("excerpt", "") for k in ("opening", "latest"))
-    reviews = [r["excerpt"] for r in ctx["reviews"] if not r.get("response")]
     responses = [r["response"]["excerpt"] for r in ctx["reviews"] if r.get("response")]
-    assessment = engineering.assess(title, opening, update, reviews=tuple(reviews + responses))
+    assessment = engineering.assess(title, context=ctx)
     architectures = evidence_architectures([title, thread.get("topic_tag")],
         [opening, *[r["excerpt"] for r in ctx["reviews"]], *responses, update])
     tier = assessment["tier"]
@@ -21,7 +20,15 @@ def evaluate(thread: dict, items: list, *, evidence: dict | None = None) -> dict
                    + 0.06 * math.log1p(thread.get("participant_count", 0)))
     # First compare impact, then a specific affected operation. The architecture
     # preference is bounded; evidence on a shared path need not name a processor.
-    parts = {"impact": tier * 100, "effect": 4 if assessment.get("direct_effect") else 0,
+    direct = assessment.get("direct_effect")
+    # An established runtime consequence outranks an unqualified fault mention.
+    # Both can originate in any dated source, not just the subject line.
+    effect = (4 + int(bool((assessment.get("failure_record") or {}).get("consequence"))
+                      or assessment.get("measured_effect", False))) if direct else 0
+    if direct and (assessment.get("measured_comparison") or
+                   (assessment.get("failure_record") or {}).get("status") == "reproducible"):
+        effect += 1  # Two measured outcomes or an explicit reproduction carry stronger evidence.
+    parts = {"impact": tier * 100, "effect": effect,
              "operation": 2 if tier >= 2 and assessment["operations"] else 0,
              "architecture": (2 - focus_priority(architectures)) * 0.5 if tier >= 2 else 0,
              "activity": round(activity, 3)}

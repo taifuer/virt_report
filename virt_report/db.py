@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -283,6 +283,14 @@ def connect(db_path: str | Path) -> sqlite3.Connection:
                             conn.execute(f"ALTER TABLE topic_entries ADD COLUMN {field} TEXT")
                     conn.execute("CREATE INDEX IF NOT EXISTS idx_topic_archive ON topic_entries(archive_key)")
                     conn.execute("PRAGMA user_version=2")
+            if version < 3:
+                with transaction(conn):
+                    conn.execute("BEGIN IMMEDIATE")
+                    fields = {r[1] for r in conn.execute("PRAGMA table_info(topic_entries)")}
+                    for field in ("crosspost_key", "target_proof"):
+                        if field not in fields:
+                            conn.execute(f"ALTER TABLE topic_entries ADD COLUMN {field} TEXT")
+                    conn.execute("PRAGMA user_version=3")
     except BaseException:
         conn.close()
         raise
@@ -901,6 +909,7 @@ def _top_threads_in_window(
         subject = root_item["subject"] or ""
         thread.update({
             "subject": subject,
+            "author": root_item.get("author") or "",
             "kind": classify.thread_kind([root_item["kind"],
                                           *(item["kind"] for item in active)]),
             "message_count": len(active),
@@ -927,7 +936,7 @@ def _top_threads_in_window(
         thread["window_carryover"] = bool(source == "ml" and root_item["created_at"] < start_utc
                                          and not thread["has_update"])
         if source == "ml":
-            thread["target_proof"] = ownership.target(subject, root_item.get("body_text") or root_item.get("body_excerpt") or "")
+            thread["target_proof"] = ownership.submission(root_item, context)
             proof = mail_proof.application_status([item for item in context if review_context.same_revision(root_item, item)], root)
             thread["application_status"] = proof
             if proof.get("scope") == "series" and start_utc <= proof.get("at", "") < end_utc:
@@ -936,18 +945,19 @@ def _top_threads_in_window(
             if series:
                 thread["event_key"], thread["revision"] = series
                 thread["series_author"] = root_item["author"]
-            ids = sorted({item["message_id"].strip().strip("<>") for item in context if item["message_id"]})
-            if ids and all(item["message_id"] for item in context):
-                thread["crosspost_key"] = hashlib.sha256("\n".join(ids).encode()).hexdigest()
+            thread["crosspost_key"] = ownership.copy_key(subject, [i["message_id"] for i in context])
         elif source == "gitlab":
             metadata = json.loads(latest["raw_json"] or "{}")
             merged = norm_utc_iso(metadata.get("merged_at")) if metadata.get("merged_at") else ""
             if metadata.get("state") == "merged" and merged and start_utc <= merged < end_utc:
                 thread["milestone"] = "已合并"
-        scope = [item for item in revision_activity if revisions.addresses_submission(root_item, item)]
-        if rollout := events.production_evidence(scope, start_utc, end_utc):
+        if rollout := events.production_evidence(revision_activity, start_utc, end_utc, root_item):
             rollout.update(revision=subject, revision_url=root_item["url"], revision_id=root)
-            thread.update(milestone="生产部署", production_evidence=rollout)
+            if rollout["target_scope"] == "series":
+                thread["production_evidence"] = rollout
+                thread["milestone"] = "生产部署"
+            else:
+                thread["partial_rollout"] = rollout
         ranked.append(thread)
     ranked.sort(key=lambda row: (-row["salience_score"], -row["message_count"],
                                 row["first_seen"], row["thread_key"]))

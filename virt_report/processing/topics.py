@@ -15,7 +15,7 @@ from virt_report.report_links import (
 from . import architecture, category, engineering, events, mail_proof, ownership, revisions, review_context
 
 
-RULE_VERSION = 13
+RULE_VERSION = 14
 TOPIC_RULES = (
     ("migration", "热迁移", "迁移链路、停机窗口、脏页收敛与跨主机兼容性", (
         "热迁移", "migration", "migrate", "multifd", "postcopy", "precopy", "post-copy", "pre-copy",
@@ -142,6 +142,9 @@ def classify_item(item: dict, *, legacy: bool = False) -> list[str]:
         for field in ("title", "original_title", "tag")
     ).lower()
     keys = []
+    body_ops = engineering.evidenced_operations(item.get("body_excerpt", "")) if not legacy else set()
+    supplemental = {"migration": {"迁移"}, "hotplug": {"热插拔"}, "live-upgrade": {"热升级"},
+                    "lifecycle": {"启动", "恢复与可用性"}}
     if item.get("security_type"):
         keys.append("security")
     for key, _name, _description, words in TOPIC_RULES:
@@ -149,6 +152,9 @@ def classify_item(item: dict, *, legacy: bool = False) -> list[str]:
             continue
         # “decodetree migrations”“migrate to meson”等是源码或构建系统迁移，
         # 与虚机状态迁移无关，不能仅凭裸 migration 关键词进入热迁移专题。
+        if body_ops.intersection(supplemental.get(key, ())) and not _NON_VM_MIGRATION_RE.search(text) and not _BOARD_BOOT_RE.search(text):
+            keys.append(key)
+            continue
         if key == "migration" and (
                 _NON_VM_MIGRATION_RE.search(text) or not _VM_MIGRATION_RE.search(text)):
             continue
@@ -272,8 +278,11 @@ def _thread_entry(conn: sqlite3.Connection, thread: sqlite3.Row,
                   if review_context.same_revision(dict(primary), dict(i))], primary["native_id"])
     state = {"series": "已应用", "partial": "部分已应用", "local": "本地测试树", "reverted": "已撤销",
              "partial-reverted": "子补丁已撤销"}.get(proof.get("scope"))
+    target = ownership.submission(dict(primary), [dict(m) for m in rows]) if thread["source"] == "ml" else {}
     return {
-        "thread_key": thread["thread_key"], "project": (ownership.target(title, primary["body_text"] or primary["body_excerpt"] or "").get("project") or thread["project"]),
+        "thread_key": thread["thread_key"], "project": target.get("project") or thread["project"],
+        "target_proof": target,
+        "crosspost_key": ownership.copy_key(title, [m["message_id"] for m in rows]) if thread["source"] == "ml" else "",
         "author": primary["author"],
         "source": thread["source"], "title": title, "url": thread["url"] or latest["url"],
         "summary": summary, "activity_at": thread["last_seen"],
@@ -282,7 +291,7 @@ def _thread_entry(conn: sqlite3.Connection, thread: sqlite3.Row,
             title, " ".join(labels), evidence_text[:1200],
         ]),
         "cve_ids": cve_ids, "security_type": security_type,
-        "status": state or _status(primary, raw, title), "body_excerpt": primary["body_excerpt"] or "",
+        "status": state or _status(primary, raw, title), "body_excerpt": primary["body_text"] or primary["body_excerpt"] or "",
     }
 
 
@@ -320,12 +329,13 @@ def sync_topic_index(conn: sqlite3.Connection, *, force: bool = False) -> int:
                     conn.execute(
                         "INSERT OR REPLACE INTO topic_entries "
                         "(topic_key,thread_key,project,source,title,url,summary,activity_at,"
-                        "category,architectures,cve_ids,security_type,status,author,archive_key) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        "category,architectures,cve_ids,security_type,status,author,archive_key,crosspost_key,target_proof) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (topic_key, entry["thread_key"], entry["project"], entry["source"],
                          entry["title"], entry["url"], entry["summary"], entry["activity_at"],
                          entry["category"], json.dumps(entry["architectures"], ensure_ascii=False),
-                         json.dumps(entry["cve_ids"]), entry["security_type"], entry["status"],entry["author"],archive),
+                         json.dumps(entry["cve_ids"]), entry["security_type"], entry["status"],entry["author"],archive,
+                         entry["crosspost_key"], json.dumps(entry["target_proof"])),
                     )
             conn.execute(
                 "INSERT OR REPLACE INTO topic_indexed_threads "
@@ -363,7 +373,7 @@ def _report_mentions(conn: sqlite3.Connection) -> dict[str, list[dict]]:
                 if report_item_anchor(item_project, url) not in visible_anchors:
                     href = href.partition("#")[0]
                 card = evidence.get(item.get("ref")) or {}
-                certified = card.get("category_policy") == engineering.POLICY and source_url(card.get("url")) == url
+                certified = card.get("category_policy") and source_url(card.get("url")) == url
                 mentions[url].append({
                     "period": row["period"], "period_key": row["period_key"],
                     "generated_at": row["generated_at"],
@@ -371,7 +381,7 @@ def _report_mentions(conn: sqlite3.Connection) -> dict[str, list[dict]]:
                     "href": href,
                     "summary": item.get("summary", "") or "",
                     "impact": item.get("impact", "") or "",
-                    **({"verified_category":card["category"], "verified_project":card.get("software_project")}
+                    **({"verified_category":category.evidenced_category(card), "verified_project":card.get("software_project")}
                        if certified and card.get("category") else {}),
                 })
     for values in mentions.values():
@@ -437,7 +447,8 @@ def _summary_is_usable(summary: str) -> bool:
 
 
 def _apply_report_evidence(item: dict, name: str, mentions: list[dict]) -> None:
-    mentions = [v for v in mentions if v.get("url") == item.get("url")]
+    urls = {item.get("url"), *(s["url"] for s in item.get("sources", []))}
+    mentions = [v for v in mentions if v.get("url") in urls]
     mentions.sort(key=lambda value: value.get("generated_at") or "", reverse=True)
     curated = [mention for mention in mentions
                if mention["period"] in {"weekly", "monthly"}]
@@ -479,7 +490,13 @@ def _apply_report_evidence(item: dict, name: str, mentions: list[dict]) -> None:
 def _merge_series(items: list[dict], name: str) -> list[dict]:
     """Group identified revisions; never borrow another submission's published prose."""
     groups = defaultdict(list)
-    for item in items:
+    for members in ownership.copy_groups(items):
+        item = members[0]
+        if len(members) > 1:
+            owner, sources, proof = ownership.resolve(members)
+            item = ownership.canonical_copy(members, owner)
+            item = dict(item, sources=sources, project=_PROJECT_LABELS.get(owner, owner), target_proof=proof,
+                        report_mentions=[m for r in members for m in r.get("report_mentions", [])])
         identity = events.series_key(item.get("project",""), item.get("title",""), item.get("author",""))
         key = ("series", identity[0]) if identity else ("source", item.get("url") or item["thread_key"])
         groups[key].append((identity[1] if identity else 0, item))
@@ -492,10 +509,12 @@ def _merge_series(items: list[dict], name: str) -> list[dict]:
             ordered = sorted(bundle, key=lambda e: (e[0], e[1].get("activity_at",""), e[1].get("url","")), reverse=True)
             version, head = ordered[0]
             item = dict(head, series_count=len(ordered), series_version=version,
+                        series_basis=events.target_basis([r for _,r in ordered]),
                         series_titles=[m["title"] for _,m in ordered], earlier_revisions=[])
             _apply_report_evidence(item, name, list(head.get("report_mentions", [])))
             for older, member in ordered[1:]:
                 item["earlier_revisions"].append(dict(version=older, url=member.get("url"), title=member["title"],
+                                                      sources=member.get("sources", []), status=member.get("status"),
                                                       mentions=member.get("report_mentions", [])))
             # A series can belong to long-form coverage; the headline, claims and
             # direct report links above remain those of the selected revision.
@@ -515,6 +534,9 @@ def _load_topic_items(conn: sqlite3.Connection, topic_key: str, name: str,
     items = []
     for row in rows:
         item = dict(row)
+        item["archive_channel"] = (item.get("archive_key") or item["thread_key"]).split(":", 2)[1]
+        item["sources"] = [dict(project=item["archive_channel"], url=item["url"])]
+        item["target_proof"] = json.loads(item.get("target_proof") or "{}")
         # topic_entries.summary is the archived opening, before authored report
         # summaries and rule-based display text are attached by _merge_series.
         item["_source_assessment"] = engineering.assess(item["title"], item.get("summary") or "")
@@ -531,7 +553,7 @@ def _load_topic_items(conn: sqlite3.Connection, topic_key: str, name: str,
         if certified:
             item["category"] = certified["verified_category"]
             item["category_label"] = category.category_label(item["category"])
-            if project := certified.get("verified_project"):
+            if not item.get("target_proof") and (project := certified.get("verified_project")):
                 item["project"] = _PROJECT_LABELS.get(project, project)
         item["report_mentions"] = list(mentions)
         items.append(item)
@@ -610,13 +632,15 @@ _PUBLIC_ITEM_FIELDS = {
     "thread_key", "project", "source", "title", "url", "summary", "impact",
     "activity_at", "category", "architectures", "cve_ids", "security_type",
     "status", "security_label", "category_label", "time", "report_keys", "report_refs",
-    "scope", "scope_label", "series_count", "series_version", "priority_score",
+    "scope", "scope_label", "series_count", "series_version", "priority_score", "sources", "series_basis",
+    "earlier_revisions",
 }
 
 
 def _public_item(item: dict) -> dict:
     """只保留页面与分页需要的字段，控制持久化快照体积。"""
     return {**{key: value for key, value in item.items() if key in _PUBLIC_ITEM_FIELDS},
+            "sources": [{**s, "url": url} for s in item.get("sources", []) if (url := source_url(s.get("url")))],
             "url": source_url(item.get("url"))}
 
 
