@@ -63,6 +63,16 @@ fs.mkdirSync(shots, {recursive: true});
       await page.locator('[data-editorial-kind="papers"]').scrollIntoViewIfNeeded();
       await page.screenshot({path: path.join(shots, `all-content-${width}.png`)});
     }
+    for (const [query, id] of [
+      ['RISTRETTO', 'fast26-cloud-local-storage'], ['Coach', 'asplos25-coach'],
+      ['BurstCBS', 'osdi24-burstcbs'],
+    ]) {
+      await page.goto(`${base}/search.html?q=${query}`);
+      await page.locator(`[data-editorial-kind="papers"] a[href="conference-papers.html#paper-${id}"]`).click();
+      const paper = page.locator(`#paper-${id}:visible`);
+      await paper.waitFor();
+      assert(await paper.getByRole('link', {name: /^PDF：/}).isVisible());
+    }
     const reader = await browser.newContext({javaScriptEnabled: false});
     const plain = await reader.newPage();
     await plain.goto(`${base}/search.html?q=irqfd`);

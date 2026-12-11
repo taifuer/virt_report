@@ -33,6 +33,40 @@ def test_late_november_papers_reach_search_and_the_right_archive_filters():
     assert "综述" in papers["jcc26-live-migration-survey"]["topics"]
 
 
+def test_cloud_storage_and_vm_allocation_papers_reach_filters_and_search():
+    content = conferences.load_content()
+    papers = {p["id"]: p for p in content["papers"]}
+    decisions = {p["id"]: p for p in content["screening"]["papers"]}
+    index = editorial_search.catalogue()
+    page = html_render.render_conference_papers_html(Config(), content)
+    cases = [
+        ("fast26-cloud-local-storage", "本地 NVMe", "RISTRETTO", False),
+        ("atc20-spool", "本地 NVMe", "Spool", True),
+        ("fast24-alibaba-ebs", "云块存储", "EBS Glory", False),
+        ("osdi24-burstcbs", "云块存储", "BurstCBS", True),
+        ("nsdi26-cloud-block-tail-latency", "云块存储", "Still Water", False),
+        ("asplos25-coach", "资源超分", "Coach", False),
+        ("asplos24-audible", "资源超分", "AUDIBLE", True),
+        ("osdi20-harvest-vms", "弹性虚机", "Providing SLOs", False),
+        ("asplos22-memory-harvesting", "弹性虚机", "Memory-Harvesting", False),
+    ]
+    for pid, topic, query, curated in cases:
+        paper, decision = papers[pid], decisions[pid]
+        assert (paper["curated"], decision["decision"]) == (curated, "keep")
+        assert paper["publication_status"] == "published"
+        assert paper["evidence_level"] == "full_text"
+        assert decision["source_url"] == paper["evidence_source_url"] == paper["pdf_url"]
+        assert decision["support_url"] == paper["url"]
+        hits = editorial_search.find(query, index)["papers"]
+        assert sum(hit["href"] == f"conference-papers.html#paper-{pid}" for hit in hits) == 1
+        block = page.split(f'id="paper-{pid}"', 1)[1].split("</article>", 1)[0]
+        assert f'data-paper-topic="{topic}"' in block
+        assert f'href="{paper["pdf_url"]}"' in block
+        if curated:
+            assert paper["reading"]["source_url"] == paper["pdf_url"]
+            assert paper["reading"]["evaluation"] in block
+
+
 def test_asplos_publications_keep_stable_links_and_use_the_proceedings_year():
     content = conferences.load_content()
     papers = {p["id"]: p for p in content["papers"]}

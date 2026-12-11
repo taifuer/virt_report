@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-11-28",
+  "updated_at": "2026-12-11",
   "coverage": "选录 1974—2026 年的虚拟化研究，按年份从新到旧排列；教程型专著另计",
   "method": "按论文实际研究的问题收录：虚机如何执行和管理资源，设备如何模拟或共享，运行状态如何迁移，隔离是否有效。综述也要具体比较这些机制。关键词只用于发现候选；只有标题的条目暂不公开。年份取正式出版年份，作者单位以出版方或作者机构的记录为准。不转载全文，不调用 DeepSeek 自动生成。",
   "edition_checks": [
@@ -118,7 +118,7 @@
           "隔离与审计",
           "vCPU 调度"
         ],
-        "summary": "SOSP 的 DDVM 把空闲核借给其他虚机。ATC 2026 的 PAVE 提前建立地址映射，Joseph 从远端直接读入快照页，两者都缩短了 microVM 的恢复时间。DeltaBox 在同一台 microVM 内回滚单个 Agent 分支，其他分支继续运行。vHuge 从客户机内识别宿主大页，RamRyder 按内存通道分配带宽，M3U 并行传输迁移时缺失的页。SC 的研究用虚机的存活时间估算可回收的磁盘容量。CStar Gateway 把部分网络转发交给 FPGA；Wallet 隔离机密虚机里的函数，HyperAudit 把审计日志交给独立虚机保存。",
+        "summary": "SOSP 的 DDVM 把空闲核借给其他虚机。ATC 2026 的 PAVE 提前建立地址映射，Joseph 从远端直接读入快照页，两者都缩短了 microVM 的恢复时间。DeltaBox 在同一台 microVM 内回滚单个 Agent 分支，其他分支继续运行。vHuge 从客户机内识别宿主大页，RamRyder 按内存通道分配带宽，M3U 并行传输迁移时缺失的页。存储研究分别追踪了本地 NVMe 如何卸载到 DPU、远端云盘如何隔离突发流量，以及如何按虚机存活时间估算可回收的磁盘容量。CStar Gateway 把部分网络转发交给 FPGA；Wallet 隔离机密虚机里的函数，HyperAudit 把审计日志交给独立虚机保存。",
         "representative_ids": [
           "osdi26-janus",
           "osdi26-m3u",
@@ -135,7 +135,7 @@
           "VMM 热升级",
           "机密虚机"
         ],
-        "summary": "HyperTurtle 减少了运行嵌套虚机时的切换，VIO 在虚拟 I/O 和设备直通之间按需切换。Demeter 让客户机挑出冷热页，由宿主分配快内存。直通 RDMA 设备热迁移时，网卡要把连接状态交给目标机；Fault Escaping 则研究宿主或 DPU 故障后，另一侧怎样协助恢复虚机。TETD 和 CoFunc 研究如何在机密虚机里隔离服务。",
+        "summary": "HyperTurtle 减少了运行嵌套虚机时的切换，VIO 在虚拟 I/O 和设备直通之间按需切换。Demeter 让客户机挑出冷热页，由宿主分配快内存；Coach 根据一天中各时段的资源需求，把高峰错开的虚机放在一起。直通 RDMA 设备热迁移时，网卡要把连接状态交给目标机；Fault Escaping 则研究宿主或 DPU 故障后，另一侧怎样协助恢复虚机。TETD 和 CoFunc 研究如何在机密虚机里隔离服务。",
         "representative_ids": [
           "atc25-hyperturtle",
           "osdi25-vio",
@@ -151,7 +151,7 @@
           "地址翻译",
           "机密虚机"
         ],
-        "summary": "研究把恢复路径延伸到硬件压缩，把内存分层延伸到 CXL，也继续优化地址翻译、页故障与机密虚机服务。重点从单个 Hypervisor 算法转向贯穿硬件、VMM 和客户机的端到端路径。",
+        "summary": "研究把硬件压缩用于快照恢复，用 CXL 扩展内存分层，也继续优化地址翻译和机密虚机服务。多租户的突发负载带来两类调度问题：AUDIBLE 在放置虚机时估算物理核超载的概率，BurstCBS 在 DPU 上为基础档云盘留出 I/O 份额。阿里云的块存储研究还回顾了三代远端虚拟盘写入路径及其网络开销。",
         "representative_ids": [
           "osdi24-sabre",
           "osdi24-cxl-memory-tiers",
@@ -184,7 +184,7 @@
           "安全容器",
           "并发启动"
         ],
-        "summary": "RunD 围绕 microVM 安全容器，同时优化宿主 cgroups、客户机操作系统与容器根文件系统，改善高密度部署和并发启动。Portkey 借助 Hypervisor 迁移嵌套环境中的容器，ClusterRR 将记录回放扩展到虚机集群。轻量虚拟化的评估由单次启动延迟进一步延伸到整机密度、并发行为和跨层状态管理。",
+        "summary": "RunD 围绕 microVM 安全容器，同时优化宿主 cgroups、客户机操作系统与容器根文件系统，改善高密度部署和并发启动。Portkey 借助 Hypervisor 迁移嵌套环境中的容器，ClusterRR 将记录回放扩展到虚机集群。内存弹性研究则让低优先级虚机借用宿主空闲页，同时为新虚机的启动预留内存。",
         "representative_ids": [
           "vee22-portkey",
           "vee22-clusterrr",
@@ -218,7 +218,7 @@
           "Arm I/O",
           "多对一虚拟化"
         ],
-        "summary": "Firecracker 精简了 VMM 和设备模型，SEUSS 用 unikernel 快照复用初始化状态，Catalyzer 按需恢复沙箱。GiantVM 把多台物理机呈现为一台虚机，LeapIO 则让客户机通过虚拟 NVMe 访问卸载到 Arm 处理器的存储服务。",
+        "summary": "Firecracker 精简了 VMM 和设备模型，SEUSS 用 unikernel 快照复用初始化状态，Catalyzer 按需恢复沙箱。GiantVM 把多台物理机呈现为一台虚机，Harvest VM 则随宿主可用核数伸缩。LeapIO 让客户机通过虚拟 NVMe 访问卸载到 Arm 处理器的存储服务；Spool 解决了本地 NVMe 后端重启后如何接续在途读写的问题。",
         "representative_ids": [
           "nsdi20-firecracker",
           "asplos20-leapio"
@@ -594,6 +594,132 @@
     }
   ],
   "papers": [
+    {
+      "id": "fast26-cloud-local-storage", "year": 2026, "venue": "fast",
+      "title": "Here, There and Everywhere: The Past, the Present and the Future of Local Storage in Cloud",
+      "authors": ["Leping Yang", "Yanbo Zhou", "Gong Zeng", "Li Zhang", "Saisai Zhang", "Ruilin Wu", "Chaoyang Sun", "Shiyi Luo", "Wenrui Li", "Keqiang Niu", "Xiaolu Zhang", "Junping Wu", "Jiaji Zhu", "Jiesheng Wu", "Mariusz Barczak", "Wayne Gao", "Ruiming Lu", "Erci Xu", "Guangtao Xue"],
+      "url": "https://www.usenix.org/conference/fast26/presentation/yang",
+      "pdf_url": "https://www.usenix.org/system/files/fast26-yang.pdf",
+      "publication_status": "published", "publication_source_url": "https://www.usenix.org/conference/fast26/presentation/yang",
+      "introduction": "阿里云用主机上的 NVMe SSD 向虚机提供本地盘。第一代 ESPRESSO 由宿主 CPU 轮询 I/O；DOPPIO 把虚拟磁盘控制器卸载到 DPU，释放原先用于轮询的核；RISTRETTO 让 ASIC 处理队列、可编程的 SoC 处理存储逻辑。",
+      "commentary": "三代系统均已部署。在配备 12 块 SSD 的服务器上，DOPPIO 相比 ESPRESSO 能多留出 6 个 vCPU 给普通虚机。论文还评估了混合存储原型 LATTE：它根据 I/O 负载在本地 SSD 和远端云盘之间选择写入路径。",
+      "relation": "直接关联", "topics": ["虚拟磁盘", "本地 NVMe", "I/O 虚拟化", "DPU"],
+      "institutions": ["Shanghai Jiao Tong University", "Alibaba Group", "Solidigm"],
+      "affiliation_source": "usenix", "affiliation_source_url": "https://www.usenix.org/conference/fast26/presentation/yang", "affiliation_verified_at": "2026-12-11",
+      "evidence_level": "full_text", "evidence_source_url": "https://www.usenix.org/system/files/fast26-yang.pdf", "evidence_verified_at": "2026-12-11"
+    },
+    {
+      "id": "nsdi26-cloud-block-tail-latency", "year": 2026, "venue": "nsdi",
+      "title": "Come Hell or Still Water: Alleviating Tail Latency in Cloud Block Store",
+      "authors": ["Chaolei Hu", "Kun Qian", "Erci Xu", "Yifan Shen", "Haoran Zhang", "Xue Li", "Yuesheng Gu", "Shu Ma", "Lingjun Zhu", "Fengyuan Ren", "Ennan Zhai"],
+      "url": "https://www.usenix.org/conference/nsdi26/presentation/hu-chaolei",
+      "pdf_url": "https://www.usenix.org/system/files/nsdi26-hu-chaolei.pdf",
+      "publication_status": "published", "publication_source_url": "https://www.usenix.org/conference/nsdi26/presentation/hu-chaolei",
+      "introduction": "同一存储节点上，少数虚拟磁盘突发读写，会拖慢负载平稳的盘。阿里云给平稳盘的分段保留一组额外的令牌，让它们在拥塞时仍能发出请求。负载较轻时，另一个延迟来源是事件循环中的后台工作；调度器把它与 I/O 任务分队列处理。",
+      "commentary": "两项改动在数十个生产集群运行了三个多月。突发期间，负载平稳的磁盘分段的 P99.999 延迟下降 59.7%；轻载时，全部 I/O 的同一指标下降 22%。前一个数字衡量邻居突发时的隔离效果，后一个衡量轻载时的调度效果。",
+      "relation": "直接关联", "topics": ["虚拟磁盘", "云块存储", "尾延迟", "I/O 调度"],
+      "institutions": ["Tsinghua University", "Alibaba Cloud"],
+      "affiliation_source": "usenix", "affiliation_source_url": "https://www.usenix.org/conference/nsdi26/presentation/hu-chaolei", "affiliation_verified_at": "2026-12-11",
+      "evidence_level": "full_text", "evidence_source_url": "https://www.usenix.org/system/files/nsdi26-hu-chaolei.pdf", "evidence_verified_at": "2026-12-11"
+    },
+    {
+      "id": "asplos25-coach", "year": 2025, "venue": "asplos",
+      "title": "Coach: Exploiting Temporal Patterns for All-Resource Oversubscription in Cloud Platforms",
+      "authors": ["Benjamin Reidys", "Pantea Zardoshti", "Íñigo Goiri", "Celine Irvene", "Daniel S. Berger", "Haoran Ma", "Kapil Arya", "Eli Cortez", "Taylor Stark", "Eugene Bak", "Mehmet Iyigun", "Stanko Novaković", "Lisa Hsu", "Karel Trueba", "Abhisek Pan", "Chetan Bansal", "Saravan Rajmohan", "Jian Huang", "Ricardo Bianchini"],
+      "url": "https://doi.org/10.1145/3669940.3707226", "doi": "10.1145/3669940.3707226",
+      "pdf_url": "https://platformxlab.github.io/papers/coach-asplos25.pdf",
+      "publication_status": "published", "published_on": "2025-03-30", "publication_source_url": "https://doi.org/10.1145/3669940.3707226",
+      "introduction": "一台虚机白天繁忙，另一台夜间繁忙；只看各自的峰值，会错过把它们放到同一台宿主机的机会。Coach 按时段预测 CPU、内存、磁盘和网络需求，挑选高峰错开的虚机。每种资源分为有保障的份额和可超分的份额。",
+      "commentary": "CPU 时间可以由调度器很快转给另一台虚机，已经分给客户机的内存则需要回收或迁移。作者用 Hyper-V 原型评估内存争用，用 Azure 负载轨迹模拟集群放置；按时段调节超分比例，比每台虚机始终使用固定超分比例多容纳了 16% 的虚机。",
+      "relation": "直接关联", "topics": ["资源调度", "资源超分", "内存超分", "虚拟机调度"],
+      "institutions": ["University of Illinois Urbana-Champaign", "Microsoft", "University of Washington", "University of California, Los Angeles", "Google", "Meta"],
+      "affiliation_source": "institution", "affiliation_source_url": "https://platformxlab.github.io/papers/coach-asplos25.pdf", "affiliation_verified_at": "2026-12-11",
+      "evidence_level": "full_text", "evidence_source_url": "https://platformxlab.github.io/papers/coach-asplos25.pdf", "evidence_verified_at": "2026-12-11"
+    },
+    {
+      "id": "fast24-alibaba-ebs", "year": 2024, "venue": "fast",
+      "title": "What's the Story in EBS Glory: Evolutions and Lessons in Building Cloud Block Store",
+      "authors": ["Weidong Zhang", "Erci Xu", "Qiuping Wang", "Xiaolu Zhang", "Yuesheng Gu", "Zhenwei Lu", "Tao Ouyang", "Guanqun Dai", "Wenwen Peng", "Zhe Xu", "Shuo Zhang", "Dong Wu", "Yilei Peng", "Tianyun Wang", "Haoran Zhang", "Jiasheng Wang", "Wenyuan Yan", "Yuanyuan Dong", "Wenhui Yao", "Zhongjie Wu", "Lingjun Zhu", "Chao Shi", "Yinhu Wang", "Rong Liu", "Junping Wu", "Jiaji Zhu", "Jiesheng Wu"],
+      "url": "https://www.usenix.org/conference/fast24/presentation/zhang-weidong",
+      "pdf_url": "https://www.usenix.org/system/files/fast24-zhang-weidong.pdf",
+      "publication_status": "published", "publication_source_url": "https://www.usenix.org/conference/fast24/presentation/zhang-weidong",
+      "introduction": "阿里云的远端块存储经历了三种写入路径。EBS1 把虚拟盘映射为存储服务器上的文件，原地更新；EBS2 把盘分段，将随机写转为日志追加，后台再压缩和纠删编码；EBS3 合并不同分段的小写入，在写入路径上完成压缩和编码。",
+      "commentary": "从第二代到第三代，改变的是同一笔数据要在网络上传几遍。论文报告写入的流量放大系数从 4.69 降到 1.59；EBS3 发表时已在一百多个集群承载超过五十万块虚拟盘。",
+      "relation": "直接关联", "topics": ["虚拟磁盘", "云块存储", "写放大", "纠删编码"],
+      "institutions": ["Alibaba Group"],
+      "affiliation_source": "usenix", "affiliation_source_url": "https://www.usenix.org/conference/fast24/presentation/zhang-weidong", "affiliation_verified_at": "2026-12-11",
+      "evidence_level": "full_text", "evidence_source_url": "https://www.usenix.org/system/files/fast24-zhang-weidong.pdf", "evidence_verified_at": "2026-12-11"
+    },
+    {
+      "id": "osdi24-burstcbs", "year": 2024, "venue": "osdi",
+      "title": "Burstable Cloud Block Storage with Data Processing Units",
+      "authors": ["Junyi Shu", "Kun Qian", "Ennan Zhai", "Xuanzhe Liu", "Xin Jin"],
+      "url": "https://www.usenix.org/conference/osdi24/presentation/shu",
+      "pdf_url": "https://www.usenix.org/system/files/osdi24-shu.pdf",
+      "publication_status": "published", "publication_source_url": "https://www.usenix.org/conference/osdi24/presentation/shu",
+      "introduction": "BurstCBS 在连接虚机与远端云盘的 DPU 上调度请求。硬件把繁忙的虚拟盘队列分给多个处理线程；软件为租户保留基础份额，再把剩余资源分给有突发需求的盘。",
+      "commentary": "作者分别测量突发邻居对基础档云盘的影响，以及为了缩短排队而付出的总吞吐代价。实验将存储代理的拥塞与后端磁盘性能分开。",
+      "relation": "直接关联", "topics": ["虚拟磁盘", "云块存储", "DPU", "I/O 调度"],
+      "institutions": ["Peking University", "Alibaba Cloud"],
+      "affiliation_source": "usenix", "affiliation_source_url": "https://www.usenix.org/conference/osdi24/presentation/shu", "affiliation_verified_at": "2026-12-11",
+      "evidence_level": "full_text", "evidence_source_url": "https://www.usenix.org/system/files/osdi24-shu.pdf", "evidence_verified_at": "2026-12-11"
+    },
+    {
+      "id": "asplos24-audible", "year": 2024, "venue": "asplos",
+      "title": "AUDIBLE: A Convolution-Based Resource Allocator for Oversubscribing Burstable Virtual Machines",
+      "authors": ["Seyedali Jokar Jandaghi", "Kaveh Mahdaviani", "Amirhossein Mirhosseini", "Sameh Elnikety", "Cristiana Amza", "Bianca Schroeder"],
+      "url": "https://doi.org/10.1145/3620666.3651376", "doi": "10.1145/3620666.3651376",
+      "pdf_url": "https://www.microsoft.com/en-us/research/wp-content/uploads/2024/04/2024-ASPLOS-Burstable-VM-Oversubscription.pdf",
+      "publication_status": "published", "published_on": "2024-04-27", "publication_source_url": "https://doi.org/10.1145/3620666.3651376",
+      "introduction": "突发型虚机平时积攒 CPU 额度，业务繁忙时可临时超过基础配额。AUDIBLE 将宿主已有负载和新虚机需求的经验分布做卷积，用总需求超过物理核容量的概率决定能否接纳新虚机。",
+      "commentary": "作者用 Azure 生产轨迹驱动模拟器，比较固定超分比例、正态近似和经验分布三种放置方法。考察的指标是每台宿主发生容量不足的时间占比。",
+      "relation": "直接关联", "topics": ["资源调度", "资源超分", "CPU 超分", "虚拟机调度"],
+      "institutions": ["University of Toronto", "University of Michigan", "Microsoft Research"],
+      "affiliation_source": "institution", "affiliation_source_url": "https://www.microsoft.com/en-us/research/wp-content/uploads/2024/04/2024-ASPLOS-Burstable-VM-Oversubscription.pdf", "affiliation_verified_at": "2026-12-11",
+      "evidence_level": "full_text", "evidence_source_url": "https://www.microsoft.com/en-us/research/wp-content/uploads/2024/04/2024-ASPLOS-Burstable-VM-Oversubscription.pdf", "evidence_verified_at": "2026-12-11"
+    },
+    {
+      "id": "asplos22-memory-harvesting", "year": 2022, "venue": "asplos",
+      "title": "Memory-Harvesting VMs in Cloud Platforms",
+      "authors": ["Alexander Fuerst", "Stanko Novaković", "Íñigo Goiri", "Gohar Irfan Chaudhry", "Prateek Sharma", "Kapil Arya", "Kevin Broas", "Eugene Bak", "Mehmet Iyigun", "Ricardo Bianchini"],
+      "url": "https://doi.org/10.1145/3503222.3507725", "doi": "10.1145/3503222.3507725",
+      "pdf_url": "https://www.microsoft.com/en-us/research/uploads/prod/2021/12/Memory-Harvesting-ASPLOS22.pdf",
+      "publication_status": "published", "published_on": "2022-02-22", "publication_source_url": "https://doi.org/10.1145/3503222.3507725",
+      "introduction": "弹性虚机可以借用宿主尚未分配的内存。普通虚机到来时，如果必须现等客户机逐页归还，创建就会变慢。作者在 Hyper-V 上为新虚机预留一部分内存，让弹性客户机提前准备可归还的页，并成批交还。",
+      "commentary": "借出的内存还要在合适的 NUMA 节点上收回来，否则新虚机可能跨节点访存，或只能使用零散的小页。论文用 Azure 数据刻画空闲容量，用原型测量虚机创建和应用性能，并改造 Hadoop 和函数计算平台以适应内存伸缩。",
+      "relation": "直接关联", "topics": ["资源调度", "弹性虚机", "内存虚拟化", "NUMA"],
+      "institutions": ["Indiana University", "Microsoft Research", "Microsoft Azure"],
+      "affiliation_source": "institution", "affiliation_source_url": "https://www.microsoft.com/en-us/research/uploads/prod/2021/12/Memory-Harvesting-ASPLOS22.pdf", "affiliation_verified_at": "2026-12-11",
+      "evidence_level": "full_text", "evidence_source_url": "https://www.microsoft.com/en-us/research/uploads/prod/2021/12/Memory-Harvesting-ASPLOS22.pdf", "evidence_verified_at": "2026-12-11"
+    },
+    {
+      "id": "atc20-spool", "year": 2020, "venue": "atc",
+      "title": "Spool: Reliable Virtualized NVMe Storage Pool in Public Cloud Infrastructure",
+      "authors": ["Shuai Xue", "Shang Zhao", "Quan Chen", "Gang Deng", "Zheng Liu", "Jie Zhang", "Zhuo Song", "Tao Ma", "Yong Yang", "Yanbo Zhou", "Keqiang Niu", "Sijie Sun", "Minyi Guo"],
+      "url": "https://www.usenix.org/conference/atc20/presentation/xue",
+      "pdf_url": "https://www.usenix.org/system/files/atc20-xue_0.pdf",
+      "publication_status": "published", "publication_source_url": "https://www.usenix.org/conference/atc20/presentation/xue",
+      "introduction": "Spool 将宿主的 NVMe SSD 作为虚拟盘提供给客户机。它在共享内存中记录队列位置和请求状态，存储进程重启后可以找回未完成的请求；链路故障复位控制器，介质故障则隔离对应的 SSD。",
+      "commentary": "阿里云在超过两万台物理节点、二十万块 NVMe SSD 上部署了 Spool。论文分别验证了进程重启时的数据一致性、设备故障的隔离范围和恢复所需时间。",
+      "relation": "直接关联", "topics": ["虚拟磁盘", "本地 NVMe", "I/O 虚拟化", "热升级"],
+      "institutions": ["Shanghai Jiao Tong University", "Alibaba Cloud"],
+      "affiliation_source": "usenix", "affiliation_source_url": "https://www.usenix.org/conference/atc20/presentation/xue", "affiliation_verified_at": "2026-12-11",
+      "evidence_level": "full_text", "evidence_source_url": "https://www.usenix.org/system/files/atc20-xue_0.pdf", "evidence_verified_at": "2026-12-11"
+    },
+    {
+      "id": "osdi20-harvest-vms", "year": 2020, "venue": "osdi",
+      "title": "Providing SLOs for Resource-Harvesting VMs in Cloud Platforms",
+      "authors": ["Pradeep Ambati", "Íñigo Goiri", "Felipe Frujeri", "Alper Gun", "Ke Wang", "Brian Dolan", "Brian Corell", "Sekhar Pasupuleti", "Thomas Moscibroda", "Sameh Elnikety", "Marcus Fontoura", "Ricardo Bianchini"],
+      "url": "https://www.usenix.org/conference/osdi20/presentation/ambati",
+      "pdf_url": "https://files.usenix.org/s3fs-public/cdn/osdi20-paper-ambati.pdf",
+      "publication_status": "published", "publication_source_url": "https://www.usenix.org/conference/osdi20/presentation/ambati",
+      "introduction": "Harvest VM 借用同一台宿主机上尚未分配的 CPU 核。普通虚机需要资源时，它先缩减核数；只有最低配额也要交还时才被驱逐。平台按部署预测两个服务指标：能存活到指定时间的虚机比例，以及平均可用核数。",
+      "commentary": "微软在内部部署时发现，给运行中的虚机增加核数，传统批作业并不会自动增加并行任务。团队改造 Hadoop 调度，把新增核分给下一批任务，让既有作业也能利用短时间借来的容量。",
+      "relation": "直接关联", "topics": ["资源调度", "弹性虚机", "服务等级目标", "CPU 虚拟化"],
+      "institutions": ["Microsoft Research", "Microsoft Azure"],
+      "affiliation_source": "usenix", "affiliation_source_url": "https://www.usenix.org/conference/osdi20/presentation/ambati", "affiliation_verified_at": "2026-12-11",
+      "evidence_level": "full_text", "evidence_source_url": "https://files.usenix.org/s3fs-public/cdn/osdi20-paper-ambati.pdf", "evidence_verified_at": "2026-12-11"
+    },
     {
       "id": "socc26-vhuge", "year": 2026, "venue": "socc",
       "title": "Not All Huge Pages Are Real: Detecting and Avoiding Misaligned Huge Pages in Public Cloud Virtual Machines",

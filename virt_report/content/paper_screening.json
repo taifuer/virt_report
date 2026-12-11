@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "reviewed_on": "2026-11-28",
+  "reviewed_on": "2026-12-11",
   "scope": "论文须直接研究虚机怎样执行、管理资源、交接状态或隔离故障，也收真实 ISA 模拟，以及专门比较上述问题的综述。通用内核和硬件文章放在对应的原理章节。教程型专著单列，不计入论文数。",
   "method": "review_focus 记录本轮逐篇复核时看的机制；reason 写每篇的取舍，source_url 保留出处。先核对已有介绍、点评和筛选记录，有疑问再查原文、作者摘要或实验材料。review_basis 区分已有评审、作者摘要与实验材料。",
   "decisions": {
@@ -9,6 +9,69 @@
     "defer": "相关方向明确但证据不足，待核实后重新评审"
   },
   "papers": [
+    {
+      "id": "fast26-cloud-local-storage", "year": 2026, "origin": "added", "decision": "keep",
+      "title": "Here, There and Everywhere: The Past, the Present and the Future of Local Storage in Cloud",
+      "reason": "对照三代本地盘的设备接口、宿主核占用和部署记录，并单列第 6 节 LATTE 原型及其评估。",
+      "review_basis": "pdf_sections", "review_focus": "本地 NVMe 的虚拟化与卸载",
+      "source_url": "https://www.usenix.org/system/files/fast26-yang.pdf", "support_url": "https://www.usenix.org/conference/fast26/presentation/yang"
+    },
+    {
+      "id": "nsdi26-cloud-block-tail-latency", "year": 2026, "origin": "added", "decision": "keep",
+      "title": "Come Hell or Still Water: Alleviating Tail Latency in Cloud Block Store",
+      "reason": "原文分别给出双桶限流和事件循环调度的路径，并按突发与轻载两种生产工况报告尾延迟。",
+      "review_basis": "pdf_sections", "review_focus": "共享云盘的延迟隔离",
+      "source_url": "https://www.usenix.org/system/files/nsdi26-hu-chaolei.pdf", "support_url": "https://www.usenix.org/conference/nsdi26/presentation/hu-chaolei"
+    },
+    {
+      "id": "asplos25-coach", "year": 2025, "origin": "added", "decision": "keep",
+      "title": "Coach: Exploiting Temporal Patterns for All-Resource Oversubscription in Cloud Platforms",
+      "reason": "对照 CoachVM 的资源保障与内存回收路径，以及图 20 中按时段与固定比例两种集群放置策略。",
+      "review_basis": "pdf_sections", "review_focus": "按时段预测的多资源超分",
+      "source_url": "https://platformxlab.github.io/papers/coach-asplos25.pdf", "support_url": "https://doi.org/10.1145/3669940.3707226"
+    },
+    {
+      "id": "fast24-alibaba-ebs", "year": 2024, "origin": "added", "decision": "keep",
+      "title": "What's the Story in EBS Glory: Evolutions and Lessons in Building Cloud Block Store",
+      "reason": "三代存储后端的对比给出了虚拟盘分段、写入合并和前台纠删编码如何改变存储与网络开销。",
+      "review_basis": "pdf_sections", "review_focus": "远端虚拟盘的写入与复制路径",
+      "source_url": "https://www.usenix.org/system/files/fast24-zhang-weidong.pdf", "support_url": "https://www.usenix.org/conference/fast24/presentation/zhang-weidong"
+    },
+    {
+      "id": "osdi24-burstcbs", "year": 2024, "origin": "added", "decision": "keep",
+      "title": "Burstable Cloud Block Storage with Data Processing Units",
+      "reason": "原文从存储代理的队列失衡解释租户干扰，图 19 与图 23 分别给出基础档延迟和整机总吞吐的对照。",
+      "review_basis": "pdf_sections", "review_focus": "云盘突发额度与 DPU 队列",
+      "source_url": "https://www.usenix.org/system/files/osdi24-shu.pdf", "support_url": "https://www.usenix.org/conference/osdi24/presentation/shu"
+    },
+    {
+      "id": "asplos24-audible", "year": 2024, "origin": "added", "decision": "keep",
+      "title": "AUDIBLE: A Convolution-Based Resource Allocator for Oversubscribing Burstable Virtual Machines",
+      "reason": "原文给出按虚机规格估计需求的算法，并在相同宿主核数和风险阈值下比较各放置策略。",
+      "review_basis": "pdf_sections", "review_focus": "突发型虚机的 CPU 超分与放置",
+      "source_url": "https://www.microsoft.com/en-us/research/wp-content/uploads/2024/04/2024-ASPLOS-Burstable-VM-Oversubscription.pdf", "support_url": "https://doi.org/10.1145/3620666.3651376"
+    },
+    {
+      "id": "asplos22-memory-harvesting", "year": 2022, "origin": "added", "decision": "keep",
+      "title": "Memory-Harvesting VMs in Cloud Platforms",
+      "reason": "原文把 Azure 容量观测和 Hyper-V 原型分开，分析内存回收对新虚机启动、NUMA 局部性和大页映射的影响。",
+      "review_basis": "pdf_sections", "review_focus": "未分配内存的借用与回收",
+      "source_url": "https://www.microsoft.com/en-us/research/uploads/prod/2021/12/Memory-Harvesting-ASPLOS22.pdf", "support_url": "https://doi.org/10.1145/3503222.3507725"
+    },
+    {
+      "id": "atc20-spool", "year": 2020, "origin": "added", "decision": "keep",
+      "title": "Spool: Reliable Virtualized NVMe Storage Pool in Public Cloud Infrastructure",
+      "reason": "第 4 至 7 节从 virtio 队列索引追到跨进程日志和控制器复位，并用故障注入与重启耗时测试验证。",
+      "review_basis": "pdf_sections", "review_focus": "本地盘后端故障恢复与在线升级",
+      "source_url": "https://www.usenix.org/system/files/atc20-xue_0.pdf", "support_url": "https://www.usenix.org/conference/atc20/presentation/xue"
+    },
+    {
+      "id": "osdi20-harvest-vms", "year": 2020, "origin": "added", "decision": "keep",
+      "title": "Providing SLOs for Resource-Harvesting VMs in Cloud Platforms",
+      "reason": "第 8 节记录微软内部采用 Harvest Hadoop 的过程；论文将平均可用核数和存活率分别建模。",
+      "review_basis": "pdf_sections", "review_focus": "未分配 CPU 容量的使用与驱逐",
+      "source_url": "https://files.usenix.org/s3fs-public/cdn/osdi20-paper-ambati.pdf", "support_url": "https://www.usenix.org/conference/osdi20/presentation/ambati"
+    },
     {
       "id": "socc26-vhuge", "year": 2026, "origin": "added", "decision": "keep",
       "title": "Not All Huge Pages Are Real: Detecting and Avoiding Misaligned Huge Pages in Public Cloud Virtual Machines",
