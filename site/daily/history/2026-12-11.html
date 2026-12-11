@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>2026-12-11 · 历史稿 - virt-report</title>
+  <meta name="description" content="Libvirt / QEMU / KVM 社区动态追踪">
+  <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../../feed.xml">
+  <link rel="shortcut icon" href="../../favicon.ico?v=80487d2751ed">
+  <link rel="icon" type="image/png" sizes="32x32" href="../../favicon-32.png?v=80487d2751ed">
+  <link rel="stylesheet" href="../../assets/site.css?v=80487d2751ed">
+<meta name="robots" content="noindex, nofollow"><style>.archived-record:not(:target){display:none}.archived-record{scroll-margin-top:calc(var(--site-header-height,64px) + 16px)}</style></head>
+<body id="top">
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header class="site-head"><div class="wrap head-row">
+    <div class="brand-lockup"><a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/brand-mark.png?v=80487d2751ed" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="mobile-head-tools">
+      <a href="../../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+      <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="head-actions" id="site-navigation">
+      <nav class="main-nav" aria-label="主导航">
+        <a href="../../index.html" class="">首页</a>
+        <details class="nav-reports" data-report-menu>
+          <summary class="on">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="report-subnav">
+            <a href="../../daily/index.html" class="">日报</a>
+            <a href="../../weekly/index.html" class="">周报</a>
+            <a href="../../monthly/index.html" class="">月报</a>
+          </div>
+        </details>
+        <a href="../../industry/index.html" class="">业界</a>
+        <a href="../../topics.html" class="">专题</a>
+        <a href="../../conferences.html" class="">会议</a>
+        <a href="../../versions.html" class="">版本</a>
+        <a href="../../about.html" class="">关于</a>
+        <a href="../../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+      </nav>
+    </div>
+  </div></header>
+  <main id="main"><div class="wrap"><article class="post">
+  <header><h1>2026-12-11 · 历史稿</h1><p><a href="../2026-12-11.html">返回本期报告</a></p></header>
+  <noscript><nav aria-label="历史稿目录"><p><a href="#revision-8ddbcd34680ee0a6ca5c37e37546f4371bf8716606f0eb392a39cb7314e1eb02">QEMU：NVMe dbbuf use-after-free 补丁获测试，microvm 2 GiB 启动修复待合入；Libvirt：QMP CPU 信息越界补丁评审</a></p><p><a href="#item-72fce46b717082380009">i386/SEV 调整 confidential reset 后的 AP 状态同步</a></p><p><a href="#item-8254735381cd2026e249">usb-host 在更新端点前重置设备状态</a></p><p><a href="#item-4e7d95a5df1a48a9a90e">SEV 清理迁移后的 per-CPU ASID→VMCB 跟踪</a></p><p><a href="#item-e2ee3f2716384288d063">vhost_task 停止时不等待被冻结的 worker</a></p><p><a href="#item-909d2e2c1cb7591108cb">RBD 快照清理失败时避免空指针解引用</a></p></nav></noscript>
+<section class="archived-record" id="revision-8ddbcd34680ee0a6ca5c37e37546f4371bf8716606f0eb392a39cb7314e1eb02">
+    <h2>QEMU：NVMe dbbuf use-after-free 补丁获测试，microvm 2 GiB 启动修复待合入；Libvirt：QMP CPU 信息越界补丁评审</h2>
+<article><h3>QEMU · <a href="https://lore.kernel.org/qemu-devel/20261123-fix-4902-v1-1-342b8dc00fef%40samsung.com/">hw/nvme 修复重复 dbbuf 配置的 use-after-free</a></h3><p>[PATCH] hw/nvme: fix use-after-free on duplicate dbbuf configuration · 评审中 · 2026-12-11</p><p>重复 Doorbell Buffer Config 会再次初始化 nvme_cq/sq_init_notifier，泄漏旧 fd；doorbell 写可能访问已释放内存。补丁避免重复初始化，已获 Reviewed/Tested。</p><p>影响：防止 guest 触发 QEMU NVMe 控制器 use-after-free，提升磁盘路径可靠性。</p></article><article><h3>QEMU · <a href="https://lore.kernel.org/qemu-devel/20261208184129.24960-2-michael.roth%40amd.com/">i386/SEV 调整 confidential reset 后的 AP 状态同步</a></h3><p>[PATCH v2] i386/sev: Fix AP launch measurement across confidential
+ reset · 补丁已提交 · 2026-12-11</p><p>confidential reset 后固件重载，AP reset vector/VMSA 状态可能不同步；v2 调整同步，评审追问是否仍需显式 cpu_reset 及 IGVM 下顺序。</p><p>影响：影响 SEV-SNP guest 启动测量一致性，需确定重置路径后再合入。</p></article><article><h3>QEMU · <a href="https://lore.kernel.org/qemu-devel/20261109150753.1727674-1-t.lamprecht%40proxmox.com/">microvm 修复 2 GiB 内存下 initrd 覆盖固件数据</a></h3><p>[PATCH for-11.2 0/2] hw/i386/microvm: fix initrd overwriting firmware
+ data with 2 GiB of RAM · 评审中 · 2026-12-10</p><p>microvm 在 -kernel/-initrd 且内存恰为 2048 MiB 时，initrd 覆盖 ACPI/SeaBIOS 数据导致启动失败；补丁预留 PC_FW_DATA，已测试并建议进 11.2.1。</p><p>影响：修复默认 2 GiB 配置的 microvm 启动故障，避免 ACPI 表缺失和 PCI 设备丢失。</p></article><article><h3>QEMU · <a href="https://lore.kernel.org/qemu-devel/20261208211855.95377-1-philmd%40oss.qualcomm.com/">usb-host 在更新端点前重置设备状态</a></h3><p>[PULL v2 00/10] Misc HW patches for 2026-12-08 · 已应用 · 2026-12-10</p><p>usb-host 关闭时未清 udev altsetting、interfaces 和 configuration，重新打开会用旧状态解析新设备端点；PULL 已应用该修复。</p><p>影响：减少 USB 直通热插拔或重连时的端点解析错误。</p></article><article><h3>KVM · <a href="https://lore.kernel.org/kvm/CAGKCzNAPwjOex%2BWC-n8eZmZwyHCo59ZMH69qY9HyJPGBJh_GCg%40mail.gmail.com/">x86/kvmclock 修复休眠恢复后的调度时钟停滞</a></h3><p>[PATCH] x86/kvmclock: Preserve the scheduler clock across hibernation · 补丁已提交 · 2026-12-11</p><p>休眠后在新 QEMU 进程恢复时，kvmclock 调度时钟偏移未重算，负增量使任务 CPU 时间停滞；测试显示 +invtsc 下补丁恢复 2.996 s，未打补丁为 0。</p><p>影响：影响休眠恢复后的计时与统计；作者询问修复应叠加 v6 还是单独发 v2。</p></article><article><h3>KVM · <a href="https://lore.kernel.org/kvm/20261210200303.769043-2-yosry%40kernel.org/">SEV 清理迁移后的 per-CPU ASID→VMCB 跟踪</a></h3><p>[PATCH v2 0/4] KVM: SEV: Fix and cleanup ASID-&gt;VMCB tracking · 补丁已提交 · 2026-12-10</p><p>SEV 在 vCPU 释放或 VM 迁移后仍保留 per-CPU ASID→VMCB 指针，可能用已释放 VMCB 刷 ASID；v2 改为跟踪 vCPU 并补清理。</p><p>影响：降低 SEV 迁移和销毁路径的悬空指针风险。</p></article><article><h3>KVM · <a href="https://lore.kernel.org/kvm/20261211093639.74817-1-K.Prabhakarr84%40gmail.com/">vhost_task 停止时不等待被冻结的 worker</a></h3><p>[PATCH v4] vhost_task: don&#39;t wait for frozen worker in vhost_task_stop() · 评审中 · 2026-12-11</p><p>vhost_task_stop() 等待被 freezer/SIGSTOP 冻结的 PF_USER_WORKER 退出会永久挂起；v4 改为不等待冻结 worker，已获 Reviewed-by。</p><p>影响：避免关闭 VM 或设备时因冻结线程卡住，影响停机与恢复路径。</p></article><article><h3>Libvirt · <a href="https://lists.libvirt.org/archives/list/devel@lists.libvirt.org/message/M67CUWQHIHC6OZRQD6242BYFDZTV7HPX/">修复 QMP CPU 信息导致的 vCPU 数组越界</a></h3><p>[PATCH 0/2] qemu: fix OOB access for vcpu array when qemu would report wrong cpu info · 评审中 · 2026-12-11</p><p>QEMU 返回重复或零计数 CPU 信息时，qemuMonitorGetCPUInfoHotplug 可能越界写；补丁增加边界检查并补充畸形数据测试。</p><p>影响：降低 virtqemud 被异常 QEMU 响应破坏堆的风险。</p></article><article><h3>Libvirt · <a href="https://lists.libvirt.org/archives/list/devel@lists.libvirt.org/message/ZFBDNRQBFWXVTETNZLYA3C2333FANOA4/">内存转储补完成事件与统计</a></h3><p>[PATCH 00/13] qemu: report completion event and stats for memory-only dumps · 评审中 · 2026-12-11</p><p>内存转储此前不保存完成统计，也不发 JOB_COMPLETED；系列为纯内存 dump 补统计和事件，覆盖 on_crash 与 watchdog 自动转储。</p><p>影响：客户端可判断转储成败和文件位置，改善自动转储可观测性。</p></article><article><h3>Libvirt · <a href="https://lists.libvirt.org/archives/list/devel@lists.libvirt.org/message/5MDOMMEGFVIAQJJCCU3SNOS5IDUJHDHP/">RBD 快照清理失败时避免空指针解引用</a></h3><p>[PATCH] storage_backend_rbd: Fix NULL dereference on rbd_snap_list() failure · 评审中 · 2026-12-11</p><p>rbd_snap_list() 失败返回负值时 snap_count 为负，size_t 循环将其放大并解引用 NULL snaps；补丁检查负值并报错清理。</p><p>影响：避免 RBD 快照清理失败时 libvirtd 空指针崩溃。</p></article><article><h3>Libvirt · <a href="https://lists.libvirt.org/archives/list/devel@lists.libvirt.org/message/UDCAWHPUUEKQEKRHPIFD7EACSTFEOG5I/">soft reboot 后清理 autostart sentinel</a></h3><p>[PATCH] remote: install tmpfiles rule to clean autostart sentinels on boot · 补丁已提交 · 2026-12-11</p><p>soft reboot 保留 /run，autostart sentinel 残留使 VM、网络和存储池不自动启动；补丁用 tmpfiles r! 规则在启动和软重启时清理。</p><p>影响：修复 systemctl soft-reboot 后 autostart 失效，减少运维手工启动。</p></article><details><summary>原版引用</summary><p>T001 · <a href="https://lore.kernel.org/qemu-devel/20261123-fix-4902-v1-1-342b8dc00fef%40samsung.com/">[PATCH] hw/nvme: fix use-after-free on duplicate dbbuf configuration</a></p><p>T006 · <a href="https://lore.kernel.org/qemu-devel/20261208184129.24960-2-michael.roth%40amd.com/">[PATCH v2] i386/sev: Fix AP launch measurement across confidential
+ reset</a></p><p>T007 · <a href="https://lore.kernel.org/kvm/CAGKCzNAPwjOex%2BWC-n8eZmZwyHCo59ZMH69qY9HyJPGBJh_GCg%40mail.gmail.com/">[PATCH] x86/kvmclock: Preserve the scheduler clock across hibernation</a></p><p>T008 · <a href="https://lore.kernel.org/qemu-devel/20261109150753.1727674-1-t.lamprecht%40proxmox.com/">[PATCH for-11.2 0/2] hw/i386/microvm: fix initrd overwriting firmware
+ data with 2 GiB of RAM</a></p><p>T009 · <a href="https://lore.kernel.org/kvm/20261210200303.769043-2-yosry%40kernel.org/">[PATCH v2 0/4] KVM: SEV: Fix and cleanup ASID-&gt;VMCB tracking</a></p><p>T013 · <a href="https://lore.kernel.org/kvm/20261211093639.74817-1-K.Prabhakarr84%40gmail.com/">[PATCH v4] vhost_task: don&#39;t wait for frozen worker in vhost_task_stop()</a></p><p>T024 · <a href="https://lore.kernel.org/qemu-devel/20261208211855.95377-1-philmd%40oss.qualcomm.com/">[PULL v2 00/10] Misc HW patches for 2026-12-08</a></p><p>T029 · <a href="https://lists.libvirt.org/archives/list/devel@lists.libvirt.org/message/M67CUWQHIHC6OZRQD6242BYFDZTV7HPX/">[PATCH 0/2] qemu: fix OOB access for vcpu array when qemu would report wrong cpu info</a></p><p>T038 · <a href="https://lists.libvirt.org/archives/list/devel@lists.libvirt.org/message/ZFBDNRQBFWXVTETNZLYA3C2333FANOA4/">[PATCH 00/13] qemu: report completion event and stats for memory-only dumps</a></p><p>T039 · <a href="https://lists.libvirt.org/archives/list/devel@lists.libvirt.org/message/5MDOMMEGFVIAQJJCCU3SNOS5IDUJHDHP/">[PATCH] storage_backend_rbd: Fix NULL dereference on rbd_snap_list() failure</a></p><p>T044 · <a href="https://lists.libvirt.org/archives/list/devel@lists.libvirt.org/message/UDCAWHPUUEKQEKRHPIFD7EACSTFEOG5I/">[PATCH] remote: install tmpfiles rule to clean autostart sentinels on boot</a></p></details>  </section><section class="archived-record" id="item-72fce46b717082380009">
+    <h2>i386/SEV 调整 confidential reset 后的 AP 状态同步</h2><p>此条目已从当前报告移出。<a href="https://lore.kernel.org/qemu-devel/20261208184129.24960-2-michael.roth%40amd.com/" target="_blank" rel="noopener noreferrer">阅读原始来源</a></p>
+  </section><section class="archived-record" id="item-8254735381cd2026e249">
+    <h2>usb-host 在更新端点前重置设备状态</h2><p>此条目已从当前报告移出。<a href="https://lore.kernel.org/qemu-devel/20261208211855.95377-1-philmd%40oss.qualcomm.com/" target="_blank" rel="noopener noreferrer">阅读原始来源</a></p>
+  </section><section class="archived-record" id="item-4e7d95a5df1a48a9a90e">
+    <h2>SEV 清理迁移后的 per-CPU ASID→VMCB 跟踪</h2><p>此条目已从当前报告移出。<a href="https://lore.kernel.org/kvm/20261210200303.769043-2-yosry%40kernel.org/" target="_blank" rel="noopener noreferrer">阅读原始来源</a></p>
+  </section><section class="archived-record" id="item-e2ee3f2716384288d063">
+    <h2>vhost_task 停止时不等待被冻结的 worker</h2><p>此条目已从当前报告移出。<a href="https://lore.kernel.org/kvm/20261211093639.74817-1-K.Prabhakarr84%40gmail.com/" target="_blank" rel="noopener noreferrer">阅读原始来源</a></p>
+  </section><section class="archived-record" id="item-909d2e2c1cb7591108cb">
+    <h2>RBD 快照清理失败时避免空指针解引用</h2><p>此条目已从当前报告移出。<a href="https://lists.libvirt.org/archives/list/devel@lists.libvirt.org/message/5MDOMMEGFVIAQJJCCU3SNOS5IDUJHDHP/" target="_blank" rel="noopener noreferrer">阅读原始来源</a></p>
+  </section></article>
+</div></main>
+  <footer class="site-foot"><div class="wrap foot-row">
+    <div class="foot-brand">
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../../assets/github-mark.svg?v=80487d2751ed" width="16" height="16" alt=""></a>
+    </div>
+    <span class="foot-note"><a href="https://virt.taifua.com/metrics.html">运行状态</a></span>
+  </div></footer>
+  <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+  <script defer src="../../assets/site.js?v=80487d2751ed"></script>
+</body>
+</html>
