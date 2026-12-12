@@ -1645,7 +1645,7 @@ def test_v4_flash_output_budgets_leave_room_for_reasoning():
         "daily": 32768, "weekly": 49152, "monthly": 65536,
     }
     assert report.MAX_RETRY_TOKENS <= 384000
-    assert report.EXCERPT_LEN == {"daily": 600, "weekly": 600, "monthly": 600}
+    assert report.EXCERPT_LEN == {"daily": 900, "weekly": 900, "monthly": 900}
 
 
 def test_llm_usage_is_accumulated_across_json_retries():

@@ -7,8 +7,13 @@ from . import revisions
 from .review_context import same_revision
 
 
+# A destination describes a maintainer branch, not an upstream release.
+# Match the whole receipt so that qualifications cannot be truncated.
+_BRANCH = (r"(?:fixes|[\w-]+[.-](?:next|fixes)|(?:the )?(?!(?:my|test|private|local)\b)[\w/-]+(?: next)? branch"
+           r"(?: for v\d+(?:\.\d+)+)?)")
 APPLICATION_REPLY = re.compile(
     r"(?:applied(?:[,.!]\s*(?:thanks|thank you))?[.!]?|"
+    rf"applied to {_BRANCH}(?:,\s*(?:thanks|thank you))?[.!]?|"
     r"applied to kvm-x86 [\w/-]+(?:,\s*(?:thanks|thank you)!?|,\s*with the tweaked comment in patch \d+\.\s*thanks!)?[.!]?|"
     r"(?:and |I have |I've )?pushed to git[.!]?|(?:I (?:have )?)?applied (?:the (?:entire|whole) series|all (?:the )?patches)(?: to [\w/-]+)?[.!]?)", re.I,
 )
@@ -80,6 +85,17 @@ def application_status(items: list[dict], root: str) -> dict:
         fix = next((s.partition(".")[0]+"." for s in lines if FIX_ONLY_REPLY.fullmatch(s.partition(".")[0]+".")), "")
         statement = next((s for line in lines for s in [line, *re.split(r"(?<=[.!])\s+",line)]
                           if APPLICATION_REPLY.fullmatch(s)), "") or fix
+        # A destination receipt can describe a modified series. A rejected
+        # member is not an application of all submitted patches.
+        omitted = re.search(r"\bpatch\s+\d+(?:/\d+)?\s+(?:can't|cannot|could not|couldn't) be applied\b",
+                            text, re.I)
+        if omitted:
+            destination = next((line.split(", ", 1)[-1] for line in lines
+                                if re.fullmatch(rf"(?:thanks, )?applied to {_BRANCH}[.!]?", line, re.I)), "")
+            if not withdrawal and not (destination or statement):
+                continue
+            partial = omitted
+            statement = destination or statement
         if not withdrawal and not statement and not (partial and re.match(r"applied\b", text, re.I)):
             continue
         local = re.search(r"\b(?:local(?:ly)?|my (?:local )?test tree)\b", text, re.I)
@@ -97,7 +113,7 @@ def application_status(items: list[dict], root: str) -> dict:
                  "partial" if limited else "series")
         if not withdrawal and re.search(r"\b(?:not applied|did not apply)\b", text, re.I) and not partial:
             continue
-        branch = re.search(r"\bto (kvm-x86 [\w/-]+|[\w/-]+ tree)\b", text, re.I)
+        branch = re.search(rf"\bto (kvm-x86 [\w/-]+|[\w/-]+ tree|{_BRANCH})\b", statement, re.I)
         record = dict(scope=scope, action="reverted" if withdrawal else "applied",
                          statement=withdrawal[0] if withdrawal else statement or text, original=text, author=item.get("author") or "",
                          at=item.get("created_at") or "", url=item.get("url") or "", revision=root_item.get("subject"),

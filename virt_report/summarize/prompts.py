@@ -36,7 +36,7 @@ _PERIOD_ANALYSIS_REQUIREMENT = {
         "发生的具体推进及其关系，unresolved 只写证据明确显示的仍在讨论或待确认的"
         "事项；不得重复 overview 或单条摘要，也不得为了凑数强行关联。\n"
         "- 周报最多 3 条 period_analysis，无可核实关联时留空；每条必须关联至少 2 个不同且存在的 ref。"
-        "写清同一问题在协议、VMM、内核或驱动之间如何推进。没有明确遗留问题时 unresolved 留空。\n"
+        "按复现、定位、修补、测试的实际进度说明结果；只串联有共同根因、接口或直接依赖的条目，引用放在 refs。没有明确遗留问题时 unresolved 留空。\n"
         "- 周报不输出 watchlist；下一周期需要关注的内容统一写入 unresolved。"
     ),
     "monthly": (
@@ -44,7 +44,9 @@ _PERIOD_ANALYSIS_REQUIREMENT = {
         "发生的具体推进及其关系，unresolved 只写证据明确显示的仍在讨论或待确认的"
         "事项；不得重复 overview 或单条摘要，也不得为了凑数强行关联。\n"
         "- 月报最多 4 条 period_analysis，无里程碑时留空；每条必须关联至少 2 个不同且存在的 ref。"
-        "区分提案、评审、上游合入、正式发布和生产使用。只写有证据的阶段转变；没有遗留问题时 unresolved 留空。\n"
+        "按月初背景、本月变化和月底实际可用范围归纳。提案分开写各组件的支持范围和依赖，不能把计划组合成已交付的能力。只写有证据的阶段转变；没有遗留问题时 unresolved 留空。\n"
+        "- 月报同时考虑两类工程增量：一类是有实测对照、接口变更或明确接收记录的实现进展，另一类是会丢失数据、运行状态或破坏兼容性的故障。优先选有前后对比和可复核测试条件的实现；实测保留基线、负载和配置。跨月提案交代当月评审带来的接口或实现变化。"
+        "同一现象的多份故障报告可互为印证，优先保留触发条件和根因明确的一份。相近的多项提案不要挤掉不同路径的实质进展。\n"
         "- 月报不输出 watchlist；下一周期需要关注的内容统一写入 unresolved。"
     ),
 }
@@ -63,7 +65,7 @@ _SYSTEM = """你是资深虚拟化内核与云平台技术编辑，熟悉 QEMU�
 6. {overview_rule}未选入条目时不得推断上游没有活动；采集覆盖情况由系统另行呈现。
 7. 周期措辞必须与报告一致：日报只能写“当日/当天”，周报写“本周”，月报写“本月”，不得混用。
 8. 对 closed/已关闭事项，写明历史影响和本期关闭动作。有修复提交或明确关闭原因时再写处置结果；缺少处置记录时写到“已关闭”即可。
-9. evidence 中 novelty=updated 表示该线程曾进入近期日报。必须结合 PREVIOUS_SUMMARY 与 LATEST 说明“这次新增了什么”，不得原样重复旧结论；novelty=new 才是首次出现。
+9. novelty=updated 表示该线程曾进入近期日报。结合 PREVIOUS_REPORT 与 LATEST 说明本次进展；novelty=new 只说明近期日报中没有旧稿，事件时间以来源为准。
 10. messages/participants 是本期活动量；OPENING 可作期初以前的背景，LATEST/REVIEW/DISCUSSION 均不晚于期末。DISCUSSION 保留中间回复的时间、来源及约束，按时间判断后续回复是否解决了异议。旧提案收到本期回复不等于本期首次提出，不得把早期评审说成本期新获评审。
 11. active_version 是本期活跃系列，latest_known_version 是截至期末已知最新系列；两者不同时写“旧版本有新评审”，不得写“推进到旧版本”。没有目标发行版证据时不得猜测何时可用；评审中的收益必须表述为合入且满足条件后的预期效果。
 12. 严格区分代码/实现边界和内核/用户态边界。例如 guest_memfd 的其他 provider 表示现有 KVM 内置实现之外的实现，不等于内核之外或用户态实现；外部管理内存也不等于内核外代码。
@@ -87,6 +89,13 @@ _SYSTEM = """你是资深虚拟化内核与云平台技术编辑，熟悉 QEMU�
 - Virtio 独立议题仅用于周报、月报，选择有明确机制变化、兼容性影响、实现反馈或评审结论的讨论。仅有重复转发、催办或排版修订时可以不选；没有入选条目就省略整个 Virtio section，不写空栏目或“无显著动态”。
 - Virtio 周报说明本周新增的变化、影响和当前阶段；月报合并同一提案的跨周往返及版本迭代，梳理累计进展与未决问题。依据本周期原始证据整理，不拼接或复述日报、周报，也不把邮件数量当成进展。
 - summary 说明事实，impact 解释意义；二者不要重复，均控制在 80 个汉字以内。
+- 重点优先写会改变数据正确性、虚机可用性或升级兼容性的具体进展。区分可复现的故障、修复提议与测试结论；验证了修复的故障和补丁写成一条，引用有验证结果的来源。
+- 标题、概览、正文和关联分析均用组件名或具体对象作主语。T001 这样的内部编号仅用于 JSON 引用字段。使用“纯内存转储”等自然中文，避免中英文拼接。概览每个项目只讲最重要的一项变化及其后果。
+- 状态标签单独显示，正文不反复写“尚未合入”“非发行版”“待评审”。分支接收必须有 APPLICATION 支持；没有时只描述补丁机制、测试和评审内容。分支计划版本只表明目标。
+- 把阶段写进动词：提案用“拟”“提出”，未接收的修改用“补丁将……”“补丁尝试……”，测试用“在……配置下复现/验证”。催办、能够干净应用、建议回移都不代表已经回移。只在证据给出完整结果时写测试结论，摘录中断处不补写结果。
+- Tested-by 表示在所述条件下测试过，Reviewed-by 表示签署评审意见。按签署类型说明实际进展；单条回信的建议只代表发言者，不能写成整个系列通过评审、确定回移或新版本已经包含修复。
+- 每项标题只写本条证据能支持的变化，不能根据不同版本的同类工作推断适用范围。保留标题里的模式、版本和必要限制，性能收益和安全后果不作推测。段落内用自然中文，避免小标题和提示性套话。
+- 周期分析宜少而精，每条仅解释一个明确的跨组件接口、成对的故障与修复或同一能力的进展。没有直接依赖的故障分别保留在正文。每条最多 3 个来源。交稿前核对 headline、概览、分析和条目是否与各自来源的项目、状态一致。
 - 使用平实的技术表述，直接说明改动、原因和影响；避免“不是……而是……”式铺垫、反复设问及“赋能、颠覆、真正”等空泛强调。写出具体测试条件、实测范围和仍待确认的状态，省去提醒读者如何理解证据的套话。
 - 写明故障主体：QEMU 进程收到退出信号影响它承载的虚机；“宿主内核崩溃”须有内核崩溃证据。状态写实际分支、补丁范围或发布版本；条件预测与实测分开。
 {period_analysis_requirement}
@@ -154,6 +163,17 @@ def evidence_cards(period: str, threads_data: list[dict]) -> list[dict]:
             "PREVIOUS_REPORT": {k: v for k, v in (t.get("previous_report") or {}).items()
                                 if k in {"period_key", "summary", "status"}},
         }
+        if period == "monthly":
+            assessment = t.get("engineering") or {}
+            measured = assessment.get("measured_comparison")
+            # Preserve the original measurement, not just the ranking bonus.
+            # The opening can predate this month; it is not a new result.
+            if measured and measured in (t.get("excerpt") or ""):
+                card["opening_comparison"] = measured
+            if (assessment.get("tier") == 3 and assessment.get("implementation_evidence")
+                    and t.get("category") == "feature" and t.get("kind") == "patch"
+                    and t.get("latest_excerpt")):
+                card["implementation_update"] = True
         cards.append({k: v for k, v in card.items() if v not in (None, "", [], {})})
     return cards
 
@@ -169,6 +189,13 @@ def build_prompt(period: str, period_key: str, threads_data: list[dict]) -> str:
         "",
     ]
     priority = priority_review(threads_data, period)
+    if period == "monthly":
+        advances = [c["ref"] for c in cards if c.get("opening_comparison") or c.get("implementation_update")]
+        if advances:
+            lines.append("以下候选有实测对照或实现后的评审回复：" + "、".join(advances) +
+                         "。逐项检查 LATEST 中本月的接口变化、测试或接收决定，优先保留具有不同工程价值的进展。"
+                         "opening_comparison 是初始方案的实验，写出测试条件；若 APPLICATION.scope=partial，"
+                         "说明哪些改动被替换或暂缓。不能将评审意见本身当作完成。")
     if priority:
         lines.append("请为这些有原文依据的独立故障给出刊登决定：" + "、".join(priority) +
                      "。优先写入正文；若让位于更重要的具体进展，在顶层 deferred 数组说明 "

@@ -232,6 +232,114 @@ def test_classification_keeps_generic_proposals_out_of_capabilities():
     assert category.classify_change("patch","[PATCH] pcie: block DMA access", passages=("Devices can corrupt PCI configuration. To fix, restrict the mapping.",))=="bug"
 
 
+@pytest.mark.parametrize("subject,opening,expected", [
+    ("fixed PCI BAR placement", "This patch series introduces a mechanism to specify addresses.", "feature"),
+    ("fixed size ring", "Switch to fixed length descriptors.", "other"),
+    ("report completion event", "This series wires up completed job statistics.", "feature"),
+    ("start services", "Consequently, the daemons skip autostarting VMs.", "bug"),
+    ("log full range", "Only the first segment is logged.", "bug"),
+    ("change logging", "If only the first page is logged, check the input.", "other"),
+    ("walk tables", "This cannot trigger a NULL table dereference.", "other"),
+    ("walk tables", "A pending request can trigger a NULL table dereference.", "bug"),
+])
+def test_submitter_evidence_controls_category(subject, opening, expected):
+    assert category.classify_change("patch", subject, passages=(opening,)) == expected
+
+
+def test_editorial_opening_is_not_excerpted_twice(tmp_path):
+    with db.connect(tmp_path / "bounded.db") as conn:
+        opening = ("A used-ring write spans two mappings. " * 7 +
+                   "Only the first segment is logged. " + "Context. " * 44 +
+                   "This requires two segments.")
+        put(conn, "first", "[PATCH] vhost: log all segments of used-ring writes", opening)
+        rebuild_threads(conn)
+        rows, _, _, end = report.candidate_pool(conn, Config(), "daily", "2026-12-08")
+        prepared, = report._build_threads_data(conn, rows, report.EXCERPT_LEN["daily"], end_iso=end)
+        assert prepared["category"] == "bug"
+        assert "Only the first segment is logged" in prompts.build_prompt("daily", "2026-12-08", [prepared])
+
+
+@pytest.mark.parametrize("body,owner", [
+    ("Migration fails when the guest CPU model changes.", "libvirt"),
+    ("diff --git a/target/i386/cpu.c b/target/i386/cpu.c", "qemu"),
+    ("diff --git a/src/qemu/qemu_process.c b/src/qemu/qemu_process.c", "libvirt"),
+])
+def test_libvirt_driver_prefix_is_not_a_source_tree(tmp_path, body, owner):
+    with db.connect(tmp_path / "driver.db") as conn:
+        put(conn, "driver", "[PATCH] qemu: fix CPU model on incoming migration", body, channel="libvir-list")
+        card, = cards(conn)
+        assert card["software_project"] == owner
+        assert prompts.evidence_cards("daily", [card])[0]["project"] == owner
+
+
+@pytest.mark.parametrize("period", ["weekly", "monthly"])
+def test_cycle_disposition_keeps_storage_corruption_visible(period):
+    def candidate(ref, origin, status):
+        return dict(ref=ref, url=ref, engineering=dict(
+            direct_effect=True, kind="correctness", operations=["迁移"],
+            failure_record=dict(origin=origin, status=status, statement="disk data corruption")))
+
+    pool = [candidate(f"T{i:03}", "review", "observed") for i in range(20)]
+    pool.extend([candidate("T020", "title", "possible"), candidate("T021", "title", "observed")])
+    protected = engineering.priority_review(pool, period)
+    assert protected == ["T021"]
+    draft = {"sections": [{"items": [{"ref": "T004"}]}]}
+    assert report._priority_disposition(draft, protected, 1)[1] == "unaccounted_priority_refs: T021"
+
+
+def test_public_prose_uses_components_instead_of_internal_refs():
+    source = {"ref": "T001", "subject": "Report", "source": "ml", "project": "kvm",
+              "time": "2026-12-08", "kind": "discussion", "url": "https://example.org/issue"}
+    draft = {"sections": [{"items": [{"ref": "T001", "title": "CPU", "summary": "讨论中。"}]}],
+             "period_analysis": [{"progress": "T001 提到启动回归。", "refs": ["T001"]}]}
+    assert "内部引用" in report._validated_response(draft, [source])[1]
+    draft["period_analysis"][0]["progress"] = "NVIDIA T1000 设备问题。"
+    assert report._validated_response(draft, [source])[1] == ""
+
+
+def test_feature_guard_does_not_displace_actual_feature_regression():
+    cards = [dict(ref=f"T{i:03d}", category="feature") for i in range(13)]
+    for card, text in zip(cards, ["QEMU aborts on any validation failure.",
+                                  "QEMU aborts when the device queue is reset."]):
+        card["engineering"] = engineering.assess("virtio-blk: add queue mode", text)
+    assert engineering.priority_review(cards, "daily") == ["T001"]
+
+
+def test_monthly_comparison_keeps_experiment_scope_and_original_date():
+    measurement = "RAM disk, bs=4k: from 10k to 20k IOPS."
+    card = dict(project="qemu-devel", kind="patch", subject="Add disk operation",
+                ref="T001", msg_count=3, participants=2, time="2026-11-21",
+                excerpt=measurement, opening_at="2026-10-10", latest_excerpt="Review feedback.",
+                engineering=dict(tier=3, implementation_evidence={"statement": "New operation"},
+                                 measured_comparison=measurement), category="feature")
+    writer, = prompts.evidence_cards("monthly", [card])
+    assert writer["implementation_update"] and writer["opening_comparison"] == measurement
+    assert writer["opening_at"] == "2026-10-10"
+    assert "opening_comparison" not in prompts.evidence_cards("monthly", [dict(card, excerpt="Other")])[0]
+    assert "opening_comparison" not in prompts.evidence_cards("weekly", [card])[0]
+
+
+def test_release_after_free_needs_corroborating_submission():
+    detail = "The driver dereferences its saved pointer after the queue has been freed."
+    assessment = dict(failure_record=dict(origin="update", status="observed",
+                                          statement="A later completion triggers a KASAN use-after-free."))
+    assert category.classify_change("patch", "Change cleanup", passages=[detail], assessment=assessment) == "bug"
+    assert category.classify_change("patch", "Change cleanup", assessment=assessment) == "other"
+
+
+def test_branch_receipt_does_not_promote_one_patch_to_a_release(tmp_path):
+    with db.connect(tmp_path / "branch.db") as conn:
+        put(conn, "root", "[PATCH 0/2] KVM: fix vCPU boot failure", "Guest fails to boot.")
+        part = "[PATCH 1/2] KVM: fix first boot"
+        put(conn, "child", part, "Fix CPU state.", parent="root", minute=1)
+        put(conn, "ack", "Re: " + part, "Applied to fixes, thanks!", parent="child", who="maint", minute=2)
+        card, = cards(conn)
+        assert evidence.status_label(card) == "部分已应用"
+        for title in ("系列已进入 vfio next 分支", "补丁进入 fixes", "已进主线"):
+            assert evidence.consistency_error({"title": title}, card) == "unverified_completion"
+        assert evidence.consistency_error({"summary": "若系列进入 fixes 分支，后续可回移。"}, card) is None
+
+
 def test_two_real_release_headings_on_the_same_day_with_a_legacy_citation():
     url = "https://cloud.tencent.com/document/api/1814/124834"
     prior = [dict(week="2026-W47", sources=[dict(url=url)], points=[dict(date="2026-11-20",

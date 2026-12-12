@@ -273,22 +273,45 @@ def priority_review(cards: list[dict], period: str) -> list[str]:
     This spends no extra candidate or publication slots. A writer can prefer
     another item, but must identify it and account for the trade-off.
     """
-    if period != "daily" or len(cards) <= ITEM_LIMIT[period]:
+    if period not in ITEM_LIMIT or len(cards) <= ITEM_LIMIT[period]:
         return []
     covered, result = set(), []
-    for card in cards:
+    def period_risk(card: dict) -> int:
+        # A cover letter or issue reporting corruption is different from a
+        # speculative review objection, or a mention in a stable changelog.
+        a = card.get("engineering") or {}
+        fact = a.get("failure_record") or {}
+        if fact.get("origin") != "title":
+            return 0
+        statement = fact.get("statement", "")
+        if (_STATE_LOSS.search(statement) or
+                re.search(r"\b(?:data (?:loss|corruption)|flush ordering)\b|数据(?:丢失|损坏)",
+                          statement, re.I)):
+            return 2
+        return int(bool({"启动", "迁移", "恢复与可用性"}.intersection(a.get("operations", ()))))
+
+    ordered = cards if period == "daily" else sorted(cards, key=period_risk, reverse=True)
+    for card in ordered:
         a = card.get("engineering") or {}
         record = a.get("failure_record") or {}
+        # A proposed input validation guard is not a reported runtime
+        # regression. Do keep actual failures in feature reviews.
+        if (card.get("category") == "feature" and record.get("origin") == "opening"
+                and re.fullmatch(r"\w+ aborts? on (?:any )?validation failure[.!]?",
+                                 record.get("statement", ""), re.I)):
+            continue
         if (record.get("origin") not in {"title", "opening", "review", "update"}
                 or record.get("status") not in _DIRECT or not a.get("direct_effect")
                 or a.get("kind") not in {"compatibility", "correctness"}):
+            continue
+        if period != "daily" and not period_risk(card):
             continue
         key = card.get("url") or (card.get("subject"), record["statement"])
         if key in covered:
             continue
         covered.add(key)
         result.append(card["ref"])
-        if len(result) == 4:
+        if len(result) == ITEM_LIMIT[period] // 3:
             break
     return result
 

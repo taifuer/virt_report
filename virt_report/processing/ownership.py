@@ -30,7 +30,7 @@ _PATHS = {
 }
 
 
-def target(subject: str, body: str) -> dict:
+def target(subject: str, body: str, *, channel: str = "") -> dict:
     body = _authored(body)
     paths = sorted(set(re.findall(r"(?m)^diff --git a/([\w./-]+) b/", body)
                        + re.findall(r"(?m)^\+\+\+ b/([\w./-]+)\s*$", body)
@@ -44,6 +44,10 @@ def target(subject: str, body: str) -> dict:
     for m in re.finditer(r"https?://(?:github\.com|gitlab\.com)/[\w.-]+/(qemu|linux|libvirt)/(?:tree|-/tree|commit|-/commit)/", body, re.I):
         return dict(project={"linux":"kvm"}.get(m[1].lower(), m[1].lower()), basis="source_tree", value=m[0])
     name = re.sub(r"^(?:\s*(?:Re:|\[[^\]]+\]))+\s*", "", subject, flags=re.I)
+    # Libvirt names its driver "qemu:". On a short archived excerpt the
+    # driver prefix alone must not override the list, unlike a source path.
+    if channel in {"libvir-list", "libvirt"} and re.match(r"qemu:", name, re.I):
+        return {}
     for key, prefix in (("kvm", r"(?:KVM|(?:x86|arm64)/kvm\w*):"), ("qemu", r"(?:QEMU|(?:i386/sev|target/\w+|hw/[\w/-]+)):"), ("libvirt", r"(?:libvirt|qemuDomain\w+|qemuMigration\w+):")):
         if re.match(prefix, name, re.I):
             return dict(project=key, basis="subsystem", value=name.split(":",1)[0])
@@ -59,7 +63,8 @@ def submission(head: dict, members: list[dict]) -> dict:
         if m is not head and (not patch_part(title) or re.match(r"\s*re:", title, re.I)
                               or not same_revision(head, m)):
             continue
-        proof = target(title, m.get("body_text") or m.get("body_excerpt") or "")
+        proof = target(title, m.get("body_text") or m.get("body_excerpt") or "",
+                       channel=m.get("project") or head.get("project", ""))
         # A child can be prefixed "qemu:" in libvirt's QEMU driver. Its
         # subsystem name alone is not evidence for reassigning the cover.
         if proof and (m is head or proof["basis"] != "subsystem"):

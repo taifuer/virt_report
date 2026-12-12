@@ -19,6 +19,9 @@ def message(key, body='', *, parent=None, at='2026-10-15T01:00:00Z', **extra):
 
 @pytest.mark.parametrize('body', [
     'Applied, thanks.', 'Applied.', 'APPLIED, THANKS.',
+    'Applied to fixes, thanks!\n[1/2] first\n[2/2] second',
+    'Applied to vfio next branch for v7.5.  Thanks, maintainer',
+    'Applied to target-arm.next, thanks.',
     'Applied to kvm-x86 vmx, thanks!', 'Applied to kvm-x86 mmu, with the tweaked comment in patch 1.  Thanks!',
     'Reviewed-by: Reviewer <reviewer@example.org>\n\nand pushed to git.',
     'On 15/10/26 14:20, Author wrote:\n\nApplied, thanks.\n\nr~',
@@ -38,6 +41,9 @@ def test_direct_reply_records_application_provenance(body):
     '---------- Forwarded message ---------\nApplied, thanks.',
     'Not applied.', 'Will apply, thanks.', 'If applied, thanks.',
     'Applied locally for testing.', 'Applied to my test tree.', 'Applied only patch 1.',
+    'If applied to fixes, thanks!', 'Applied to fixes, except patch 2.',
+    'Applied to fixes, thanks!\nI reverted the series.',
+    'Applied to vfio next branch for v7.5?\nStill reviewing.',
     'Reviewed-by: Reviewer <reviewer@example.org>', 'Acked-by: Reviewer',
     'diff --git a/x b/x\nApplied, thanks.',
     'Applied, thanks.\nI have reverted this change.',
@@ -60,6 +66,27 @@ def test_application_requires_actual_root_and_direct_reply():
                        subject='Re: [PULL 1/2] one patch')], 'root')
     assert evidence.mail_application_evidence(
         [message('reply', 'Applied, thanks.', parent='<root>'), root], 'root')
+
+
+def test_tested_by_is_not_a_review_receipt():
+    source = {"source": "ml", "review_excerpt": "Tested-by: Tester\n> Reviewed-by: Other"}
+    for title in ("修复系列获评审通过", "补丁通过了代码评审", "已获 Reviewed-by"):
+        assert evidence.consistency_error({"title": title}, source) == "unverified_review"
+    assert evidence.consistency_error({"title": "补丁通过了启动测试"}, source) is None
+    assert evidence.consistency_error({"title": "补丁获 Reviewed-by"},
+                                      dict(source, review_excerpt="Reviewed-by: Reviewer")) is None
+
+
+def test_omitted_patch_requires_separate_receipt_and_never_promotes_whole_series():
+    from virt_report.processing.mail_proof import application_status
+
+    reason = "As patch 1 can't be applied, I used a temporary workaround."
+    root = message("root")
+    for receipt, expected in [("", None), ("\nThanks, applied to the block branch.", "partial")]:
+        reply = message("reply", reason + receipt, parent="root")
+        proof = application_status([root, reply], "root")
+        assert proof.get("scope") == expected
+        assert not evidence.mail_application_evidence([root, reply], "root")
 
 
 def test_later_revert_invalidates_application():

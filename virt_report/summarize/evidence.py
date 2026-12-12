@@ -167,6 +167,11 @@ def consistency_error(item: dict, source: dict) -> str | None:
         return any(re.search(pattern, item.get(field, "") or "")
                    for field in ("title", "summary", "impact"))
 
+    # Tested-by records a test of the patch, not a positive code review.
+    if (source.get("source") == "ml" and
+            claims(r"(?:通过(?:了)?(?:代码)?评审|评审(?:已)?通过|获(?:得)?\s*Reviewed-by)") and
+            not re.search(r"(?im)^\s*Reviewed-by:", source.get("review_excerpt") or "")):
+        return "unverified_review"
     merged = state == "merged" and source.get("source") != "ml" and source.get("history_known", True)
     # Embedded subjects in real headlines ("TDX ... 系列已应用") are claims too.
     # Exclude applications (应用程序), conditional clauses and historical versions.
@@ -177,6 +182,8 @@ def consistency_error(item: dict, source: dict) -> str | None:
                         or claims(r"(?:系列|补丁|此项修复|该变更)(?:已经|已)(?:合并|合入)(?!的)"))):
         return "unverified_completion"
     if (not applied and not merged and (claimed_status == "已应用" or current_claim("应用(?!程序|层)")
+            or claims(r"(?:已经?|补丁|系列|修复集|改动)被?(?:进入|进了?|纳入|并入|推送到|收进)\s*"
+                      r"[a-zA-Z0-9./_ -]{0,48}(?:分支|维护树|主线|(?:fixes|next)\b)")
             or claims(r"(?:已经|已)应用(?!的|程序|层|于此前)|(?:系列|补丁|修复集|v\d+)\s*应用(?:到|至|[，。；]|$)"))):
         return "unverified_completion"
     if not verified_rollout(source) and (claimed_status == "生产部署" or claims(r"(?:已|已经)(?:在生产(?:环境|集群)部署|投入生产)")):

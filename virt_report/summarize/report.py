@@ -41,7 +41,9 @@ MAX_RETRY_TOKENS = 98304
 REASONING_EFFORT = {"daily": "high", "weekly": "high", "monthly": "high"}
 # 采集层单段证据上限为 600 字；V4 Flash 的 1M 上下文足以让长周期报告保留
 # 完整的 opening/latest/review 证据，不再为月报额外截成 250 字。
-EXCERPT_LEN = {"daily": 600, "weekly": 600, "monthly": 600}
+# review_context already selects bounded spans. Re-cutting that opening at
+# 600 could replace the causal clause with a second, unrelated closing span.
+EXCERPT_LEN = {"daily": 900, "weekly": 900, "monthly": 900}
 ITEM_LIMIT = engineering.ITEM_LIMIT
 LEGACY_ITEM_LIMIT = {"daily": 30, "weekly": 27, "monthly": 36}
 DAILY_CONTINUING_LIMIT = 5
@@ -417,7 +419,8 @@ def _deduplicate_crossposts(cards: list[dict]) -> list[dict]:
         key = (card.get("crosspost_key") if card.get("crosspost_key") is not None else
                ownership.copy_key(card.get("subject", ""), list(mids))) if card.get("source") == "ml" else None
         if not card.get("target_proof") and card.get("source") == "ml":
-            card["target_proof"] = ownership.target(card.get("subject") or "", card.get("excerpt") or "")
+            card["target_proof"] = ownership.target(card.get("subject") or "", card.get("excerpt") or "",
+                                                    channel=card.get("project", ""))
         card["crosspost_key"] = key
         rows.append(card)
     for copies in ownership.copy_groups(rows):
@@ -670,6 +673,8 @@ def _validation_diagnostic(item: dict, source: dict, error: str) -> dict:
                   "可信状态仅证明已关闭，不证明问题已修复或修复已发布。"
                   if state.casefold() == "closed" else
                   "输入未确认当前事项已完成；区分背景事实、提案效果与合入/发布结果。")
+    elif error == "unverified_review":
+        reason = "Tested-by 只确认测试结果；只写实际测试的配置和结果，不称评审通过。"
     elif error == "unconditional_availability":
         reason = "未说明必要前提，不能将讨论中的预期效果表述为可直接使用或部署。"
     elif error == "stale_series_version":
@@ -708,6 +713,17 @@ def _validated_response(parsed: object, threads_data: list[dict], *,
             or not isinstance(parsed.get("headline", ""), str)):
         return None, "invalid_structure"
     sources = {card["ref"]: card for card in threads_data}
+    # The renderer attaches evidence links from refs. Do not publish IDs
+    # as prose, or silently strip a sentence's subject.
+    prose = [parsed.get("headline", "")]
+    for field in ("overview", "period_analysis"):
+        entries = parsed.get(field)
+        if isinstance(entries, list):
+            prose.extend(entry.get(key) for entry in entries if isinstance(entry, dict)
+                         for key in ("summary", "topic", "progress", "unresolved"))
+    internal_ref = re.compile(r"(?<![A-Za-z0-9_])T\d{3,}(?![A-Za-z0-9_])")
+    if any(ref in sources for line in prose if isinstance(line, str) for ref in internal_ref.findall(line)):
+        return None, "内部引用编号只能放在 refs 字段，请在正文使用技术对象名称"
     sections = []
     removed = 0
     first_contradiction = ""
