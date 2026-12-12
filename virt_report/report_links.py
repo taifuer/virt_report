@@ -232,7 +232,11 @@ def prepare_report_links(content: dict) -> dict:
     prepared["selected_count"] = sum(len(section["items"]) for section in sections)
     prepared["other_count"] = sum((item.get("category") or "other") == "other"
                                   for section in sections for item in section["items"])
-    if content.get("editorial_policy") and not content.get("fallback"):
+    # Leads also supply archive previews. Only the daily edition needs a
+    # separate reading list; longer editions already open with the overview.
+    prepared.pop("highlights", None)
+    if (content.get("period", "daily") == "daily" and content.get("editorial_policy")
+            and not content.get("fallback")):
         # Rank is assigned by the collector across all project sections; never
         # link a model-provided URL or point at an item removed by the limit.
         highlights = []

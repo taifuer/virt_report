@@ -95,18 +95,54 @@ async function main() {
         const count = await items.count();
         const period = file.split('/')[0];
         assert.ok(count > 0 && count <= {daily: 12, weekly: 16, monthly: 18}[period]);
-        assert.equal(await page.locator('#highlights-heading').textContent(), '重点');
+        assert.equal(await page.locator('.report-title-row .count').textContent(), count + ' 条精选');
+        const adjacent = await page.locator('.report-title-row, .sec-title:has(.count)').evaluateAll(rows =>
+          rows.every(row => {
+            const title = row.firstElementChild.getBoundingClientRect();
+            const count = row.querySelector('.count').getBoundingClientRect();
+            const gap = count.left - title.right;
+            return gap >= 0 && gap <= 16 && count.top < title.bottom && count.bottom > title.top;
+          }));
+        assert.ok(adjacent, 'count separated from its heading: ' + file + ' at ' + width);
         if (period === 'daily') {
+          assert.equal(await page.locator('#highlights-heading').textContent(), '重点');
+          assert.ok(await page.locator('#highlights .highlight-link').count() > 0);
           assert.equal(await page.locator('section#overview,section#watchlist,.toc a[href="#overview"],.toc a[href="#watchlist"]').count(), 0);
+        } else {
+          assert.equal(await page.locator('#highlights,.toc a[href="#highlights"]').count(), 0);
+          assert.ok(await page.locator('#overview,#period-analysis').count());
         }
         assert.ok(await page.evaluate(() => {
           const ids = Array.from(document.querySelectorAll('[id]'), n => n.id);
           return new Set(ids).size === ids.length && document.documentElement.scrollWidth <= innerWidth &&
             Array.from(document.querySelectorAll('a[href^="#"]')).every(n => document.getElementById(n.hash.slice(1)));
         }), 'broken anchor, duplicate ID or overflow: ' + file);
-        assert.ok(await page.locator('#highlights .highlight-link').count() > 0);
         assert.equal(await items.locator('.d-title a[href^="http"]').count(), count);
         await page.screenshot({path: path.join(shots, size + '-' + period + '.png')});
+        if (count > 3) {
+          for (const category of ['bug', 'feature', 'other']) {
+            await page.locator('[data-item-filter="' + category + '"]').click();
+            const expected = await items.locator('xpath=self::*[@data-category="' + category + '"]').count();
+            assert.equal(await page.locator('.dyn:visible').count(), expected);
+            assert.equal(await page.locator('[data-report-filter-status]').textContent(), `显示 ${expected} / ${count} 条精选`);
+            await page.waitForFunction(() => [...document.querySelectorAll('[data-project]')].every(section => {
+              const link = document.querySelector('.toc a[href="#' + section.id + '"]');
+              const visible = section.querySelectorAll('.dyn:not([hidden])').length;
+              return link.hidden === !visible && (section.hidden || (
+                link.querySelector('.count').textContent === String(visible) &&
+                section.querySelector('.sec-title .count').textContent === visible + ' 条精选'));
+            }));
+          }
+          await page.locator('[data-report-filter-reset]').click();
+          assert.equal(await page.locator('.dyn:visible').count(), count);
+        }
+        await page.locator('.toc a[href="#stats"]').click();
+        await page.locator('.toc a[href="#stats"][aria-current="location"]').waitFor();
+        if (mobile) {
+          const jump = page.locator('.mobile-head-tools [data-back-to-top]');
+          await jump.click();
+          await page.waitForFunction(() => scrollY === 0);
+        }
       }
       await page.close();
     }

@@ -120,13 +120,21 @@ def legacy_original_title(doc: Document, node: Node) -> Node | None:
 def protected_report_parts(html: str) -> list[str]:
     """Report text/statistics/headers must not change in a presentation refresh."""
     doc = Document(html)
-    classes = {"report-hero", "overview-card", "d-heading", "d-meta", "d-sum"}
+    classes = {"overview-card", "d-heading", "d-meta", "d-sum"}
     parts, original_titles = [], []
     for node in doc.nodes:
         original = legacy_original_title(doc, node)
         if node.has_class("d-original-title") and node.parent and node.parent.has_class("dyn"):
             original = node
-        if original is not None:
+        if node.has_class("report-hero"):
+            # The new title row adds a derived count. Preserve the actual
+            # heading, headline, generation metadata and notices verbatim.
+            for child in doc.descendants(node):
+                if child.tag == "p":
+                    parts.append(html[child.opening_end:child.closing_start])
+                elif child.tag == "h1" or child.has_class("meta") or child.has_class("trust-note"):
+                    parts.append(html[child.start:child.end])
+        elif original is not None:
             # Moving the title must preserve its exact escaped content.
             original_titles.append(html[original.opening_end:original.closing_start])
         elif (any(node.has_class(name) for name in classes)
@@ -136,9 +144,26 @@ def protected_report_parts(html: str) -> list[str]:
     return parts + original_titles
 
 
-def refresh_report_html(html: str) -> tuple[str, dict[tuple[str, str], str]]:
+def refresh_report_html(html: str, *, period: str = "") -> tuple[str, dict[tuple[str, str], str]]:
     doc, edits, targets = Document(html), [], {}
+    if period in {"weekly", "monthly"}:
+        for node in doc.nodes:
+            if ((node.tag == "section" and node.attrs.get("id") == "highlights")
+                    or (node.attrs.get("href") == "#highlights" and node.parent
+                        and "data-report-toc" in node.parent.attrs)):
+                edits.append((node.start, node.end, ""))
     entries = [node for node in doc.nodes if node.has_class("dyn")]
+    for node in doc.nodes:
+        if not node.parent or not node.parent.has_class("report-hero"):
+            continue
+        if node.has_class("kicker"):
+            edits.append((node.start, node.end, ""))
+        elif node.tag == "h1" and node.has_class("title"):
+            count = f'<span class="count">{len(entries)} 条精选</span>' if entries else ""
+            edits.append((node.start, node.start, '<div class="report-title-row">'))
+            edits.append((node.end, node.end, count + "</div>"))
+        elif node.tag == "p" and (node.attrs.get("style") or "").startswith("margin:0 0 13px;"):
+            edits.append((node.start, node.opening_end, '<p class="report-headline">'))
     other_count = sum(node.attrs.get("data-category") == "other" for node in entries)
     if not any(node.attrs.get("data-item-filter") == "other" for node in doc.nodes):
         for button in doc.nodes:
@@ -199,6 +224,9 @@ def refresh_report_html(html: str) -> tuple[str, dict[tuple[str, str], str]]:
                 edits.append((node.end, node.end, '<p class="report-filter-empty" data-report-filter-empty hidden>'
                               '当前筛选没有匹配条目。<button type="button" data-report-filter-reset>清除筛选</button></p>'))
     refreshed = apply_edits(html, edits)
+    # Removing a kicker or a highlight list can leave an indented blank line.
+    refreshed = re.sub(r'(<header class="report-hero">|<article class="post">)\s*\n',
+                       r'\1\n', refreshed)
     if protected_report_parts(refreshed) != protected_report_parts(html):
         raise ValueError("Refusing to change existing report content")
     return refreshed, targets
@@ -298,6 +326,8 @@ def refresh_listing_heading(html: str, relative: str) -> str:
     label = labels.get(relative)
     if label is None:
         return html
+    if relative != "topics.html":
+        html = re.sub(r"(<p>共 \d+ 期已发布报告)，按时间从新到旧排列。</p>", r"\1</p>", html)
     doc = Document(html)
     edits = [(node.start, node.end, "") for node in doc.nodes
              if node.tag == "div" and node.attrs == {"class": "kicker"}
@@ -314,7 +344,7 @@ def refresh_snapshot(site: Path, site_url: str = "") -> dict:
     for path, html in originals.items():
         relative = path.relative_to(site).as_posix()
         if re.fullmatch(r"(?:daily/\d{4}-\d{2}-\d{2}|weekly/\d{4}-W\d{2}|monthly/\d{4}-\d{2})\.html", relative):
-            changes[path], reports[relative] = refresh_report_html(html)
+            changes[path], reports[relative] = refresh_report_html(html, period=path.parent.name)
     linked = 0
     for path, html in originals.items():
         relative = path.relative_to(site).as_posix()

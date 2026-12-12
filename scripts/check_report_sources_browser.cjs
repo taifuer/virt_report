@@ -147,17 +147,24 @@ print(json.dumps(pages))
     await plain.route('**/*', r=>r.request().resourceType()==='script' ? r.abort() : localRoute(r));
     const reader = await plain.newPage();
     await reader.goto(base+'/weekly/2026-W49.html');
-    const legacy = reader.locator('a.report-history-link[id^="revision-"]').first();
-    assert(!await legacy.isVisible());
-    const bookmark = await legacy.getAttribute('id');
-    await reader.goto('about:blank');
-    await reader.goto(base+'/weekly/2026-W49.html#'+bookmark);
-    const historyLink = reader.locator('a.report-history-link:target');
-    assert(await historyLink.isVisible());
-    await historyLink.press('Enter');
-    await reader.waitForURL(url=>url.pathname==='/weekly/history/2026-W49.html' && url.hash==='#'+bookmark);
-    assert.match(await reader.locator('.archived-record:target').innerText(),/主机崩溃/);
-    assert(await reader.getByRole('navigation',{name:'历史稿目录'}).isVisible());
+    const legacy = reader.locator('a.report-history-link[id^="revision-"]');
+    const bookmarks = await legacy.evaluateAll(links => links.map(a => a.id));
+    assert.equal(await reader.locator('a.report-history-link:visible').count(), 0);
+    // Reissues prepend a new record. The original text belongs to this digest,
+    // regardless of its position among archived editions.
+    const original = 'revision-24b6c4ffa79b106320c9a178786d108b3654895630c49014622699d1e63067c7';
+    assert(bookmarks.includes(original));
+    for (const bookmark of bookmarks) {
+      await reader.goto(base+'/weekly/2026-W49.html#'+bookmark);
+      const historyLink = reader.locator('a.report-history-link:target');
+      assert(await historyLink.isVisible());
+      await historyLink.press('Enter');
+      await reader.waitForURL(url=>url.pathname==='/weekly/history/2026-W49.html' && url.hash==='#'+bookmark);
+      const record = reader.locator('.archived-record:target');
+      assert.equal(await record.getAttribute('id'), bookmark);
+      if (bookmark === original) assert.match(await record.innerText(), /主机崩溃/);
+      assert(await reader.getByRole('navigation',{name:'历史稿目录'}).isVisible());
+    }
     await reader.goto(`${base}/__report-policy__/daily-mixed.html`);
     assert(await reader.locator('.d-original-title').first().isVisible());
     assert.equal(await reader.locator('.dyn details,[data-copy-report-link]').count(), 0);

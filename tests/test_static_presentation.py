@@ -11,6 +11,24 @@ from virt_report.report_links import report_item_anchor
 from virt_report.render import public_pages
 
 
+@pytest.mark.parametrize("period", ["daily", "weekly", "monthly"])
+def test_snapshot_layout_keeps_the_headline_and_all_sources(period):
+    html = ('<header class="report-hero"><div class="kicker">Edition</div>'
+            '<h1 class="title">报告日期</h1><p style="margin:0 0 13px;">原文摘要</p></header>'
+            '<nav data-report-toc><a href="#highlights">重点</a><a href="#qemu">QEMU</a></nav>'
+            '<section id="highlights"><a href="#item-test">重点</a></section>'
+            '<section data-project="qemu" id="qemu"><article class="dyn" id="item-test">'
+            '<p class="d-sum">技术细节</p></article></section>')
+    updated, _ = refresh_report_html(html, period=period)
+    assert ('id="highlights"' in updated) == (period == "daily")
+    assert ('href="#highlights"' in updated) == (period == "daily")
+    assert '<span class="count">1 条精选</span>' in updated
+    assert '<p class="report-headline">原文摘要</p>' in updated
+    assert 'id="item-test"' in updated and 'href="#qemu"' in updated
+    assert protected_report_parts(updated) == protected_report_parts(html)
+    assert refresh_report_html(updated, period=period)[0] == updated
+
+
 def test_snapshot_refresh_adds_stable_targets_and_preserves_report_prose():
     html = '''<div class="report-layout"><div class="report-filters"><div class="project-tools"><button data-project-filter="all">全部</button><button data-item-filter="bug">缺陷</button></div></div><section data-project="qemu"><article class="dyn"><div class="d-heading"><div class="d-title"><a href="https://example.com/patch?a=1&amp;b=2">中文 &amp; 原题</a></div></div><div class="d-meta">2026-09-01</div><p class="d-sum">[T001] 历史点评 &lt;code&gt;：不改写。</p><details><summary>原题</summary>source</details></article></section></div>'''
     refreshed, targets = refresh_report_html(html)

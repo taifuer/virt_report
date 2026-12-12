@@ -106,9 +106,12 @@ def test_directory_eyebrows_are_removed_but_context_is_retained():
                      "metrics_login.html"):
         template = render._env().loader.get_source(render._env(), filename)[0]
         assert 'class="kicker"' not in template, filename
-    for filename in ("report.html", "report_pending.html", "topic_detail.html"):
+    for filename in ("report_pending.html", "topic_detail.html"):
         template = render._env().loader.get_source(render._env(), filename)[0]
         assert 'class="kicker"' in template, filename
+    report = render._env().loader.get_source(render._env(), "report.html")[0]
+    assert 'class="report-title-row"' in report and '{{ period_range.label }}' in report
+    assert '{{ report.selected_count }} 条精选' in report
     mechanism = render._env().loader.get_source(render._env(), "mechanism.html")[0]
     assert 'class="mechanism-breadcrumb"' in mechanism
 
@@ -158,7 +161,7 @@ def test_mobile_menu_has_progressive_disclosure_and_footer_is_compact():
     assert "currentNav.scrollIntoView" not in script
     assert ".site-head.menu-ready .head-actions:not(.is-open){display:none}" in css
     assert ".site-head:not(.menu-ready){position:static}" in css
-    assert "main{flex:1;min-height:0;padding:34px 0 28px}" in css
+    assert "main{flex:1;min-height:0;padding:clamp(" in css
     assert "justify-content:center;gap:4px 12px;padding:12px 0;text-align:center" in css
     assert "@media(max-width:620px){.foot-row{flex-direction:column;gap:4px}}" in css
     assert ".main-nav{order:3" not in css

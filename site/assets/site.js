@@ -96,6 +96,10 @@ if(reportToc){
     const visible=sections.filter(section=>!section.hidden);
     let current=visible[0];
     for(const section of visible){if(section.getBoundingClientRect().top<=offset)current=section}
+    // A short last section cannot reach the sticky header on a tall screen.
+    if(window.scrollY>0&&window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-1){
+      current=visible.at(-1);
+    }
     const nextId=current?.id||'';
     links.forEach(link=>{
       const section=document.getElementById(link.hash.slice(1));link.hidden=!section||section.hidden;
@@ -105,15 +109,39 @@ if(reportToc){
     activeId=nextId;frame=0;
   };
   const requestTocDraw=()=>{if(!frame)frame=requestAnimationFrame(drawToc)};
+  const reset=document.querySelector('[data-report-filter-reset]');
+  const filters=document.querySelector('.report-filters');
+  if(reset&&filters)filters.append(reset);
+  const projects=[...document.querySelectorAll('.project-section')].map(section=>({
+    section,
+    items:[...section.querySelectorAll('.dyn')],
+    heading:section.querySelector('.sec-title .count'),
+    toc:links.find(link=>link.hash==='#'+section.id)?.querySelector('.count'),
+    button:[...document.querySelectorAll('[data-project-filter]')].find(b=>b.dataset.projectFilter===section.dataset.project),
+    name:section.querySelector('.sec-title span')?.textContent
+  }));
+  const total=projects.reduce((sum,project)=>sum+project.items.length,0);
   const applyFilters=()=>{
-    let matched=0,total=0;
-    document.querySelectorAll('.project-section').forEach(section=>{
-      const projectMatch=projectFilter==='all'||section.dataset.project===projectFilter;let visible=0;
-      section.querySelectorAll('.dyn').forEach(item=>{const match=itemFilter==='all'||item.dataset.category===itemFilter||(item.dataset.architectures||'').split(',').includes(itemFilter);item.hidden=!projectMatch||!match;if(!item.hidden)visible++});
-      section.hidden=visible===0;
-      matched+=visible;total+=section.querySelectorAll('.dyn').length;
-      const count=reportToc.querySelector(`a[href="#${section.id}"] .count`);if(count)count.textContent=visible;
+    let matched=0,other=0;
+    projects.forEach(({section,items,heading,toc,button,name})=>{
+      const inProject=projectFilter==='all'||section.dataset.project===projectFilter;
+      let available=0;
+      items.forEach(item=>{
+        const match=itemFilter==='all'||item.dataset.category===itemFilter||
+          (item.dataset.architectures||'').split(',').includes(itemFilter);
+        item.hidden=!inProject||!match;
+        if(match)available++;
+        if(inProject&&item.dataset.category==='other')other++;
+      });
+      section.hidden=!inProject||!available;
+      if(inProject)matched+=available;
+      if(heading)heading.textContent=available+' 条精选';
+      if(toc)toc.textContent=available;
+      if(button&&name)button.textContent=name+' · '+available;
     });
+    const otherButton=filters?.querySelector('[data-item-filter="other"]');
+    if(otherButton)otherButton.textContent='其他 · '+other;
+    if(reset)reset.hidden=projectFilter==='all'&&itemFilter==='all';
     const status=document.querySelector('[data-report-filter-status]'),empty=document.querySelector('[data-report-filter-empty]');
     if(status)status.textContent=`显示 ${matched} / ${total} 条精选`;
     if(empty)empty.hidden=matched>0;
@@ -131,7 +159,10 @@ if(reportToc){
   };
   document.querySelectorAll('[data-project-filter]').forEach(button=>button.addEventListener('click',()=>{projectFilter=button.dataset.projectFilter;applyFilters()}));
   document.querySelectorAll('[data-item-filter]').forEach(button=>button.addEventListener('click',()=>{itemFilter=button.dataset.itemFilter;applyFilters()}));
-  document.querySelector('[data-report-filter-reset]')?.addEventListener('click',resetFilters);
+  reset?.addEventListener('click',()=>{
+    resetFilters();
+    filters?.querySelector('[data-project-filter="all"]')?.focus({preventScroll:true});
+  });
   document.querySelectorAll('a[href^="#item-"]').forEach(link=>link.addEventListener('click',()=>{if(link.hash===location.hash)revealReportItem()}));
   window.addEventListener('scroll',requestTocDraw,{passive:true});window.addEventListener('resize',requestTocDraw);window.addEventListener('hashchange',()=>{revealReportItem();requestTocDraw()});applyFilters();revealReportItem();drawToc();
 }
@@ -376,6 +407,17 @@ document.querySelectorAll('[data-topic-nav] a[href^="#"]').forEach(link=>link.ad
 window.addEventListener('hashchange',()=>expandTopicHash(window.location.hash));expandTopicHash(window.location.hash);
 const backToTop=document.querySelector('[data-back-to-top]');
 if(backToTop){
+  // Keep the jump button out of the reading column on narrow report pages.
+  const mobileTools=siteHeader?.querySelector('.mobile-head-tools');
+  if(mobileTools&&document.querySelector('.report-layout,.archive-page,.home-grid')){
+    const compact=window.matchMedia('(max-width:860px)');
+    const placeButton=()=>{
+      if(compact.matches)mobileTools.prepend(backToTop);
+      else document.body.append(backToTop);
+    };
+    compact.addEventListener('change',placeButton);
+    placeButton();
+  }
   let backToTopFrame=0;const siteFooter=document.querySelector('.site-foot');
   const drawBackToTop=()=>{let footerOverlap=0;if(siteFooter){const footerRect=siteFooter.getBoundingClientRect();footerOverlap=Math.max(0,Math.min(footerRect.height,window.innerHeight-footerRect.top))}backToTop.style.setProperty('--footer-offset',`${Math.round(footerOverlap)}px`);const scrollRange=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);const longPage=scrollRange>0;const revealAt=Math.min(Math.max(480,window.innerHeight*.75),scrollRange*.6);const pastThreshold=window.scrollY>revealAt;backToTop.classList.toggle('is-visible',longPage&&pastThreshold);backToTopFrame=0};
   const requestBackToTopDraw=()=>{if(!backToTopFrame)backToTopFrame=window.requestAnimationFrame(drawBackToTop)};

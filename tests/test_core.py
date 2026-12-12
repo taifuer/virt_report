@@ -1043,7 +1043,7 @@ def test_topic_mobile_layout_wraps_controls_and_long_titles():
     css = _site_css()
     assert ".topic-page{min-width:0;max-width:100%}" in css
     assert ".topic-item-head>a{min-width:0;overflow-wrap:anywhere" in css
-    assert ".topic-heading{align-items:flex-start;flex-direction:column;gap:8px}" in css
+    assert ".topic-heading{display:flex;align-items:center;flex-wrap:wrap;" in css
     assert ".topic-controls>div{width:100%;min-width:0;flex-wrap:wrap}" in css
 
 
@@ -1069,7 +1069,7 @@ def test_home_mobile_uses_one_report_switch_and_visible_archive():
     assert "[data-home-report-panel]{display:none;margin-top:0}" in css
     assert "[data-home-report-panel].mobile-active{display:block}" in css
     assert ".archive-row{grid-template-columns:minmax(0,1fr) auto;gap:5px 12px}" in css
-    assert ".archive-key.weekly-key{white-space:nowrap;font-size:15px}" in css
+    assert ".archive-key.weekly-key{white-space:normal;text-wrap:balance;" in css
     assert ".archive-browser{display:block" in css
     assert ".archive-tabs{display:none}" in css
     assert "data-mobile-archive-toggle" not in page

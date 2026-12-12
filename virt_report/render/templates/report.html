@@ -16,9 +16,11 @@
 {% if nav %}<nav class="period-nav" aria-label="报告翻页">{% if nav.prev %}<a href="{{ root }}{{ nav.prev.url }}">← {{ nav.prev.label }}</a>{% else %}<span class="dim">← 无更早</span>{% endif %}<span>{{ "日报" if report.period=="daily" else ("周报" if report.period=="weekly" else "月报") }}</span>{% if nav.next %}<a href="{{ root }}{{ nav.next.url }}">{{ nav.next.label }} →</a>{% else %}<span class="dim">暂无更新 →</span>{% endif %}</nav>{% endif %}
 <div class="report-layout">
     <header class="report-hero">
-      <div class="kicker">{{ "Daily Brief" if report.period=="daily" else ("Weekly Review" if report.period=="weekly" else "Monthly Review") }} · {{ report.period_key }}</div>
+      <div class="report-title-row">
       {% if report.period == "weekly" %}<h1 class="title weekly-title"><span>{{ period_range.name }}</span><span class="weekly-range">{{ period_range.short }}</span></h1>{% else %}<h1 class="title">{{ period_range.label }} 社区动态</h1>{% endif %}
-      {% if report.headline %}<p style="margin:0 0 13px;color:var(--ink-2);font:650 16px/1.6 var(--serif)">{{ report.headline }}</p>{% endif %}
+      {% if report.selected_count %}<span class="count">{{ report.selected_count }} 条精选</span>{% endif %}
+      </div>
+      {% if report.headline %}<p class="report-headline">{{ report.headline }}</p>{% endif %}
       <div class="meta">{% if report.generation_status == 'no_activity' %}<span class="badge">本期无动态</span>{% elif report.generation_status == 'no_highlights' %}<span class="badge">本期无精选</span>{% elif report.fallback %}<span class="badge warn">模板降级</span>{% else %}<span class="badge">AI 分析 · {{ report.model }}</span>{% endif %}<span>{{ report.stats.total_threads }} 个活跃线程</span><span>{{ period_range.full }}</span><span>{{ report.timezone }}</span></div>
       {% if report.data_coverage and report.data_coverage.status == 'partial' %}<p class="report-coverage">本期数据不完整：{{ report.data_coverage.missing_sources|join('、') }}来源缺少完整采集记录；分析基于已获取数据。</p>{% elif report.data_coverage and report.data_coverage.status == 'unknown' %}<p class="report-coverage">本期来源覆盖尚未核验。</p>{% endif %}
       {% if report.generation_status not in ['no_activity', 'no_highlights'] %}<div class="trust-note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>{% if report.editorial_policy %}精选按服务器虚拟化的工程影响整理；标题链接至原始邮件或 Issue。{% else %}摘要由 AI 基于本期高活跃线程生成。标题链接直达原始邮件或 issue；技术决策请以原始讨论为准。{% endif %}</span></div>{% endif %}

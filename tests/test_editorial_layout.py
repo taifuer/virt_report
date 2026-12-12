@@ -34,17 +34,23 @@ def test_reading_order_is_shared_by_toc_filters_and_body_not_by_highlights(perio
     page = Document(render.render_report_html(Config(), data)).root
     keys = ["qemu", "kvm", "libvirt"] + (["virtio"] if has_protocol else [])
     toc = next(n for n in page.find("nav") if "data-report-toc" in n.attrs)
-    assert [a.attrs["href"] for a in toc.find("a")] == ["#highlights", *("#" + p for p in keys), "#stats"]
+    expected = ["#" + p for p in keys] + ["#stats"]
+    if period == "daily":
+        expected.insert(0, "#highlights")
+    assert [a.attrs["href"] for a in toc.find("a")] == expected
     assert [b.attrs["data-project-filter"] for b in page.find("button") if "data-project-filter" in b.attrs] == ["all", *keys]
     assert [s.attrs["data-project"] for s in page.find("section") if "data-project" in s.attrs] == keys
-    highlights = next(s for s in page.find("section") if s.attrs.get("id") == "highlights")
+    assert data == original
+    highlights = next((s for s in page.find("section") if s.attrs.get("id") == "highlights"), None)
+    if period != "daily":
+        assert highlights is None
+        return
     assert highlights.attrs["aria-labelledby"] == highlights.find("h2")[0].attrs["id"]
     anchors = {a.attrs.get("id") for a in page.find("article")}
     links = highlights.find("a")
     assert [a.find("span")[1].text() for a in links] == [c["subject"] for c in leads]
     assert [a.attrs["href"] for a in links] == ["#" + report_links.report_item_anchor(c["project"], c["url"]) for c in leads]
     assert all(a.attrs["href"][1:] in anchors for a in links)
-    assert data == original
 
 
 def test_model_leads_cannot_escape_selected_evidence_or_pad_to_three():
