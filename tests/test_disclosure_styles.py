@@ -7,11 +7,11 @@ from virt_report.config import Config, Storage
 from virt_report.render import render
 
 
-def test_about_updates_preserve_native_collapsed_disclosure():
+def test_about_updates_default_to_open_native_disclosure():
     page = render.render_about_html(Config())
     disclosure = re.search(r'<details class="about-updates"[^>]*>(.*?)</details>', page, re.S)
     assert disclosure
-    assert '<details class="about-updates">' in disclosure.group()
+    assert '<details class="about-updates" open>' in disclosure.group()
     assert '<summary><h2>更新记录</h2></summary>' in disclosure.group()
 
 
@@ -30,7 +30,7 @@ def test_year_indicator_immediately_follows_year_before_count(tmp_path):
 
 def test_custom_disclosure_indicators_do_not_use_far_edge_alignment():
     css = (render.ASSETS_DIR / "site.css").read_text(encoding="utf-8")
-    for selector in ('.about-updates>summary', '.nav-reports>summary'):
+    for selector in ('.about-updates>summary', '.nav-group>summary'):
         rules = re.findall(re.escape(selector) + r'\{([^}]*)\}', css)
         assert rules
         assert not any('justify-content:space-between' in rule for rule in rules)

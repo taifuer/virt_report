@@ -33,7 +33,7 @@
   <p>例如父进程先打开文件，再执行普通 <code>fork()</code>：父子拥有不同的 fd 表，但对应表项仍可引用同一个 <code>struct file</code>，从而共享文件偏移。父进程关闭自己的 fd，不会删除子进程表中的表项。共享 fd 表、共享打开的文件、共享文件内容，是三种不同的关系。</p>
 </section>
 <section id="lifecycle" class="mechanism-section">
-  <h2>创建、执行新程序与退出</h2>
+  <h2>进程创建、执行与退出</h2>
   <p>以 shell 启动一个命令为例，进程创建负责产生新的执行实体，程序加载负责替换它执行的映像，等待接口负责收取退出结果。</p>
   <ol>
     <li><strong>创建：</strong><code>fork()</code> 进入内核后，经创建路径分配任务结构、内核栈和标识，按规则复制或共享资源。普通私有内存主要通过写时复制共享原有物理页，页表和任务元数据仍有建立成本。多线程进程 fork 后，子进程只包含发起调用的那个线程。</li>
@@ -51,7 +51,7 @@
   <h2>任务状态与运行队列</h2>
   <table><thead><tr><th>观察对象</th><th>含义</th><th>调度状态</th></tr></thead><tbody>
     <tr><td>正在执行</td><td>已获得某个逻辑 CPU，正在执行指令</td><td>进入内核后不一定更换任务</td></tr>
-    <tr><td>可运行</td><td>具备运行条件，但可能仍在等待 CPU</td><td><code>TASK_RUNNING</code> 同时涵盖就绪和正在执行，R 不等于此刻独占一个核</td></tr>
+    <tr><td>可运行</td><td>具备运行条件，但可能仍在等待 CPU</td><td><code>TASK_RUNNING</code> 同时涵盖就绪和正在执行，状态为 R 的任务也可能在队列中等待</td></tr>
     <tr><td>睡眠／等待</td><td>等待数据、锁、定时器等条件，不继续参与正常的 CPU 竞争</td><td>唤醒是重新具备运行资格，不是立即开始运行</td></tr>
   </tbody></table>
   <p>每个 CPU 都有自己的运行队列 <code>rq</code>，不同调度类维护各自的实体和选择规则。CPU affinity、cpuset、负载均衡和资源配额共同约束任务的运行位置与时机。线程迁移还可能改变缓存和 NUMA 局部性。</p>
@@ -73,7 +73,7 @@
   <p><a href="{{ linux }}include/linux/wait.h#L300-L329">等待队列循环</a>在 <code>prepare_to_wait_event()</code> 后检查条件，结束时用 <code>finish_wait()</code> 清理等待项并恢复运行状态。完成侧须先更新条件再唤醒；等待侧可能在调用调度器前就发现条件成立。</p>
   <h3>切换时的寄存器与内核栈</h3>
   <p>A 的内核调用栈保留了等待此次读取的执行位置。<a href="{{ linux }}kernel/sched/core.c#L5269">context_switch()</a> 协调地址空间切换，再由架构相关的 <code>switch_to()</code> 切换所需寄存器和内核栈。B 从自己的执行位置继续。A 被再次选中时，先恢复内核中的等待路径，处理 I/O 结果后返回用户态。</p>
-  <p>同一进程的线程可以共享 <code>mm_struct</code>，但不能共享各自的内核栈和调度状态；跨进程切换则还需切换内存上下文。地址空间切换不等于把内存内容复制一遍，TLB 是否失效、保留哪些带标记条目，由架构与内核的转换缓存管理决定。</p>
+  <p>同一进程的线程可以共享 <code>mm_struct</code>，但不能共享各自的内核栈和调度状态；跨进程切换则还需切换内存上下文。地址空间切换会更换地址转换上下文，TLB 是否失效、保留哪些带标记条目，由架构与内核的转换缓存管理决定。</p>
   <h3>用户锁与 futex 等待</h3>
   <p>普通用户态互斥锁在无竞争时可以用原子操作完成加锁和解锁。需要睡眠时，线程库才使用 futex 等内核机制。以 <code>FUTEX_WAIT</code> 为例，内核在受保护的入队路径中检查用户地址的值是否仍等于预期值；值已经改变时返回 <code>EAGAIN</code>，避免把一次已经发生的状态变化漏掉。</p>
   <p>释放方先按同步协议更新锁状态，再在需要时调用 <code>FUTEX_WAKE</code>。唤醒让等待者重新竞争 CPU 和锁，获得 CPU 后仍须检查条件。内存访问的 acquire/release 顺序由锁算法保证，futex 提供等待与唤醒；源码见 <a href="{{ linux }}kernel/futex/waitwake.c#L591">futex_wait_setup()</a> 的值检查和队列协调。</p>
@@ -83,7 +83,7 @@
   <h3>按权重计算虚拟运行时间</h3>
   <p>CFS 按权重分配 CPU 时间。忽略整数换算细节，<code>Δvruntime = Δ实际运行时间 × 基准权重 / 任务权重</code>。权重越大，同样运行 1 ms 增加的虚拟时间越少。若 A、B 在同一 CPU 和任务组内持续竞争，权重比为 2∶1，公平目标就是长期约 2∶1 的 CPU 服务。这个换算仍用于 EEVDF，见 <a href="{{ linux }}kernel/sched/fair.c#L290">calc_delta_fair()</a>。</p>
   <h3>资格与虚拟截止时间</h3>
-  <p>Linux 6.18 用运行队列的加权平均虚拟时间 V 估算公平进度。实体 i 的服务差额可写作 <code>lagᵢ = 权重ᵢ × (V − vruntimeᵢ)</code>：非负表示没有超额占用，才有资格参与这一轮选择。随后比较合格实体的虚拟截止时间。截止时间在建立或更新该次服务请求时，按起始虚拟时间加上权重归一化的请求长度计算，并非每次检查都向后推。</p>
+  <p>Linux 6.18 用运行队列的加权平均虚拟时间 V 估算公平进度。实体 i 的服务差额可写作 <code>lagᵢ = 权重ᵢ × (V − vruntimeᵢ)</code>：非负表示没有超额占用，才有资格参与这一轮选择。随后比较合格实体的虚拟截止时间。截止时间在建立或更新该次服务请求时，按起始虚拟时间加上权重归一化的请求长度计算。</p>
   <p>看一个等权重、同一队列的简化推演，虚拟时间用 ms 表示；暂不考虑组层级、睡眠、整数舍入和当前实体的时间片保护：</p>
   <table><thead><tr><th>观察点</th><th>公平账本</th><th>选择结果</th></tr></thead><tbody>
     <tr><td>A、B 都从虚拟时间 0 开始；本次请求长度分别为 4 与 1</td><td>V = 0，两者都合格；虚拟截止时间分别为 4 与 1</td><td>B 的截止时间更早，优先获得服务</td></tr>
@@ -96,15 +96,15 @@
   <p>B 仍是可运行任务。它因已获得超额服务而暂时失去本轮资格；队列的虚拟时间推进后，调度器会重新判断其资格。</p>
 </section>
 <section id="placement" class="mechanism-section">
-  <h2>选择任务、选择 CPU 与限制资源</h2>
+  <h2>任务选择与 CPU 分配</h2>
   <p>“哪个任务先运行”和“把任务放到哪个 CPU”是相互影响但不同的决策。唤醒时要考虑允许的 CPU 集合、空闲情况和缓存亲和性；周期性或空闲时的负载均衡又会在调度域之间迁移任务。迁移可能缓解排队，也可能让热缓存失效或增加远端 NUMA 访存。</p>
-  <p>对普通公平调度任务，cgroup v2 的 <code>cpu.weight</code> 表示竞争时的相对份额，<code>cpu.max</code> 则限制一个周期内可使用的运行预算。权重低不等于 CPU 空闲时也不能运行；预算耗尽的组即使仍有可运行任务，也可能被限流到下一周期。二者与 CPU affinity 一起决定了任务实际可以获得的服务。</p>
+  <p>对普通公平调度任务，cgroup v2 的 <code>cpu.weight</code> 表示竞争时的相对份额，<code>cpu.max</code> 则限制一个周期内可使用的运行预算。CPU 空闲时低权重组也能运行；预算耗尽的组即使仍有可运行任务，也可能被限流到下一周期。二者与 CPU affinity 一起决定了任务实际可以获得的服务。</p>
   <p>例如 <code>cpu.max = 200000 100000</code> 表示每 100 ms 周期最多使用 200 ms 的 CPU 时间，约为两个 CPU 的持续计算额度。若 4 个线程被允许并行运行在 4 个 CPU 上，在忽略调度细节的算术模型中，约 50 ms 就能用完这份预算；其余时间可能被限流。额度控制与把线程绑定到两个固定 CPU 的效果不同，父级 cgroup 的限制也继续生效。</p>
   <p>CPU 选择还使用任务负载与利用率估计。近期较忙的任务、刚唤醒的任务和长时间睡眠的任务，具有不同的估计状态；调度域、CPU capacity、缓存共享和 NUMA 拓扑共同影响放置。任务从一个 CPU 迁到另一个 CPU 后，数据页可以仍留在原节点，后续访存的代价要结合内存位置判断。</p>
   <p>在线程等待链上，可把总延迟拆成等待事件的时间、事件完成后等待调度的时间，以及恢复运行后的处理时间。提升调度优先级只可能影响其中部分环节，不能缩短磁盘介质延迟，也不能替一个被持锁线程阻塞的任务完成工作。机制依据见 <a href="{{ linux }}Documentation/scheduler/sched-domains.rst">调度域</a>与 <a href="{{ linux }}Documentation/admin-guide/cgroup-v2.rst">cgroup v2 CPU 控制器</a>。</p>
 </section>
 <section id="observe" class="mechanism-section">
-  <h2>只读观察与虚拟化对照</h2>
+  <h2>只读观察：调度指标与虚拟机调度</h2>
   <p>可在自己的实验机用 <code>ps -eLo pid,tid,psr,stat,comm</code> 区分进程和线程，用 <code>/proc/PID/task/TID/status</code> 查看任务状态与切换计数。PSR 显示线程最近运行的 CPU，后续调度可将它迁到别处；采样也可能错过短暂的运行和等待。读取这些信息不需要改变调度策略，权限仍取决于系统配置。</p>
   <table><thead><tr><th>观察入口</th><th>可以回答的问题</th><th>统计边界</th></tr></thead><tbody>
     <tr><td><code>/proc/PID/task/TID/status</code></td><td>线程标识、状态、允许的 CPU，以及自愿／非自愿切换计数</td><td>切换次数不包含每次等待持续了多久</td></tr>
@@ -123,7 +123,7 @@
 </section>
 
 <section id="sources" class="mechanism-section">
-  <h2>源码与参考资料</h2>
+  <h2>参考资料</h2>
   <ul>
     <li><a href="https://man7.org/linux/man-pages/man2/clone.2.html">Linux clone(2)：进程和线程共享哪些资源</a></li>
     <li><a href="https://man7.org/linux/man-pages/man2/execve.2.html">Linux execve(2)：用新程序替换进程映像</a></li>

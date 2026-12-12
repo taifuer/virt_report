@@ -40,12 +40,12 @@ def test_cloud_storage_and_vm_allocation_papers_reach_filters_and_search():
     index = editorial_search.catalogue()
     page = html_render.render_conference_papers_html(Config(), content)
     cases = [
-        ("fast26-cloud-local-storage", "本地 NVMe", "RISTRETTO", False),
+        ("fast26-cloud-local-storage", "本地 NVMe", "RISTRETTO", True),
         ("atc20-spool", "本地 NVMe", "Spool", True),
         ("fast24-alibaba-ebs", "云块存储", "EBS Glory", False),
         ("osdi24-burstcbs", "云块存储", "BurstCBS", True),
         ("nsdi26-cloud-block-tail-latency", "云块存储", "Still Water", False),
-        ("asplos25-coach", "资源超分", "Coach", False),
+        ("asplos25-coach", "资源超分", "Coach", True),
         ("asplos24-audible", "资源超分", "AUDIBLE", True),
         ("osdi20-harvest-vms", "弹性虚机", "Providing SLOs", False),
         ("asplos22-memory-harvesting", "弹性虚机", "Memory-Harvesting", False),
@@ -157,7 +157,8 @@ def test_sosp_editions_track_parseable_lists_and_restored_paper_has_evidence():
     assert paper["doi"] == "10.1145/3830418.3843895" and paper["published_on"] == "2026-09-28"
     assert paper["evidence_source_url"] == audit["source_url"]
     assert paper["evidence_level"] == "abstract" and not paper["curated"]
-    assert "DDVM" in paper["introduction"] and "超配" in paper["commentary"]
+    assert "DDVM" in paper["introduction"]
+    assert "1.1 倍 CPU 超分" in paper["commentary"] and "10.5%" in paper["commentary"]
     checks = {c["year"]: c for c in content["edition_checks"] if c["venue"] == "sosp"}
     for year in (2025, 2026):
         assert checks[year]["parser"] == "sosp"

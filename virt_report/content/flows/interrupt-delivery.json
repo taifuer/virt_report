@@ -4466,7 +4466,7 @@
         "IRTE 可以命中 IOMMU 缓存；图中展示 IRTE 的逻辑查找，实际读取可命中缓存。",
         "VT-d 支持 posted interrupt，内核启用中断重映射与设备 posting，Intel APICv / virtual-interrupt delivery 已启用。VFIO irq-bypass 绑定成功，Guest 使用内核 LAPIC。同一网卡、NVMe 或 GPU 均可能满足这些条件；不是设备类型或应用逐次 I/O 决定路径。",
         "KVM 路由为可 posting 的单一 vCPU 普通中断；多播、广播及 NMI 等不适用本例。绑定时把 Guest 向量和该 vCPU 的 PID 地址写入 posted IRTE。",
-        "目标 vCPU 1 正在宿主 APIC ID 2 对应的 CPU 上以 VMX non-root 模式运行；不考虑嵌套虚拟化和迁核。PID 为 64 字节对齐的宿主内存结构，并非 Guest RAM。",
+        "目标 vCPU 1 正在宿主 APIC ID 2 对应的 CPU 上以 VMX non-root 模式运行；不考虑嵌套虚拟化和迁核。PID 由宿主分配，按 64 字节对齐。",
         "初始 PIR[0x51] = 0、ON = 0、SN = 0；NV 使用 Linux POSTED_INTR_VECTOR，NDST 指向宿主 APIC ID 2，且没有其他并发 posted 通知。",
         "不适合设备 posting 的路由可回退到普通 remapped IRTE 与宿主软件转发。vCPU 被抢占、阻塞或迁核则是运行状态变化：KVM 维护 PID 的目标、抑制与唤醒设置，保留 pending；并不因 vCPU 暂时未运行就自动切回普通 IRTE，也不保证所有状态下都无 VM-exit。",
         "为单独观察交付，本例的 EOI-exit bitmap 不要求向量 0x51 退出；Guest 的 APIC EOI 虚拟化按该配置处理。"

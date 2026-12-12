@@ -50,7 +50,7 @@ const {articles} = require('../virt_report/content/mechanisms.json');
           await section.screenshot({path: path.join(shots, `${slug}-${id}-${width}.png`)});
         }
         const figures = page.locator('.mechanism-diagram');
-        assert.equal(await figures.count(), slug === 'linux-kernel-evolution' ? 4 : 3);
+        assert.equal(await figures.count(), 3);
         for (const figure of await figures.all()) {
           const name = await figure.getAttribute('data-diagram');
           await figure.scrollIntoViewIfNeeded();
@@ -82,6 +82,6 @@ const {articles} = require('../virt_report/content/mechanisms.json');
     for (const url of links) assert.equal((await context.request.get(url)).status(), 200, url);
     assert.deepEqual(errors, []);
     await context.close();
-    console.log('PASS Linux foundations: six articles, 19 diagrams, three widths, SVG loading, keyboard viewer, local links');
+    console.log('PASS Linux foundations: six articles, 18 diagrams, three widths, SVG loading, keyboard viewer, local links');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -16,7 +16,10 @@
       "relevance": "虚拟盘多队列需要同时考虑线程负载和租户隔离；队列分散后，共享的带宽和缓冲区仍需调度。",
       "guide": "§5.1–5.3：队列分发、突发调度与 I/O 成本；图 19、23：基础档延迟和总吞吐。",
       "verified_sections": "§5.1–5.3、§6.2–6.4，图 19、23",
-      "related_articles": ["qemu-virtio-blk", "linux-block-io"],
+      "related_articles": [
+        "qemu-virtio-blk",
+        "linux-block-io"
+      ],
       "source_kind": "pdf",
       "source_url": "https://www.usenix.org/system/files/osdi24-shu.pdf",
       "support_url": "https://www.usenix.org/conference/osdi24/presentation/shu",
@@ -33,7 +36,10 @@
       "relevance": "区分集群选择宿主机的准入策略与虚机运行后由宿主调度器分派 CPU 时间的机制。",
       "guide": "§4–5：固定比例、正态近似和卷积准入；§6.3、§7.1：超载指标的定义与 48 核对照。",
       "verified_sections": "§4–5、算法 1、§6.1–6.3、§7.1–7.2，图 8–9",
-      "related_articles": ["cpu-virtualization", "linux-execution-scheduling"],
+      "related_articles": [
+        "cpu-virtualization",
+        "linux-execution-scheduling"
+      ],
       "source_kind": "pdf",
       "source_url": "https://www.microsoft.com/en-us/research/wp-content/uploads/2024/04/2024-ASPLOS-Burstable-VM-Oversubscription.pdf",
       "support_url": "https://doi.org/10.1145/3620666.3651376",
@@ -50,7 +56,10 @@
       "relevance": "可对照 SPDK vhost 块设备的请求队列，理解存储后端热升级时哪些状态需要跨进程保留。",
       "guide": "§4–6：请求日志、重启与故障隔离；§7.3–7.4：升级中的数据校验和重启耗时。",
       "verified_sections": "§4.2–4.3、§5–6、§7.3–7.5，图 13–15",
-      "related_articles": ["spdk-vhost-user-blk", "live-upgrade-overview"],
+      "related_articles": [
+        "spdk-vhost-user-blk",
+        "qemu-cpr-transfer"
+      ],
       "source_kind": "pdf",
       "source_url": "https://www.usenix.org/system/files/atc20-xue_0.pdf",
       "support_url": "https://www.usenix.org/conference/atc20/presentation/xue",
@@ -70,7 +79,11 @@
       "source_url": "https://www.usenix.org/system/files/nsdi19-kaffes.pdf",
       "support_url": "https://www.usenix.org/conference/nsdi19/presentation/kaffes",
       "verified_sections": "§3.1–3.4、表 1、§4.1–4.4、图 8",
-      "related_articles": ["linux-execution-scheduling", "linux-interrupts", "interrupt-virtualization"],
+      "related_articles": [
+        "linux-execution-scheduling",
+        "linux-interrupts",
+        "interrupt-virtualization"
+      ],
       "reviewed_on": "2026-11-11"
     },
     "sosp97-disco": {
@@ -120,12 +133,16 @@
       "limitations": "这是简化机器模型中的充分条件。证明省略了 I/O 和异步中断，满足其他条件的机器也可能实现虚拟化。",
       "relevance": "今天仍适合用于辨析“敏感却不陷入”的问题，再对照二进制翻译和 VMX 的不同解决办法。",
       "guide": "§1、§3、§5–7；尤其注意 §6 对充分条件和模型范围的限定。",
-      "source_kind": "pdf", "source_url": "https://www.cse.iitb.ac.in/~puru/courses/spring2024-25/downloads/popekgoldberg.pdf",
-      "related_articles": ["virtualization-basics", "cpu-virtualization"]
+      "source_kind": "pdf",
+      "source_url": "https://www.cse.iitb.ac.in/~puru/courses/spring2024-25/downloads/popekgoldberg.pdf",
+      "related_articles": [
+        "virtualization-basics",
+        "cpu-virtualization"
+      ]
     },
     "osdi02-esx-memory": {
       "basis": "工程价值",
-      "reason": "把 Guest 协作、宿主页共享与资源分配放在同一套可运行系统中，是理解虚机内存超配的重要原始研究。",
+      "reason": "把 Guest 协作、宿主页共享与资源分配放在同一套可运行系统中，是理解虚机内存超分的重要原始研究。",
       "question": "虚机内存不够用时，宿主和客户机可能各换出一次页，让同一批数据多走一趟磁盘。",
       "mechanism": "气球驱动（balloon）让客户机自己挑出可回收的页。ESX 通过哈希和逐页比较找到相同页，共享后用写时复制隔开修改。宿主还采样工作集，用 idle memory tax 调整各虚机的配额。",
       "evaluation": "ESX 用气球把一台 256 MB 虚机缩到 128–224 MB 后，比一开始就配同样内存的虚机少了 1.4%–4.4% 的吞吐。测试用 Pentium III、Red Hat Linux 7.2 和 40 个 dbench 客户端。",
@@ -133,8 +150,11 @@
       "limitations": "气球回收需要客户机驱动。合并相同页还要扫描内存，并在写入时复制。跨租户共享页另有隔离要求。",
       "relevance": "ESX 将选页交给客户机，并在宿主上合并相同页。两种机制分别处理客户机内部的回收顺序和虚机之间的内存重复。",
       "guide": "§3 balloon 与双重换页；§4 页共享；§5–6 工作集和分配策略。",
-      "source_kind": "pdf", "source_url": "https://www.usenix.org/legacy/event/osdi02/tech/waldspurger/waldspurger.pdf",
-      "related_articles": ["memory-virtualization"]
+      "source_kind": "pdf",
+      "source_url": "https://www.usenix.org/legacy/event/osdi02/tech/waldspurger/waldspurger.pdf",
+      "related_articles": [
+        "memory-virtualization"
+      ]
     },
     "sosp03-xen": {
       "basis": "代表性设计",
@@ -146,8 +166,11 @@
       "limitations": "普通应用沿用原来的接口，客户机内核则要维护与 Xen 配合的页表和设备驱动。",
       "relevance": "客户机与后端用共享环交换 I/O 请求，用事件通知对方处理。后来 Virtio 也沿用了队列和通知分开的做法。",
       "guide": "§2 虚拟机接口；§3.1–3.3 事件、I/O ring 与资源管理；§4 评估。",
-      "source_kind": "pdf", "source_url": "https://www.cl.cam.ac.uk/research/srg/netos/papers/2003-xensosp.pdf",
-      "related_articles": ["virtualization-basics"]
+      "source_kind": "pdf",
+      "source_url": "https://www.cl.cam.ac.uk/research/srg/netos/papers/2003-xensosp.pdf",
+      "related_articles": [
+        "virtualization-basics"
+      ]
     },
     "atc05-qemu": {
       "basis": "奠基机制",
@@ -159,8 +182,12 @@
       "limitations": "dyngen 用宿主编译器生成微操作代码；增加一种宿主架构，还要适配这些代码的拼接和重定位。",
       "relevance": "QEMU 后来用 TCG 取代 dyngen，保留了翻译块缓存和块间跳转。选择 KVM 加速时，客户机代码由处理器直接执行。",
       "guide": "§2 动态翻译；§3.1–3.8 TB、MMU、异常；§5–6 评估与不足。",
-      "source_kind": "pdf", "source_url": "https://www.usenix.org/legacy/event/usenix05/tech/freenix/full_papers/bellard/bellard.pdf",
-      "related_articles": ["qemu-tcg", "cpu-virtualization"]
+      "source_kind": "pdf",
+      "source_url": "https://www.usenix.org/legacy/event/usenix05/tech/freenix/full_papers/bellard/bellard.pdf",
+      "related_articles": [
+        "qemu-tcg",
+        "cpu-virtualization"
+      ]
     },
     "nsdi05-live-migration": {
       "basis": "奠基机制",
@@ -172,8 +199,11 @@
       "limitations": "客户机持续改写的页越多，留到最后要拷的就可能越多。直通设备还要交接自己的状态。",
       "relevance": "现代 QEMU 的参数更多，但带宽、脏页速率和停机预算的关系仍成立；热迁移在最终交接时仍有一段暂停。",
       "guide": "§3 资源与交接流程；§4 writable working set；后续实现和服务评估。",
-      "source_kind": "pdf", "source_url": "https://www.usenix.org/legacy/events/nsdi05/tech/full_papers/clark/clark.pdf",
-      "related_articles": ["qemu-memory-migration"]
+      "source_kind": "pdf",
+      "source_url": "https://www.usenix.org/legacy/events/nsdi05/tech/full_papers/clark/clark.pdf",
+      "related_articles": [
+        "qemu-memory-migration"
+      ]
     },
     "asplos06-software-hardware": {
       "basis": "代表性设计",
@@ -185,8 +215,12 @@
       "limitations": "实验平台用影子页表完成内存虚拟化；后来的 EPT/NPT 把第二级地址翻译交给了处理器。",
       "relevance": "可沿用其分析方法：统计退出类型、频率及单次处理成本，再判断硬件卸载究竟消除了哪部分工作。",
       "guide": "§3–5 两类 VMM；§6 测量；§7.4 对两级页表硬件的讨论。",
-      "source_kind": "pdf", "source_url": "https://web.stanford.edu/class/archive/cs/cs240/cs240.1136/readings/asplos235_adams.pdf",
-      "related_articles": ["cpu-virtualization", "memory-virtualization"]
+      "source_kind": "pdf",
+      "source_url": "https://web.stanford.edu/class/archive/cs/cs240/cs240.1136/readings/asplos235_adams.pdf",
+      "related_articles": [
+        "cpu-virtualization",
+        "memory-virtualization"
+      ]
     },
     "ols07-kvm": {
       "basis": "工程价值",
@@ -198,8 +232,12 @@
       "limitations": "2007 年的实现用影子页表运行单 vCPU 客户机。多 vCPU 与半虚拟化 I/O 当时列在后续计划中。",
       "relevance": "KVM_RUN 把用户态的 vCPU 线程送入客户机。一次 VM-exit 先回到 KVM；需要用户态设备模型介入时，KVM_RUN 才返回 QEMU。",
       "guide": "§2–6 接口、MMU、I/O 与 Linux 集成；§8 尚未完成的功能。",
-      "source_kind": "pdf", "source_url": "https://www.kernel.org/doc/ols/2007/ols2007v1-pages-225-230.pdf",
-      "related_articles": ["kvm-vcpu-run", "qemu-vm-startup"]
+      "source_kind": "pdf",
+      "source_url": "https://www.kernel.org/doc/ols/2007/ols2007v1-pages-225-230.pdf",
+      "related_articles": [
+        "kvm-vcpu-run",
+        "qemu-vm-startup"
+      ]
     },
     "osr08-virtio": {
       "basis": "奠基机制",
@@ -211,8 +249,12 @@
       "limitations": "原文写的是早期 PCI 布局和端序约定。后续的 Packed ring 改变了队列布局，vhost 则把队列处理移到独立后端。",
       "relevance": "结合本站队列演示看清四块内容：Descriptor Table、Available Ring、Used Ring 和其引用的 Buffer；TX 完成允许本地回收缓冲区；接收要在对端确认。",
       "guide": "§3.1 virtqueue API；§4 vring；§7 性能测试的配置与结果；§9.3 缓冲区生命期。",
-      "source_kind": "pdf", "source_url": "https://ozlabs.org/~rusty/virtio-spec/virtio-paper.pdf",
-      "related_articles": ["packed-virtqueue", "virtio-device-initialization"]
+      "source_kind": "pdf",
+      "source_url": "https://ozlabs.org/~rusty/virtio-spec/virtio-paper.pdf",
+      "related_articles": [
+        "packed-virtqueue",
+        "virtio-device-initialization"
+      ]
     },
     "osdi10-turtles": {
       "basis": "代表性设计",
@@ -224,8 +266,11 @@
       "limitations": "即使一次退出处理得很快，来回切换仍可能扰动缓存。原型的单核实验分开测量了退出和地址翻译的成本。",
       "relevance": "在 KVM 的命名中，VMCS12 保存 L1 为 L2 设置的控制状态，VMCS02 是 L0 合成后交给硬件的运行状态。",
       "guide": "§3.2 VMX 与退出归属；§3 的 MMU 组合；§4 宏基准与退出微基准。",
-      "source_kind": "pdf", "source_url": "https://www.usenix.org/legacy/events/osdi10/tech/full_papers/Ben-Yehuda.pdf",
-      "related_articles": ["kvm-nested-vmx"]
+      "source_kind": "pdf",
+      "source_url": "https://www.usenix.org/legacy/events/osdi10/tech/full_papers/Ben-Yehuda.pdf",
+      "related_articles": [
+        "kvm-nested-vmx"
+      ]
     },
     "osdi10-mclock": {
       "basis": "工程价值",
@@ -237,8 +282,12 @@
       "limitations": "设备要有足够容量来兑现预留。大、小请求消耗的设备时间不同。IOPS 衡量完成速率，尾延迟衡量排队较久的请求要等多久。",
       "relevance": "多条虚机队列共用存储时，调度器需要同时看见各队列的请求，才能按设备的总容量兑现预留和分配剩余份额。",
       "guide": "§2.1 控制目标；§3 多标签算法；§4 实验及 dmClock 对照。",
-      "source_kind": "pdf", "source_url": "https://www.usenix.org/legacy/events/osdi10/tech/full_papers/Gulati.pdf",
-      "related_articles": ["qemu-virtio-blk", "spdk-vhost-user-blk"]
+      "source_kind": "pdf",
+      "source_url": "https://www.usenix.org/legacy/events/osdi10/tech/full_papers/Gulati.pdf",
+      "related_articles": [
+        "qemu-virtio-blk",
+        "spdk-vhost-user-blk"
+      ]
     },
     "osdi12-dune": {
       "basis": "代表性设计",
@@ -250,8 +299,12 @@
       "limitations": "原型对信号和线程安全的支持有限。应用每次向宿主要服务，仍要付出进出虚机的成本。",
       "relevance": "适合对照理解 CPL 与 VMX root/non-root 两个维度，也可用于思考 libOS 与受限执行环境的边界。",
       "guide": "§3.2–3.6 保护与内存模型；§4.2 限制；§6 分项评估。",
-      "source_kind": "pdf", "source_url": "https://www.usenix.org/system/files/conference/osdi12/osdi12-final-117.pdf",
-      "related_articles": ["cpu-virtualization", "kvm-vcpu-run"]
+      "source_kind": "pdf",
+      "source_url": "https://www.usenix.org/system/files/conference/osdi12/osdi12-final-117.pdf",
+      "related_articles": [
+        "cpu-virtualization",
+        "kvm-vcpu-run"
+      ]
     },
     "asplos13-unikernels": {
       "basis": "代表性设计",
@@ -263,8 +316,12 @@
       "limitations": "移植现有应用可能要改代码。同一镜像内的代码共用地址空间，没有多进程应用原有的内部隔离。",
       "relevance": "适合与保留 Linux 兼容性的 Firecracker 对照：两者都可缩小实例，但裁剪发生的位置和兼容性代价不同。",
       "guide": "§2 设计取舍；§3 Mirage；§4 评估；§5.2 遗留应用支持。",
-      "source_kind": "pdf", "source_url": "https://anil.recoil.org/papers/2013-asplos-mirage.pdf",
-      "related_articles": ["virtualization-basics", "qemu-vm-startup"]
+      "source_kind": "pdf",
+      "source_url": "https://anil.recoil.org/papers/2013-asplos-mirage.pdf",
+      "related_articles": [
+        "virtualization-basics",
+        "qemu-vm-startup"
+      ]
     },
     "asplos14-kvm-arm": {
       "basis": "工程价值",
@@ -276,8 +333,12 @@
       "limitations": "ARMv7 原型在 Hyp mode 和内核模式之间传递状态。论文中的 Cortex-A15 和 x86 平台各有自己的处理器、I/O 配置和裸机基线。",
       "relevance": "读跨架构虚拟化时先画清特权模式和 Stage-2 的所有者，再讨论复用与切换成本。",
       "guide": "§3 split-mode；§4 上游集成；§5.1 方法；§6 硬件设计建议。",
-      "source_kind": "pdf", "source_url": "https://www.nieh.net/pubs/asplos2014_kvmarm.pdf",
-      "related_articles": ["cpu-virtualization", "memory-virtualization"]
+      "source_kind": "pdf",
+      "source_url": "https://www.nieh.net/pubs/asplos2014_kvmarm.pdf",
+      "related_articles": [
+        "cpu-virtualization",
+        "memory-virtualization"
+      ]
     },
     "atc14-gvirt": {
       "basis": "代表性设计",
@@ -289,8 +350,12 @@
       "limitations": "实现依赖这款 GPU 的编程模型。换工作负载后，命令检查和上下文切换次数都会影响结果。",
       "relevance": "gVirt 解释了 GVT-g 一类方案的取舍：客户机继续使用原生驱动，宿主承担特权操作的审计与隔离。",
       "guide": "§3.1 架构；§3.4 页表；§3.5 命令保护；§4 分负载结果。",
-      "source_kind": "pdf", "source_url": "https://www.usenix.org/system/files/conference/atc14/atc14-paper-tian.pdf",
-      "related_articles": ["gpu-execution", "qemu-vfio-dma"]
+      "source_kind": "pdf",
+      "source_url": "https://www.usenix.org/system/files/conference/atc14/atc14-paper-tian.pdf",
+      "related_articles": [
+        "gpu-execution",
+        "qemu-vfio-dma"
+      ]
     },
     "osdi16-ingens": {
       "basis": "工程价值",
@@ -302,8 +367,13 @@
       "limitations": "后台扫描和整理内存会占用 CPU。页里有多少空间真正用得上、内存碎片有多少，都会改变这笔账。",
       "relevance": "结合 KVM 大页与 Linux 内存文章，分析 Guest/Host 两级映射的页粒度、连续空间供给以及缺页路径上的规整成本。",
       "guide": "§3 的延迟、膨胀与公平性问题；§4–5 机制和实现；§6.1 的无碎片开销与 §6.2、表 9 的修改版 Cloudstone 实验。",
-      "source_kind": "pdf", "source_url": "https://www.usenix.org/system/files/conference/osdi16/osdi16-kwon.pdf",
-      "related_articles": ["linux-memory", "kvm-hugepages", "memory-virtualization"]
+      "source_kind": "pdf",
+      "source_url": "https://www.usenix.org/system/files/conference/osdi16/osdi16-kwon.pdf",
+      "related_articles": [
+        "linux-memory",
+        "kvm-hugepages",
+        "memory-virtualization"
+      ]
     },
     "asplos19-orthus": {
       "basis": "工程价值",
@@ -315,11 +385,19 @@
       "limitations": "升级时宿主内核继续运行。新旧两套定制 KVM 要能读写同一套状态格式，才能交接正在运行的虚机。",
       "relevance": "Orthus 在一台宿主上替换 KVM；QEMU CPR 在同一台宿主上替换用户态的 QEMU 进程。",
       "guide": "§3 的 Dual KVM、VM grafting 和 VFIO connector；§4.1–4.2 的平台、采样与图 5–7；§4.4 的分批部署。跨机、本机迁移与整批升级分别比较，避免混用暂停和总耗时。",
-      "source_kind": "pdf", "source_url": "https://www.cs.fsu.edu/~zwang/files/asplos19.pdf",
+      "source_kind": "pdf",
+      "source_url": "https://www.cs.fsu.edu/~zwang/files/asplos19.pdf",
       "reviewed_on": "2026-11-11",
-      "verified_sections": ["§3.3", "§4.1–4.4", "图 5–7"],
+      "verified_sections": [
+        "§3.3",
+        "§4.1–4.4",
+        "图 5–7"
+      ],
       "support_url": "https://www.alibabacloud.com/blog/alibaba-cloud-releases-major-paper-at-asplos19_594741",
-      "related_articles": ["kvm-live-upgrade", "qemu-cpr-transfer"]
+      "related_articles": [
+        "kvm-live-upgrade",
+        "qemu-cpr-transfer"
+      ]
     },
     "nsdi20-firecracker": {
       "basis": "工程价值",
@@ -331,8 +409,12 @@
       "limitations": "应用初始化发生在这段计时之后。当时的块 I/O 串行执行，缺少 flush-to-disk，比较写吞吐时要核对数据是否要求落盘。",
       "relevance": "比较 microVM 时，设备种类和管理功能决定它能承载哪些负载。测量首次请求延迟，还要计入恢复后按需执行的工作。",
       "guide": "§2 选择标准；§3 设备与安全；§4 生产经验；§5 评估口径。",
-      "source_kind": "pdf", "source_url": "https://www.usenix.org/system/files/nsdi20-paper-agache.pdf",
-      "related_articles": ["qemu-vm-startup", "virtualization-basics"]
+      "source_kind": "pdf",
+      "source_url": "https://www.usenix.org/system/files/nsdi20-paper-agache.pdf",
+      "related_articles": [
+        "qemu-vm-startup",
+        "virtualization-basics"
+      ]
     },
     "asplos20-catalyzer": {
       "basis": "代表性设计",
@@ -344,8 +426,66 @@
       "limitations": "第一次请求仍可能等缺页或外部连接。模板要占内存，各实例的私有数据和地址随机化（ASLR）也要单独处理。",
       "relevance": "沙箱启动和首个请求完成是两个计时终点。按需读页把部分耗时移到第一次访问；常驻模板则用内存换取更短的启动时间。",
       "guide": "§3 按需恢复；§4 sfork；§6.1–6.3 测量与拆分；§6.8 安全讨论。",
-      "source_kind": "pdf", "source_url": "https://ipads.se.sjtu.edu.cn/zh/publications/DuASPLOS20.pdf",
-      "related_articles": ["qemu-vm-startup", "qemu-migration-stream"]
+      "source_kind": "pdf",
+      "source_url": "https://ipads.se.sjtu.edu.cn/zh/publications/DuASPLOS20.pdf",
+      "related_articles": [
+        "qemu-vm-startup",
+        "qemu-migration-stream"
+      ]
+    },
+    "asplos25-coach": {
+      "basis": "工程价值",
+      "reason": "同一台虚机在不同时间段需要的 CPU 和内存不同。给它固定的超分比例，要么闲时浪费资源，要么忙时与邻居争抢。",
+      "question": "同一台虚机在不同时间段需要的 CPU 和内存不同。给它固定的超分比例，要么闲时浪费资源，要么忙时与邻居争抢。",
+      "mechanism": "Coach 按时间窗口预测每台虚机的多种资源需求。放置新实例时，调度器逐段检查宿主上所有实例的总需求，把高峰错开的负载安排在一起。",
+      "evaluation": "作者在 Hyper-V 原型上研究内存争用，又用 Azure 负载轨迹模拟集群放置。与每台虚机采用固定比例的 Single 策略相比，按时段预测的 Coach 在仿真中增加了 16% 的可用容量。",
+      "strengths": "错峰收益取决于同一宿主上各台虚机需求的相关性。",
+      "limitations": "批处理延期或突发流量会打破原有错峰关系，需要为内存回收和虚机迁移预留时间。",
+      "relevance": "错峰收益取决于同一宿主上各台虚机需求的相关性。",
+      "guide": "对照图中的 None、Single、Coach 和 Aggr Coach 四组策略。",
+      "related_articles": [
+        "resource-overcommit"
+      ],
+      "reviewed_on": "2026-12-12",
+      "source_kind": "pdf",
+      "source_url": "https://platformxlab.github.io/papers/coach-asplos25.pdf"
+    },
+    "fast26-cloud-local-storage": {
+      "basis": "工程价值",
+      "reason": "同一宿主挂载多块 NVMe SSD 时，软件轮询可以缩短请求等待，却会占用本可分给虚机的 CPU 核。",
+      "question": "同一宿主挂载多块 NVMe SSD 时，软件轮询可以缩短请求等待，却会占用本可分给虚机的 CPU 核。",
+      "mechanism": "阿里云的 ESPRESSO 由 SPDK 处理虚拟磁盘请求；DOPPIO 将控制器卸载到 DPU，通过 NVMe VF 提供磁盘；RISTRETTO 由 ASIC 处理队列，Arm SoC 处理可编程的存储逻辑。",
+      "evaluation": "三代本地盘均有生产部署。论文表 3 的对比实验使用 128 个硬件线程，虚机分配 120 个 vCPU，三组测试都预留 8 个线程，以相同的 CPU 配置比较存储性能。",
+      "strengths": "固定宿主 CPU 预算能分辨 I/O 路径的差异，评估整机收益还要计入卸载释放的 CPU 容量。",
+      "limitations": "文中结合本地盘与远端云盘的 LATTE 属于独立的混合存储原型。",
+      "relevance": "固定宿主 CPU 预算能分辨 I/O 路径的差异，评估整机收益还要计入卸载释放的 CPU 容量。",
+      "guide": "对照三代架构的队列归属、设备接口与表 3 的实验配置。",
+      "related_articles": [
+        "device-virtualization",
+        "spdk-vhost-user-blk"
+      ],
+      "reviewed_on": "2026-12-12",
+      "source_kind": "pdf",
+      "source_url": "https://www.usenix.org/system/files/fast26-yang.pdf"
+    },
+    "osdi26-mwait-sched": {
+      "basis": "工程价值",
+      "reason": "绑定物理核的客户机直接执行 MWAIT 后，宿主仍可能把等待中的 vCPU 记作运行中，其他虚机很难用上空闲时间。",
+      "question": "绑定物理核的客户机直接执行 MWAIT 后，宿主仍可能把等待中的 vCPU 记作运行中，其他虚机很难用上空闲时间。",
+      "mechanism": "mwait-sched 用有上限的定时等待和负载分类识别持续空闲的 vCPU，把短暂等待与可复用的空闲时间分开。针对更高密度的突发实例，mwait-proxy 在宿主侧跟踪多个监控地址。",
+      "evaluation": "第 5.4 节统计了采用 mwait-sched 的专用实例集群，覆盖约 320 万个 pCPU。按论文口径，超分比例从 1.0% 升至 20.3%，新增约 60 万个可售 vCPU。突发实例采用 mwait-proxy，作者另用负载实验测量其尾延迟。",
+      "strengths": "区分短等待和长空闲，可以减少频繁让出物理核引起的调度延迟。",
+      "limitations": "mwait-proxy 在宿主侧检查多个监控地址，列表越长，每次遍历花费的时间越多。",
+      "relevance": "区分短等待和长空闲，可以减少频繁让出物理核引起的调度延迟。",
+      "guide": "图 15 比较代理监控的尾延迟，图 17 记录生产部署。",
+      "related_articles": [
+        "resource-overcommit",
+        "kvm-vcpu-halt"
+      ],
+      "reviewed_on": "2026-12-12",
+      "source_kind": "pdf",
+      "source_url": "https://www.usenix.org/system/files/osdi26-wang-yun.pdf",
+      "verified_sections": "表 2–3、§5.2、§5.4"
     }
   }
 }

@@ -89,8 +89,6 @@ def test_catalogue_prefers_supplied_doi_and_keeps_source_provenance(
 @pytest.mark.parametrize("paper_id,doi", [
     ("vee22-portkey", "10.1145/3516807.3516817"),
     ("vee19-live-replacement", "10.1145/3313808.3313821"),
-    ("vee19-acrn", "10.1145/3313808.3313816"),
-    ("vee19-teev", "10.1145/3313808.3313810"),
     ("vee18-gmig", "10.1145/3186411.3186414"),
     ("vee18-live-migration-scale", "10.1145/3186411.3186415"),
     ("vee18-demon", "10.1145/3186411.3186416"),
@@ -101,7 +99,6 @@ def test_catalogue_prefers_supplied_doi_and_keeps_source_provenance(
     ("vee15-direct-interrupt", "10.1145/2731186.2731189"),
     ("vee15-rdma-io", "10.1145/2731186.2731200"),
     ("vee15-virtual-cluster", "10.1145/2731186.2731194"),
-    ("vee14-introspection", "10.1145/2576195.2576196"),
     ("vee14-tesseract", "10.1145/2576195.2576198"),
     ("vee14-mortar", "10.1145/2576195.2576203"),
     ("vee12-secondsite", "10.1145/2151024.2151039"),

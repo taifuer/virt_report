@@ -59,6 +59,13 @@ def test_single_subsection_keeps_its_anchor_without_body_or_toc_number(explicit_
     assert '<h3>交互标题</h3>' in html
 
 
+def test_articles_use_the_same_opening_summary_and_reference_headings():
+    for article in mechanisms.articles():
+        headings = [s['title'] for s in article['sections']]
+        assert headings[0] == '序言', article['slug']
+        assert headings[-2:] == ['总结', '参考资料'], article['slug']
+
+
 def test_device_article_keeps_legacy_section_bookmarks():
     page = render.render_mechanisms_html(Config(), 'device-virtualization')
     assert 'id="queue-part-1"' in page

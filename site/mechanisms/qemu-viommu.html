@@ -7,16 +7,16 @@
   <title>vIOMMU：客户机 DMA 映射与失效同步 - virt-report</title>
   <meta name="description" content="沿同一 IOVA 从缓冲区 A 切换到 B，分析客户机页表、QEMU 合成映射、宿主 IOTLB 的同步，以及硬件嵌套转换的演进。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/viommu-lab.css?v=1b35da490c57"><link rel="canonical" href="https://virt.taifua.com/mechanisms/qemu-viommu.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/qemu-viommu.html"><meta property="og:title" content="vIOMMU：客户机 DMA 映射与失效同步 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="沿同一 IOVA 从缓冲区 A 切换到 B，分析客户机页表、QEMU 合成映射、宿主 IOTLB 的同步，以及硬件嵌套转换的演进。"></head>
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/viommu-lab.css?v=d197a6661dce"><link rel="canonical" href="https://virt.taifua.com/mechanisms/qemu-viommu.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/qemu-viommu.html"><meta property="og:title" content="vIOMMU：客户机 DMA 映射与失效同步 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="沿同一 IOVA 从缓冲区 A 切换到 B，分析客户机页表、QEMU 合成映射、宿主 IOTLB 的同步，以及硬件嵌套转换的演进。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -50,7 +62,7 @@
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#history">客户机 DMA 地址空间的由来</a></li></ol></li><li><a href="#addresses">二、一个缓冲区对应三种地址</a></li><li><a href="#mapping">三、从客户机页表更新到可用的 DMA 映射</a></li><li><a href="#invalidation">四、撤销映射与复用 IOVA 的顺序</a></li><li><a href="#interactive">五、映射与缓存的交互演示</a></li><li><a href="#implementation">六、QEMU 中的页表同步路径</a></li><li><a href="#evolution">七、软件合成与硬件嵌套转换的成本</a></li><li><a href="#summary">八、总结</a></li><li><a href="#sources">九、参考资料</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#history">客户机 DMA 地址空间的由来</a></li></ol></li><li><a href="#addresses">二、缓冲区的地址对应关系</a></li><li><a href="#mapping">三、客户机页表与 DMA 映射同步</a></li><li><a href="#invalidation">四、映射撤销与 IOVA 复用</a></li><li><a href="#interactive">五、映射与缓存的交互演示</a></li><li><a href="#implementation">六、QEMU 中的页表同步路径</a></li><li><a href="#evolution">七、软件合成与硬件嵌套转换的成本</a></li><li><a href="#summary">八、总结</a></li><li><a href="#sources">九、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose"><section id="preface" class="mechanism-section">
 <h2><span class="mechanism-heading-number">一、</span>序言</h2>
@@ -61,7 +73,7 @@
 <p class="mechanism-baselines">源码版本：QEMU 10.2.0、Linux 6.18。</p>
 </section>
 <section id="addresses" class="mechanism-section">
-<h2><span class="mechanism-heading-number">二、</span>一个缓冲区对应三种地址</h2>
+<h2><span class="mechanism-heading-number">二、</span>缓冲区的地址对应关系</h2>
 <p>客户机为网卡准备缓冲区 A，它位于 GPA <code>0x40000000</code>。客户机 IOMMU 驱动选取 IOVA <code>0x00800000</code>，把这一页映射到 A；设备驱动将这个 IOVA 写入接收描述符。宿主把 A 的后备页放在 HPA <code>0x120000000</code>。网卡向页内偏移 <code>0x80</code> 写入 64 字节时，对应关系如下。</p>
 <table>
 <thead>
@@ -97,9 +109,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看客户机映射与物理设备使用的合成映射" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="客户机映射与物理设备使用的合成映射">
-    <img src="../assets/viommu-shadow-path.svg?v=1b35da490c57" width="909" height="698" alt="上方控制路径把 IOVA→GPA 与客户机 RAM 后备关系合成到宿主页表；下方数据路径直接使用宿主 IOMMU。两条路径在页表处汇合，QEMU 不转发每一笔直通 DMA。" loading="lazy">
+    <img src="../assets/viommu-shadow-path.svg?v=d197a6661dce" width="909" height="698" alt="上方控制路径把 IOVA→GPA 与客户机 RAM 后备关系合成到宿主页表；下方数据路径直接使用宿主 IOMMU。两条路径在页表处汇合，QEMU 不转发每一笔直通 DMA。" loading="lazy">
   </div>
-  <figcaption>上方控制路径把 IOVA→GPA 与客户机 RAM 后备关系合成到宿主页表；下方数据路径直接使用宿主 IOMMU。两条路径在页表处汇合，QEMU 不转发每一笔直通 DMA。 <a href="../assets/viommu-shadow-path.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>上方控制路径把 IOVA→GPA 与客户机 RAM 后备关系合成到宿主页表；下方数据路径直接使用宿主 IOMMU。两条路径在页表处汇合，QEMU 不转发每一笔直通 DMA。 <a href="../assets/viommu-shadow-path.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
     accTitle: vIOMMU 软件合成映射的控制路径与 DMA 数据路径
     accDescr: 客户机 I/O 页表给出 IOVA 到 GPA，QEMU 查找 RAM 后备并通过 VFIO 将合成结果写入宿主 IOMMU 页表。物理网卡的正常 DMA 经宿主 IOMMU 直接访问 HPA，不经过 QEMU。
@@ -128,7 +140,7 @@
 <p>EPT 服务于客户机 CPU 的 GPA 访问；这里的宿主 I/O 页表服务于设备 DMA。两者可能最终指向相同 RAM 后备页，但通过不同硬件入口、权限与失效机制维护。VFIO 的 vIOMMU 映射处理</p>
 </section>
 <section id="mapping" class="mechanism-section">
-<h2><span class="mechanism-heading-number">三、</span>从客户机页表更新到可用的 DMA 映射</h2>
+<h2><span class="mechanism-heading-number">三、</span>客户机页表与 DMA 映射同步</h2>
 <p>在本例的传统 Intel VT-d 模式下，设备的 Requester ID 选择 root/context 表中的设备上下文，context 指向 I/O 页表并关联 domain。页表的叶子项给出 GPA 和读写权限；多个设备能否共享映射，由其 domain 关系及宿主隔离约束共同决定。</p>
 <p>客户机把页表写在 RAM 中，这些内存写入不会逐笔通知 QEMU。QEMU 需要一个明确的同步入口，才能知道哪些转换关系发生了变化。<code>caching-mode=on</code> 为本例提供这一约定：客户机 IOMMU 驱动在新增 DMA 映射后也执行同步的 IOTLB invalidation，等待完成，再允许设备使用这个地址。QEMU 在处理失效时扫描相关页表范围，建立或更新宿主映射。固定版本的 caching-mode 说明</p>
 <p>完整建立过程分为四步：</p>
@@ -142,7 +154,7 @@
 <p>模拟设备采用另一条执行路径：QEMU 在设备访问内存时可以调用 <code>IOMMUMemoryRegion.translate</code>，在软件中取得 GPA。直通设备的请求绕过 QEMU，因此需要提前维护上述硬件映射。软件转换入口</p>
 </section>
 <section id="invalidation" class="mechanism-section">
-<h2><span class="mechanism-heading-number">四、</span>撤销映射与复用 IOVA 的顺序</h2>
+<h2><span class="mechanism-heading-number">四、</span>映射撤销与 IOVA 复用</h2>
 <p>映射生效后，宿主 IOMMU 可以把转换结果缓存在 IOTLB 中。客户机随后清除自己的页表项，并不会自动删除合成页表，也不会自动清空宿主 IOTLB。释放缓冲区必须把设备使用结束、页表撤销和失效完成连成一条顺序。</p>
 <figure class="mechanism-diagram" data-diagram="viommu-map-lifecycle" data-mechanism-view="diagram">
   <div class="mechanism-view-heading">
@@ -150,9 +162,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看缓冲区 A 的撤销与缓冲区 B 的接入" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="缓冲区 A 的撤销与缓冲区 B 的接入">
-    <img src="../assets/viommu-map-lifecycle.svg?v=1b35da490c57" width="909" height="914" alt="先按设备协议完成旧请求，再撤销 A 的映射并等待同步。旧 IOVA 可以在完成撤销后复用，新映射也要完成同步，才能交给设备。示意采用同步回收；实际驱动可以批处理，但必须保持相同的生命周期约束。" loading="lazy">
+    <img src="../assets/viommu-map-lifecycle.svg?v=d197a6661dce" width="909" height="914" alt="先按设备协议完成旧请求，再撤销 A 的映射并等待同步。旧 IOVA 可以在完成撤销后复用，新映射也要完成同步，才能交给设备。示意采用同步回收；实际驱动可以批处理，但必须保持相同的生命周期约束。" loading="lazy">
   </div>
-  <figcaption>先按设备协议完成旧请求，再撤销 A 的映射并等待同步。旧 IOVA 可以在完成撤销后复用，新映射也要完成同步，才能交给设备。示意采用同步回收；实际驱动可以批处理，但必须保持相同的生命周期约束。 <a href="../assets/viommu-map-lifecycle.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>先按设备协议完成旧请求，再撤销 A 的映射并等待同步。旧 IOVA 可以在完成撤销后复用，新映射也要完成同步，才能交给设备。示意采用同步回收；实际驱动可以批处理，但必须保持相同的生命周期约束。 <a href="../assets/viommu-map-lifecycle.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>sequenceDiagram
     accTitle: 同一 IOVA 从缓冲区 A 撤销后重新映射到 B
     accDescr: 客户机先确认设备请求完成，清除 A 的页表项并提交失效。QEMU 同步宿主 UNMAP 并完成缓存处理，然后客户机释放 A。B 的新映射经过相同同步路径后，设备才能使用复用的 IOVA。
@@ -406,17 +418,16 @@
 </section>
 </div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#device-virtualization">设备与 I/O 虚拟化</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-24">2026-11-24</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=1b35da490c57" defer></script>
-<script src="../assets/viommu-lab.js?v=1b35da490c57" defer></script></body>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
+<script src="../assets/viommu-lab.js?v=d197a6661dce" defer></script></body>
 </html>

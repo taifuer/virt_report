@@ -20,7 +20,7 @@ DIAGRAMS = (
 
 def test_rendering_article_embeds_both_resource_and_execution_interactions():
     article = mechanisms.get_article(SLUG)
-    assert article["topic"] == "device-virtualization"
+    assert article["topic"] == "gpu-virtualization"
     assert article["source"] == f"{SLUG}.md"
     assert article['execution_demo'] == 'virtio-gpu-rendering'
     assert article.get("presentation") != "walkthrough"

@@ -34,7 +34,7 @@ def test_linux_prerequisites_share_navigation_and_pinned_source_baseline(slug):
     assert rendered_sections[1] == {'linux-kernel-evolution': 'evolution',
                                     'linux-boot': 'firmware'}.get(slug, 'history')
     figures = re.findall(r'data-diagram="(linux-[^"]+)"', page)
-    assert len(figures) == {'linux-kernel-evolution': 4, 'linux-boot': 1}.get(slug, 3)
+    assert len(figures) == (1 if slug == "linux-boot" else 3)
     assert len(figures) == len(set(figures))
     assert "只读观察" in page
 

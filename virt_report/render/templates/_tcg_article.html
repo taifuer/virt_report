@@ -14,7 +14,7 @@
 </section>
 
 <section id="main-path" class="mechanism-section">
-  <h2>从当前 PC 到下一个翻译块</h2>
+  <h2>程序计数器与翻译块查找</h2>
   <p>先固定一个简单循环：A 读取整数并加一，B 判断是否继续循环，C 处理循环结束后的工作。设第一次执行时，客户机 RBX 指向的 32 位整数是 41，A 的 <code>mov eax, [rbx]; add eax, 1</code> 执行后，客户机 EAX 应为 42。A、B 位于同一个 4 KiB 代码页，C 位于下一页。下列地址范围用于演示缓存与跨页关系，包含指令和填充字节；交互使用相同布局。</p>
   <pre><code>代码页 0x1000
   A：0x1000—0x101f   读取 [RBX]，EAX 加 1，跳到 B
@@ -38,7 +38,7 @@
 </section>
 
 <section id="pipeline" class="mechanism-section">
-  <h2>第一次执行 A：从指令译码到宿主机器码</h2>
+  <h2>指令译码与宿主代码生成</h2>
   <h3>缓存未命中时的三阶段翻译</h3>
   <p>翻译分为三个阶段。客户机前端理解指令编码和体系结构语义，把操作表示为 TCG 中间表示（IR）；公共代码优化 IR、分析临时变量的生命周期并分配宿主寄存器；宿主后端输出可执行机器码。<code>target/i386/tcg/</code> 是 x86 客户机前端，<code>tcg/i386/</code> 是 x86 宿主后端，目录名相似但职责不同。</p>
   {{ diagram('tcg-translation-pipeline', 'TCG 的翻译与运行路径', '译码、IR 优化和代码生成发生在缓存未命中时；生成的宿主代码可多次执行，并按需要访问 CPU 状态、客户机内存和 helper。') }}
@@ -54,7 +54,7 @@
 </section>
 
 <section id="cache" class="mechanism-section">
-  <h2>重复执行 A、B：缓存查找与直接链接</h2>
+  <h2>翻译块复用与直接链接</h2>
   <h3>第一次选中目标：查询或生成 TB</h3>
   <p><code>cpu_exec_loop()</code> 处理待决事件后构造 TB 查询条件。缓存未命中时，<code>tb_gen_code()</code> 分配 TB 和代码空间，锁定涉及的代码页，调用前端与后端，再登记恢复索引、页关联和全局查询表。<code>cpu_tb_exec()</code> 最终通过 <code>tcg_qemu_tb_exec()</code> 进入宿主代码。返回值中包含最后退出的 TB 和出口编号；如果中途经过了链接块，这个 TB 可能已经不是最初进入的那个。</p>
   {{ diagram('tcg-tb-lifecycle', 'TB 的查找、生成、链接与失效', '已缓存但尚未链接的代码仍需查找；直接链接省去目标查找。代码写入触发失效时，同时清理查询结构和跳转关系。') }}
@@ -69,7 +69,7 @@
 </section>
 
 <section id="structures" class="mechanism-section">
-  <h2>缓存依据：TB 保存代码，CPU 状态保存运行值</h2>
+  <h2>翻译块缓存与 CPU 运行状态</h2>
   <p>A 的宿主代码生成后，需要同时保留“执行哪个入口”和“在什么条件下可以复用”两类信息。EAX 这次计算出的数值属于当前 vCPU；A 的指令字节、执行模式与生成代码则决定缓存是否有效。</p>
   <table><thead><tr><th scope="col">结构</th><th scope="col">关键内容</th><th scope="col">职责</th></tr></thead><tbody>
     <tr><td><code>CPUArchState / CPUX86State</code></td><td><code>regs[] / eip / hflags / cc_op / cc_dst</code></td><td>某个 vCPU 的客户机寄存器、执行模式和延迟条件码状态。</td></tr>
@@ -87,7 +87,7 @@
 </section>
 
 <section id="memory" class="mechanism-section">
-  <h2>A 读取内存：软件 TLB、RAM 与设备慢路径</h2>
+  <h2>软件 TLB 与访存慢路径</h2>
   <p>生成代码中存在两类不同的内存操作。访问 env 中的寄存器状态是 QEMU 自身的宿主内存访问；客户机的 <code>[rbx]</code> 访存使用 <code>qemu_ld / qemu_st</code>，携带客户机地址、访问宽度、字节序和 MMU 索引等信息，需要遵守客户机权限及地址转换规则。</p>
   <p>系统模拟的软件 TLB 缓存客户机虚拟页到 RAM 宿主映射及访问属性。普通 RAM 命中时，生成代码可快速计算宿主地址并完成 load/store；缺页、权限不符、跨页、监视点、代码写保护或 MMIO 等情况进入相应慢路径。软件 TLB 未命中会调用客户机架构的地址翻译逻辑；确实触发客户机页故障时，才交付客户机异常。</p>
   <p>MMIO 最终到达 QEMU 的 MemoryRegion 和设备回调，仍需满足设备的锁与执行上下文约束。TCG 执行大量普通 RAM 访问时不需要每次进入设备模型；访问设备寄存器也不能直接当作普通宿主内存读取。地址空间、RAM 与 MMIO 的对应关系可继续阅读<a href="qemu-memory-region.html">QEMU 内存初始化与地址空间管理</a>。</p>
@@ -95,14 +95,14 @@
 </section>
 
 <section id="exceptions" class="mechanism-section">
-  <h2>A 的读取发生异常：恢复准确的客户机位置</h2>
+  <h2>访存异常与客户机状态恢复</h2>
   <p>假设示例块中的第一条 load 触发客户机页故障：这一轮尚未取得 41，也没有执行加一，因此客户机应停在 load 对应的指令位置，EAX 保留本次读取前的值。生成代码为减少内存访问，可能把部分状态留在宿主寄存器中，或延迟物化 x86 条件码；异常恢复需要确定块内实际执行到的位置。</p>
   <p>前端在每条指令开始时生成 <code>insn_start</code> 记录。x86 保存当前客户机 PC 信息及 cc_op；代码生成阶段再关联实现该指令的宿主代码边界。<code>encode_search()</code> 把这些信息压缩存放在宿主代码之后。异常 helper 通过宿主返回地址找到 TB，再沿恢复表确定故障对应的客户机指令。</p>
   <p><code>cpu_restore_state_from_tb()</code> 解码恢复数据，调用 x86 的 <code>restore_state_to_opc()</code> 设置 eip，必要时恢复条件码操作类型；随后异常退出路径回到预先建立的 setjmp 边界，由执行循环处理异常。这个表保存的是重建准确位置所需的信息，不是每条指令执行前的完整寄存器快照。通用寄存器及内存更新的正确时序，仍由翻译器、寄存器分配和 helper 的异常约定共同保证。</p>
 </section>
 
 <section id="invalidation" class="mechanism-section">
-  <h2>A 的指令被改写：失效旧 TB 并撤销链接</h2>
+  <h2>代码修改与翻译块失效</h2>
   <p>客户机内核打补丁、JIT 生成代码或普通程序修改可执行区域后，缓存的宿主代码可能已经过期。系统模拟通过软件 TLB 的慢写路径跟踪代码页写入；<code>notdirty_write()</code> 检查代码脏标志，必要时调用 <code>tb_invalidate_phys_range_fast()</code>。</p>
   <p>PageDesc 连接着涉及该 RAM 页的 TB。失效代码按写入范围检查 TB 覆盖的指令字节，处理相交的块。小范围写入不必无条件使同页所有 TB 失效，某些较宽的失效入口则可以覆盖更大的范围。上述交互同时改写 A、B，是因为写入范围与两者都相交。</p>
   <ol>
@@ -116,7 +116,7 @@
 </section>
 
 <section id="parallel" class="mechanism-section">
-  <h2>扩展到多 vCPU：共享代码与同步边界</h2>
+  <h2>多 vCPU 的代码共享与同步</h2>
   <p>MTTCG 为每个 vCPU 创建宿主线程，线程拥有自己的 CPU 状态、跳转缓存和翻译上下文。运行普通翻译代码时释放 BQL；进入需要全局串行化的设备或控制路径时，再按相应规则同步。QEMU 10.2 的 x86 前端声明支持 MTTCG，默认自动模式会在未启用 icount 时选择它；显式 <code>thread=single</code> 则保留轮转执行方式。</p>
   <p>全局 TB 查询表和已生成代码仍可共享。并行翻译使用各线程的上下文与代码区域，同时通过代码页锁、QHT 插入和跳转锁保证发布与失效安全。如果两条线程生成了等价 TB，发布阶段可以保留已有结果、丢弃重复翻译。增加 vCPU 线程后，代码改写、跨 vCPU TLB 操作和全局 flush 的协调成本也随之增加。</p>
   <p>客户机 CPU 的并行还要求保持它的内存模型。x86 前端声明允许普通 Store→Load 重排，而其他规定的顺序要维持；<code>tcg_gen_req_mo()</code> 比较客户机要求与宿主默认保证，生成缺少的屏障。带 LOCK 的原子读改写不能拆成让其他 vCPU 任意插入的普通 load/store。遇到后端无法直接支持的原子操作，QEMU 可通过 <code>EXCP_ATOMIC</code> 退出，在排他执行区内用单指令 TB 完成，再恢复并行执行。</p>

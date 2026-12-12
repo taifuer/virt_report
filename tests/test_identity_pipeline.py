@@ -300,9 +300,17 @@ def test_independent_hot_unplug_series_survive_real_index_and_render(tmp_path):
     # the archive fragment alone also matches a broken /topics/hotplug/monthly/ link.
     from urllib.parse import urljoin
     from scripts.refresh_static_presentation import Document
-    href, = [n.attrs["href"] for n in Document(page).nodes if n.tag=="a" and "#item-" in n.attrs.get("href","")]
+    assert group["scope"] == "all" and len(group["items"]) == 2
+    assert {i["scope"] for i in group["items"]} == {"curated", "recent"}
+    doc = Document(page)
+    rows = [n for n in doc.nodes if n.has_class("topic-item")]
+    assert len(rows) == 2
+    net_row, = [row for row in rows if "virtio-net:" in doc.text(row)]
+    assert "virtio-blk:" not in doc.text(net_row)
+    href, = [n.attrs["href"] for n in doc.descendants(net_row)
+             if n.tag == "a" and "#item-" in n.attrs.get("href", "")]
     assert urljoin("https://example.org/topics/hotplug/", href) == (
-        "https://example.org/"+group["items"][0]["report_refs"][0]["href"])
+        "https://example.org/"+next(i for i in group["items"] if i["scope"] == "curated")["report_refs"][0]["href"])
 
 
 def test_topic_refresh_reads_legacy_gitlab_observation_without_long_body(tmp_path):

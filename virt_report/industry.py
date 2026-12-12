@@ -22,14 +22,55 @@ KEY = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MAX_POINTS = 10
 
 
-def overview_layers() -> list[dict]:
+def technology_milestones(providers: list[dict]) -> dict:
+    """Keep the matrix columns tied to dated public milestones, not vendor adoption."""
+    milestones = json.loads(OVERVIEW.read_text(encoding="utf-8"))["milestones"]
+    for name, item in milestones.items():
+        item["url"] = source_url(item["url"])
+        if type(item["year"]) is not int or not item["event"].strip():
+            raise ValueError(f"技术时间记录不完整: {name}")
+    for provider in providers:
+        missing = provider["technologies"].keys() - milestones.keys()
+        if missing:
+            raise ValueError(f"技术矩阵缺少列: {sorted(missing)}")
+    return milestones
+
+
+def overview_layers(*, source_offset: int = 0) -> list[dict]:
     """Read the directory with official product pages for each row."""
     directory = json.loads(OVERVIEW.read_text(encoding="utf-8"))
     for layer in directory["layers"]:
+        groups = {}
         for row in layer["rows"]:
+            groups.setdefault(row["category"], []).append(row)
+            if row.get("url"):
+                source_offset += 1
+                row["reference"] = {
+                    "number": source_offset,
+                    "url": source_url(row["url"]),
+                    "title": f'{row["item"]}：{row["term"]}',
+                }
             for provider in row["providers"]:
                 provider["pages"] = {item: source_url(url) for item, url in provider["pages"].items()}
+        layer["groups"] = groups
     return directory["layers"]
+
+
+def cloud_platforms() -> list[dict]:
+    """Keep every claim and matrix cell tied to the relevant provider's sources."""
+    providers = json.loads(OVERVIEW.with_name("cloud_platforms.json").read_text(encoding="utf-8"))
+    number = 0
+    for provider in providers:
+        refs = provider["sources"]
+        for source in refs.values():
+            number += 1
+            source.update(number=number, url=source_url(source["url"]))
+        if len(provider["cells"]) != 5 or any(key not in refs for cell in provider["cells"] for key in cell):
+            raise ValueError(provider["name"])
+        for cell in provider["technologies"].values():
+            if not cell["scope"] or not cell["refs"] or not set(cell["refs"]) <= refs.keys():
+                raise ValueError(provider["name"])
+    return providers
 
 
 def week_dates(week: str) -> tuple[date, date]:

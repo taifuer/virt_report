@@ -7,16 +7,16 @@
   <title>VFIO 设备热迁移 - virt-report</title>
   <meta name="description" content="以 AMD SR-IOV GPU 为例，追踪 QEMU、Linux VFIO 和 GIM 如何迁移客户机内存、VF 显存与硬件状态，比较设备预拷贝、环形缓冲区和 multifd 的作用。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/vfio-migration-lab.css?v=1b35da490c57"><link rel="canonical" href="https://virt.taifua.com/mechanisms/vfio-device-migration.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/vfio-device-migration.html"><meta property="og:title" content="VFIO 设备热迁移 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="以 AMD SR-IOV GPU 为例，追踪 QEMU、Linux VFIO 和 GIM 如何迁移客户机内存、VF 显存与硬件状态，比较设备预拷贝、环形缓冲区和 multifd 的作用。"></head>
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/vfio-migration-lab.css?v=d197a6661dce"><link rel="canonical" href="https://virt.taifua.com/mechanisms/vfio-device-migration.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/vfio-device-migration.html"><meta property="og:title" content="VFIO 设备热迁移 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="以 AMD SR-IOV GPU 为例，追踪 QEMU、Linux VFIO 和 GIM 如何迁移客户机内存、VF 显存与硬件状态，比较设备预拷贝、环形缓冲区和 multifd 的作用。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -50,7 +62,7 @@
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a></li><li><a href="#evolution">二、VFIO 迁移接口的演变</a></li><li><a href="#states">三、QEMU 与内核的迁移流程</a><ol><li><a href="#precopy">1. 建立会话与运行中预拷贝</a></li><li><a href="#handoff">2. 停机与目的端恢复</a></li><li><a href="#failure">3. 运行中取消</a></li></ol></li><li><a href="#multifd">四、用 multifd 并行传输设备状态</a></li><li><a href="#amd-driver">五、AMD GPU 驱动的实现</a><ol><li><a href="#amd-driver-part-1">1. 从 PCI VF 进入 GIM</a></li><li><a href="#dma-dirty">2. 客户机 RAM 和显存的脏页跟踪</a></li><li><a href="#amd-driver-part-3">3. 从一轮预拷贝到最后一次导出</a></li><li><a href="#amd-driver-part-4">4. 显存与 QEMU 之间的环形缓冲区</a></li></ol></li><li><a href="#demo">六、单块 GPU VF 的迁移演示</a></li><li><a href="#summary">七、总结</a></li><li><a href="#sources">八、核心源码</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a></li><li><a href="#evolution">二、VFIO 迁移接口的演变</a></li><li><a href="#states">三、QEMU 与内核的迁移流程</a><ol><li><a href="#precopy">1. 建立会话与运行中预拷贝</a></li><li><a href="#handoff">2. 停机与目的端恢复</a></li><li><a href="#failure">3. 运行中取消</a></li></ol></li><li><a href="#multifd">四、设备状态的 MultiFD 并行传输</a></li><li><a href="#amd-driver">五、AMD GPU 驱动的实现</a><ol><li><a href="#amd-driver-part-1">1. 从 PCI VF 进入 GIM</a></li><li><a href="#dma-dirty">2. 客户机 RAM 和显存的脏页跟踪</a></li><li><a href="#amd-driver-part-3">3. 从一轮预拷贝到最后一次导出</a></li><li><a href="#amd-driver-part-4">4. 显存与 QEMU 之间的环形缓冲区</a></li></ol></li><li><a href="#demo">六、单块 GPU VF 的迁移演示</a></li><li><a href="#summary">七、总结</a></li><li><a href="#sources">八、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose"><span id="consistency" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="preface" class="mechanism-section">
@@ -108,9 +120,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看单块 GPU VF 从源端切换到目的端" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="单块 GPU VF 从源端切换到目的端">
-    <img src="../assets/vfio-migration-handoff.svg?v=1b35da490c57" width="920" height="746" alt="源端运行时可以同时传客户机 RAM 和设备数据；停机后，最终 DMA 脏页与剩余设备字节在目的端会合。" loading="lazy">
+    <img src="../assets/vfio-migration-handoff.svg?v=d197a6661dce" width="920" height="746" alt="源端运行时可以同时传客户机 RAM 和设备数据；停机后，最终 DMA 脏页与剩余设备字节在目的端会合。" loading="lazy">
   </div>
-  <figcaption>源端运行时可以同时传客户机 RAM 和设备数据；停机后，最终 DMA 脏页与剩余设备字节在目的端会合。 <a href="../assets/vfio-migration-handoff.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>源端运行时可以同时传客户机 RAM 和设备数据；停机后，最终 DMA 脏页与剩余设备字节在目的端会合。 <a href="../assets/vfio-migration-handoff.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>sequenceDiagram
     accTitle: 从运行中的 AMD GPU VF 到目的端恢复
     accDescr: 源端 QEMU 通过 Linux VFIO 将预拷贝和停止请求交给 AMD GIM。两台 QEMU 传输客户机 RAM 和 VF 状态；目的端在恢复显存与硬件状态后接管。图中呈现单块 VF 的成功路径。
@@ -138,7 +150,7 @@
 <p>如果在预拷贝期间取消，业务仍在源端。源 VF 结束保存会话，返回 <code>RUNNING</code>；目的端复位正在恢复的 VF，清理这次迁移的副本。成功切换后，新的计算结果和 DMA 写入发生在目的端，源端保持停止。</p>
 </section>
 <section id="multifd" class="mechanism-section">
-<h2><span class="mechanism-heading-number">四、</span>用 multifd 并行传输设备状态</h2>
+<h2><span class="mechanism-heading-number">四、</span>设备状态的 MultiFD 并行传输</h2>
 <p>单通道路径中，<code>vfio_save_complete_precopy()</code> 从源设备 FD 读到流结束，经主迁移通道发送。启用 VFIO multifd 后，QEMU 把停机导出交给工作线程：它读出设备数据，为每块编上序号，再把数据块放入 multifd 发送队列。对于显存较大或同时迁移多个设备的虚拟机，这段传输可能占去相当一部分停机时间。</p>
 <p>多个通道的到达顺序可以不同。假设同一 VF 的块 8 比块 7 先到，目的端 <code>vfio_multifd_load_state_buffer()</code> 按序号暂存块 8；加载线程取得块 7 后，才顺序把 7、8 写进驱动。增加通道可以提高传输吞吐，乱序块会占用目的端缓冲，驱动导出和导入也各有自己的速率。因此，调优时要同时看停机待传字节、通道吞吐和目的端加载耗时。</p>
 </section>
@@ -187,9 +199,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看显存和客户机内存的两条传输路径" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="显存和客户机内存的两条传输路径">
-    <img src="../assets/vfio-migration-consistency.svg?v=1b35da490c57" width="454" height="801" alt="显存经驱动环形缓冲区和 VFIO 数据 FD 传输；DMA 写脏的客户机内存由 QEMU 的 RAM 迁移发送。目的端用两条路径的数据恢复同一次计算。" loading="lazy">
+    <img src="../assets/vfio-migration-consistency.svg?v=d197a6661dce" width="454" height="801" alt="显存经驱动环形缓冲区和 VFIO 数据 FD 传输；DMA 写脏的客户机内存由 QEMU 的 RAM 迁移发送。目的端用两条路径的数据恢复同一次计算。" loading="lazy">
   </div>
-  <figcaption>显存经驱动环形缓冲区和 VFIO 数据 FD 传输；DMA 写脏的客户机内存由 QEMU 的 RAM 迁移发送。目的端用两条路径的数据恢复同一次计算。 <a href="../assets/vfio-migration-consistency.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>显存经驱动环形缓冲区和 VFIO 数据 FD 传输；DMA 写脏的客户机内存由 QEMU 的 RAM 迁移发送。目的端用两条路径的数据恢复同一次计算。 <a href="../assets/vfio-migration-consistency.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
     accTitle: AMD GPU VF 显存与客户机 RAM 的两条迁移路径
     accDescr: GPU 修改的客户机内存通过 IOMMU 脏页记录汇入 QEMU 的 RAM 迁移。VF 显存按 AMD 驱动的显存位图复制到源端环形缓冲区，经 VFIO 数据 FD 送到目的 QEMU，再由目的端环形缓冲区写回 VF 显存。两路数据和最终硬件状态共同组成恢复点。
@@ -278,7 +290,7 @@
 <p>评估停机时间时，先量停机边界还剩多少设备数据，再区分时间花在源 GPU 导出、跨主机传输还是目的 GPU 导入。设备预拷贝减少停机待传量，GIM 的环形缓冲区让本机复制与读写重叠，multifd 增加跨主机的传输并行度。这三项优化分别作用于不同环节。</p>
 </section>
 <section id="sources" class="mechanism-section">
-<h2><span class="mechanism-heading-number">八、</span>核心源码</h2>
+<h2><span class="mechanism-heading-number">八、</span>参考资料</h2>
 <ul>
 <li><a href="https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/hw/vfio/migration.c#L449">QEMU hw/vfio/migration.c：设备迁移会话、预拷贝与恢复</a></li>
 <li><a href="https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/hw/vfio/listener.c#L1184">QEMU hw/vfio/listener.c：把设备 DMA 脏页并入 RAM 迁移</a></li>
@@ -296,17 +308,16 @@
 </section>
 </div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#migration">热迁移</a><a href="../topics/migration/index.html">热迁移动态</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-23">2026-11-23</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=1b35da490c57" defer></script>
-<script src="../assets/vfio-migration-lab.js?v=1b35da490c57" defer></script></body>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
+<script src="../assets/vfio-migration-lab.js?v=d197a6661dce" defer></script></body>
 </html>

@@ -383,7 +383,7 @@ test('WRITE prepares payload before syscall and only status is device-writable',
     {from: 'buffer', to: 'storage', kind: 'data', label: '消费 4096 B payload'});
   assert.equal(frame(trace, 'write-used').state.usedLength, 1);
   assert.equal(trace.at(-1).state.userReturned, true);
-  assert.match(step(scene, 'return-to-user').detail, /不等于断电安全/);
+  assert.match(step(scene, 'return-to-user').detail, /易失缓存仍有断电丢失风险/);
   assert(scene.assumptions.some(value => /没有 FLUSH、FUA/.test(value)));
 });
 

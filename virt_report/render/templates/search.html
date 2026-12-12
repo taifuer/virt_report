@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_pagination.html" import pagination %}
 {% block title %}搜索 - virt-report{% endblock %}
-{% block description %}搜索虚拟化原理讲解、交互演示、论文、版本与规范，以及社区议题。{% endblock %}
+{% block description %}搜索虚拟化原理讲解、KVM Forum 演讲、业界周报、论文与社区议题。{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ root }}assets/search.css?v={{ search_asset_version }}">{% endblock %}
 {% block nav_home %}{% endblock %}
 {% block nav_search %}on{% endblock %}
@@ -19,10 +19,13 @@
 <article class="search-page">
   <header class="search-header">
     <h1>搜索</h1>
-    <p>按技术关键词查找原理讲解、交互演示、论文、版本与规范，以及社区报告中的点评。</p>
+    <p>查找原理讲解与演示、KVM Forum 演讲、业界周报和论文{% if not static_mode %}，以及社区报告中的议题{% endif %}。</p>
   </header>
 
-  {% if static_mode %}<p class="search-message" role="note">静态预览支持原理、演示、论文与版本搜索；社区议题搜索需要运行 virt-report Web 服务，也可浏览<a href="{{ root }}daily/index.html">日报</a>、<a href="{{ root }}weekly/index.html">周报</a>、<a href="{{ root }}monthly/index.html">月报</a>和<a href="{{ root }}topics.html">专题</a>。</p><noscript><p>静态搜索需要启用 JavaScript；也可直接浏览<a href="mechanisms.html">原理与演示目录</a>、<a href="conference-papers.html">论文</a>和<a href="versions.html">版本</a>。</p></noscript>{% endif %}
+  {% if static_mode %}
+  <p class="search-static-note" role="note">社区议题搜索需要运行 virt-report Web 服务。也可直接浏览<a href="{{ root }}topics.html">社区专题</a>。</p>
+  <noscript><p>静态搜索需要启用 JavaScript；也可浏览<a href="mechanisms.html">原理与演示目录</a>、<a href="kvm-forum.html">KVM Forum</a>、<a href="industry/index.html">业界周报</a>和<a href="conference-papers.html">论文清单</a>。</p></noscript>
+  {% endif %}
   <form class="search-form" action="{{ root }}search.html" method="get" role="search" data-search-form>
     <input type="hidden" name="per_page" value="{{ result.per_page }}">
     <div class="search-query-row">
@@ -36,40 +39,49 @@
     {% if not result.query %}
     <div class="search-examples" role="group" aria-label="搜索建议"><a href="search.html?q=热迁移">热迁移</a><a href="search.html?q=VFIO">VFIO</a><a href="search.html?q=virtio">virtio</a></div>
     {% endif %}
-    <p class="search-filter-label" id="community-filter-label"{% if static_mode %} hidden{% endif %}>社区议题筛选（不影响原理讲解与交互演示、论文及版本）</p>
+    <div class="search-filter-label"{% if static_mode %} hidden{% endif %}>
+      <span id="community-filter-label">社区议题筛选</span>
+      {% if has_editorial and result.total %}<a href="#search-results">查看 {{ result.total }} 条社区议题</a>{% endif %}
+    </div>
     <fieldset class="search-fieldset" aria-labelledby="community-filter-label"{% if static_mode %} disabled hidden{% endif %}>
     <div class="search-filters">
       <label><span>项目</span><select name="project"><option value="">全部</option>{% for key,label in result.projects %}<option value="{{ key }}"{% if result.project == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
       <label><span>类型</span><select name="category"><option value="">全部</option>{% for key,label in result.categories %}<option value="{{ key }}"{% if result.category == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
       <label><span>架构</span><select name="architecture"><option value="">全部</option>{% for key,label in result.architectures %}<option value="{{ key }}"{% if result.architecture == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
       <label><span>排序</span><select name="sort">{% for key,label in result.sorts %}<option value="{{ key }}"{% if result.sort == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-      {% if not static_mode and (result.query or result.project or result.category or result.architecture or result.sort != 'relevance') %}<a class="search-reset" href="{{ root }}search.html">清除</a>{% endif %}
+      {% if not static_mode and (result.project or result.category or result.architecture or result.sort|default('relevance') != 'relevance') %}<a class="search-reset" href="{{ root }}search.html{% if result.query %}?q={{ result.query|urlencode }}{% endif %}">重置筛选</a>{% endif %}
     </div>
     </fieldset>
   </form>
 
   <p class="search-message error" data-editorial-error role="alert"{% if not editorial.error %} hidden{% endif %}>{{ editorial.error }}</p>
   <div class="sr-only" data-editorial-status role="status" aria-live="polite"></div>
-  <div class="editorial-results" data-editorial-results data-static="{{ 'true' if static_mode else 'false' }}"{% if not editorial.query or editorial.error %} hidden{% endif %}>
-    {% for kind,label in [('articles','原理讲解'),('forum','KVM Forum 演讲解读'),('industry','业界周报'),('papers','相关论文'),('versions','版本与规范')] %}
-    <section data-editorial-kind="{{ kind }}" aria-labelledby="editorial-{{ kind }}">
-      <h2 id="editorial-{{ kind }}">{{ label }} <span data-editorial-count>{{ editorial[kind]|length }}</span></h2>
-      <p data-editorial-empty{% if editorial[kind] %} hidden{% endif %}>没有匹配的{{ label }}。</p>
-      {% set limited = kind != 'articles' %}
-      <div data-editorial-list>{% for item in editorial[kind][:5] if limited %}{{ editorial_card(item) }}{% endfor %}
-        {% if not limited %}{% for item in editorial[kind] %}{{ editorial_card(item) }}{% endfor %}{% endif %}
-        {% if limited and editorial[kind]|length > 5 %}<details class="editorial-more"><summary>其余 {{ editorial[kind]|length - 5 }} 条结果</summary>{% for item in editorial[kind][5:] %}{{ editorial_card(item) }}{% endfor %}</details>{% endif %}
+  <div class="editorial-results" data-editorial-results data-preview-count="{{ preview_count }}" data-static="{{ 'true' if static_mode else 'false' }}"{% if not has_editorial %} hidden{% endif %}>
+    {% for kind,label in sections.items() if static_mode or editorial[kind] %}
+    {% set items = editorial[kind] %}
+    <section data-editorial-kind="{{ kind }}" aria-labelledby="editorial-{{ kind }}"{% if not items %} hidden{% endif %}>
+      <h2 id="editorial-{{ kind }}">{{ label }} <span data-editorial-count>{{ items|length }}</span></h2>
+      <div data-editorial-list>
+        {% for item in items[:preview_count] %}{{ editorial_card(item) }}{% endfor %}
+        {% if items|length > preview_count %}
+        <details class="editorial-more">
+          <summary>其余 {{ items|length - preview_count }} 条结果</summary>
+          {% for item in items[preview_count:] %}{{ editorial_card(item) }}{% endfor %}
+        </details>
+        {% endif %}
       </div>
     </section>
     {% endfor %}
   </div>
 
-  {% if not static_mode %}<h2 class="search-community-title">社区议题</h2>{% endif %}
   {% if static_mode %}
-  {% elif result.error %}{% if not editorial.error %}<div class="search-message error" role="alert">{{ result.error }}</div>{% endif %}
+    <p class="search-empty" data-search-empty hidden>没有找到相关内容，请尝试其他关键词。</p>
+  {% elif result.error %}
+    {% if not editorial.error %}<div class="search-message error" role="alert">社区议题：{{ result.error }}</div>{% endif %}
   {% elif result.query %}
+    {% if result.total or result.project or result.category or result.architecture %}
     <div class="search-result-head paginated-list" id="search-results">
-      <div><strong>{{ result.total }}</strong> 个相关议题</div>
+      <h2>社区议题 <span>{{ result.total }}</span></h2>
       {% if result.expansions %}<small>同时匹配 {{ result.expansions|join('、') }}</small>{% endif %}
     </div>
     {% if result['items'] %}<div class="search-results">
@@ -89,7 +101,10 @@
       </article>{% endfor %}
     </div>
     {{ pagination(namespace='search', page=result.page, pages=result.pages, per_page=result.per_page, prev_url=result.prev_url, next_url=result.next_url, server=true, anchor='search-results', label='搜索分页') }}
-    {% else %}<div class="search-empty"><h2>没有找到相关议题</h2><p>可以减少筛选条件，或改用原始英文技术名搜索。</p></div>{% endif %}
+    {% else %}<p class="search-empty">没有符合筛选条件的社区议题。</p>{% endif %}
+    {% elif not has_editorial %}
+    <p class="search-empty">没有找到相关内容，请尝试其他关键词。</p>
+    {% endif %}
   {% else %}
     {% if result.index.refreshed_at %}
     <p class="search-index-time">已收录 {{ result.index.document_count }} 个去重议题 · 索引更新于 {{ result.index.refreshed_at[:10] }}</p>

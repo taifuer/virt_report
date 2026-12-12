@@ -14,27 +14,24 @@ def _section(page: str, section: str) -> str:
     ).group(1)
 
 
-def test_upgrade_category_lists_qemu_and_kvm_without_using_cpr_as_an_overview():
+def test_upgrade_category_lists_qemu_and_kvm_with_one_integrated_overview():
     topic = mechanisms.get_topic("live-upgrade")
-    assert topic["overview"] == "live-upgrade-overview"
-    assert topic["overview_article"]["slug"] == "live-upgrade-overview"
+    assert topic["overview"] == "qemu-cpr-transfer"
+    assert topic["overview_article"]["slug"] == "qemu-cpr-transfer"
     assert [article["slug"] for article in topic["detail_articles"]] == [
-        "qemu-cpr-transfer", "kvm-live-upgrade",
+        "kvm-live-upgrade",
     ]
-    # Keep the old article address working without using it as the category entry.
+    # The former category and overview both reach the integrated article.
     assert mechanisms.get_redirect("live-upgrade")["target"] == "qemu-cpr-transfer"
     directory = render.render_mechanisms_html(Config())
     category = _section(directory, "live-upgrade")
     heading = re.search(r"<h3[^>]*>(.*?)</h3>", category, re.S).group(1)
-    assert 'href="mechanisms/live-upgrade-overview.html"' in heading
+    assert 'href="mechanisms/qemu-cpr-transfer.html"' in heading
     assert "热升级" in heading
     assert "KVM 热补丁与宿主内核交接" not in category
-    for title, slug in (
-        ("QEMU 热升级：CPR 的资源交接与状态恢复", "qemu-cpr-transfer"),
-        ("KVM 热升级：Orthus 与 Dual KVM", "kvm-live-upgrade"),
-    ):
-        assert f'href="mechanisms/{slug}.html"' in category
-        assert title in category
+    assert category.count('href="mechanisms/qemu-cpr-transfer.html"') == 1
+    assert 'href="mechanisms/kvm-live-upgrade.html"' in category
+    assert "KVM 热升级：Orthus 与 Dual KVM" in category
 
 
 def test_orthus_uses_publication_evidence_and_retains_cpr_cross_links():

@@ -129,9 +129,7 @@ def test_article_has_matching_toc_source_evidence_and_no_inline_scripts(slug, ar
     topic = mechanisms.get_topic(article["topic"])
     related = topic['title']
     assert f'{related}</a>' in page
-    for link in topic.get("related", []):
-        assert f'../{link["path"]}' in parsed.links
-        assert f'{link["label"]}</a>' in page
+    assert "mechanism-related" not in page
     assert "热迁移专题</a>" not in page
     assert page.index('id="preface"') < page.index('class="mechanism-baselines"')
     assert "该限定用于读清一条完整路径" not in page
@@ -175,15 +173,32 @@ def test_articles_cover_distinct_mechanisms_and_link_to_each_other():
 
 @pytest.mark.parametrize("slug", [article["slug"] for article in mechanisms.articles()
                                  if article["topic"] == "device-virtualization"])
-def test_device_article_related_navigation_does_not_reuse_migration_links(slug):
+def test_device_article_breadcrumb_links_to_io(slug):
     page = render.render_mechanisms_html(Config(), slug)
-    navigation = re.search(
-        r'<nav\b[^>]*\bclass="mechanism-related"[^>]*>(.*?)</nav>', page, re.DOTALL,
-    ).group(0)
+    navigation = page.split('class="mechanism-breadcrumb"', 1)[1].split("</div>", 1)[0]
     assert "设备与 I/O 虚拟化</a>" in navigation
     assert "../mechanisms.html#device-virtualization" in navigation
     assert "热迁移动态" not in navigation
     assert "topics/migration" not in navigation
+
+
+@pytest.mark.parametrize("slug, diagram, examples, source", [
+    ("resource-overcommit", "kvm-halt-wakeup",
+     {"quota": "cpu.max", "mwait": "need_resched", "diagnosis": "throttled_usec"},
+     "coach-asplos25.pdf"),
+    ("microvm-sandbox", "linux-cow-mappings",
+     {"snapshot-api": "/snapshot/load", "uffd": "UFFDIO_COPY", "measurement": "p99"},
+     "REAP_ASPLOS21.pdf"),
+])
+def test_practical_articles_link_examples_and_supporting_material(slug, diagram, examples, source):
+    page = render.render_mechanisms_html(Config(), slug)
+    toc, body = page.split('<div class="mechanism-prose">', 1)
+    for anchor, term in examples.items():
+        assert f'href="#{anchor}"' in toc
+        section = body.split(f'<h3 id="{anchor}">', 1)[1]
+        assert term in section.split("<h3", 1)[0].split("</section>", 1)[0]
+    assert f'data-diagram="{diagram}"' in body
+    assert source in body.split('<section id="sources"', 1)[1]
 
 
 def test_multifd_article_connects_to_existing_migration_articles():
@@ -233,9 +248,9 @@ def test_memory_and_interrupt_articles_connect_to_existing_paths():
                          "instance_finalize", "realized_set_allowed"]),
     ("qemu-vm-startup", ["KVM_CREATE_VCPU", "0xfffffff0", "KVM_MP_STATE_UNINITIALIZED",
                          "cpu_can_run", "prelaunch", "INIT / SIPI"]),
-    ("libvirt-rpc", ["remote_nonnull_domain", "virDomainObj", "0x20008086",
+    ("libvirt-internals", ["remote_nonnull_domain", "virDomainObj", "0x20008086",
                      "length=56", "length=60", "serial=42", "REPLY / ERROR"]),
-    ("qemu-pcie-hotplug", ["pending_deleted_expires_ms", "DEVICE_DELETED", "PDS", "PDC",
+    ("hotplug", ["pending_deleted_expires_ms", "DEVICE_DELETED", "PDS", "PDC",
                            "unplug_request", "Slot Control", "netdev_del"]),
     ("libvirt-domain-start", ["VIR_ASYNC_JOB_START", "virDomainObj", "virCommand",
                               "virCommandHandshakeNotify", "qemuProcessHandleResume",
@@ -264,28 +279,13 @@ def test_articles_expose_key_structures_and_operations(slug, markers):
         assert marker in page
 
 
-@pytest.mark.parametrize("slug", [article["slug"] for article in mechanisms.articles()
-                                 if article["topic"] == "migration"])
-def test_article_related_content_keeps_only_two_migration_links(slug):
-    page = render.render_mechanisms_html(Config(), slug)
-    matched = re.search(
-        r'<nav\b[^>]*\bclass="mechanism-related"[^>]*>(.*?)</nav>',
-        page, re.DOTALL,
-    )
-    assert matched is not None
-    navigation = matched.group(0)
-    content = matched.group(1)
-    assert 'aria-label="相关内容"' in navigation
-    assert re.match(r'\s*<a\b', content)
-    parsed = PageParser()
-    parsed.feed(navigation)
-    assert parsed.links == [
-        "../mechanisms.html#migration",
-        "../topics/migration/index.html",
-    ]
-    assert re.findall(r'<a\b[^>]*>([^<]+)</a>', navigation) == ["热迁移", "热迁移动态"]
-    for removed in ("相关版本", "会议研究", "全部原理文章"):
-        assert removed not in navigation
+@pytest.mark.parametrize("article", mechanisms.articles(), ids=lambda item: item["slug"])
+def test_article_has_one_topic_link_and_no_editorial_footer(article):
+    page = render.render_mechanisms_html(Config(), article["slug"])
+    body = page.split('<article class="mechanism-article">', 1)[1].split("</article>", 1)[0]
+    assert f'mechanisms.html#{article["topic"]}"' in body.split("</header>", 1)[0]
+    assert "mechanism-related" not in body
+    assert "mechanism-review" not in body
 
 
 def test_catalogue_has_one_title_link_per_article_without_redundant_cta():
@@ -333,7 +333,7 @@ def test_catalogue_about_and_export_work_without_database_and_preserve_reports(t
     ("/mechanisms/qemu-memory-migration.html", 200, "QEMU 热迁移流程"),
     ("/mechanisms/qemu-migration-stream.html", 200, "QEMU 迁移流格式与状态恢复"),
     ("/mechanisms/qemu-multifd.html", 200, "QEMU MultiFD 并行迁移"),
-    ("/mechanisms/network-io.html", 200, "虚拟网卡收发流程"),
+    ("/mechanisms/network-io.html", 200, "virtio-net 报文收发与完成通知"),
     ("/mechanisms/qemu-vhost-net.html", 200, "virtio-net 的后端处理：vhost-net 与 vhost-user"),
     ("/mechanisms/kvm-dirty-ring.html", 200, "KVM 脏页日志：位图与 Dirty Ring"),
     ("/mechanisms/qemu-postcopy.html", 404, ""),
@@ -342,16 +342,15 @@ def test_catalogue_about_and_export_work_without_database_and_preserve_reports(t
     ("/mechanisms/kvm-ept-fault.html", 200, "KVM 内存映射与 EPT 缺页处理"),
     ("/mechanisms/interrupt-virtualization.html", 200, "中断虚拟化"),
     ("/mechanisms/qemu-qom-device.html", 200, "QEMU 对象模型与设备初始化"),
-    ("/mechanisms/qemu-vm-startup.html", 200, "QEMU 虚拟机启动"),
+    ("/mechanisms/qemu-vm-startup.html", 200, "QEMU 虚拟机初始化与固件引导"),
     ("/mechanisms/kvm-vm-creation.html", 200, "KVM 虚拟机创建"),
     ("/mechanisms/linux-boot.html", 200, "Linux 系统启动"),
-    ("/mechanisms/live-upgrade-overview.html", 200, "虚拟机热升级"),
-    ("/mechanisms/libvirt-rpc.html", 200, "Libvirt RPC 的编码与调用分发"),
-    ("/mechanisms/libvirt-domain-start.html", 200, "虚拟机启动：从 Libvirt 到客户机引导"),
-    ("/mechanisms/qemu-pcie-hotplug.html", 200, "QEMU PCIe 设备热插拔与异步移除"),
-    ("/mechanisms/qemu-cpr-transfer.html", 200, "QEMU 热升级：CPR 的资源交接与状态恢复"),
+    ("/mechanisms/libvirt-internals.html", 200, "libvirt 架构与请求处理"),
+    ("/mechanisms/libvirt-domain-start.html", 200, "libvirt 启动虚拟机的管理流程"),
+    ("/mechanisms/hotplug.html", 200, "虚拟机热插拔：资源管理与 PCIe 设备的增删"),
+    ("/mechanisms/qemu-cpr-transfer.html", 200, "虚拟机热升级：QEMU 进程替换与设备交接"),
     ("/mechanisms/qemu-memory-region.html", 200, "QEMU 内存初始化与地址空间管理"),
-    ("/mechanisms/qemu-virtio-blk.html", 200, "虚拟磁盘读写流程"),
+    ("/mechanisms/qemu-virtio-blk.html", 200, "virtio-blk 请求处理与数据持久化"),
     ("/mechanisms/qemu-aio-iothread.html", 200, "QEMU AioContext、协程与 IOThread"),
     ("/mechanisms/kvm-vcpu-halt.html", 200, "KVM vCPU 的阻塞、轮询与唤醒"),
     ("/mechanisms/kvm-hugepages.html", 200, "KVM 大页映射的建立、拆分与恢复"),

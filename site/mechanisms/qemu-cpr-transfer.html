@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>QEMU 热升级：CPR 的资源交接与状态恢复 - virt-report</title>
-  <meta name="description" content="分析 cpr-transfer 如何保留共享 RAM、传递宿主资源并恢复 CPU 和设备状态，区分资源准备、停机与执行接管。">
+  <title>虚拟机热升级：QEMU 进程替换与设备交接 - virt-report</title>
+  <meta name="description" content="区分 QEMU 进程替换和 KVM 实现升级，沿 CPR-transfer 跟踪内存、文件描述符、设备和执行权的交接。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=1b35da490c57">
-<link rel="canonical" href="https://virt.taifua.com/mechanisms/qemu-cpr-transfer.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/qemu-cpr-transfer.html"><meta property="og:title" content="QEMU 热升级：CPR 的资源交接与状态恢复 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="分析 cpr-transfer 如何保留共享 RAM、传递宿主资源并恢复 CPU 和设备状态，区分资源准备、停机与执行接管。"></head>
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
+<link rel="canonical" href="https://virt.taifua.com/mechanisms/qemu-cpr-transfer.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/qemu-cpr-transfer.html"><meta property="og:title" content="虚拟机热升级：QEMU 进程替换与设备交接 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="区分 QEMU 进程替换和 KVM 实现升级，沿 CPR-transfer 跟踪内存、文件描述符、设备和执行权的交接。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -44,28 +56,73 @@
   <main id="main"><div class="wrap"><article class="mechanism-article">
   <header class="mechanism-header">
     <div class="mechanism-breadcrumb"><a href="../mechanisms.html">原理</a><span aria-hidden="true">/</span><a href="../mechanisms.html#live-upgrade">热升级</a></div>
-    <h1>QEMU 热升级：CPR 的资源交接与状态恢复</h1>
+    <h1>虚拟机热升级：QEMU 进程替换与设备交接</h1>
     <p class="mechanism-authorship">本文由 OpenAI Codex (GPT-6-Astra) 辅助编写。</p>
   </header>
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#history">从 cpr-reboot 到 cpr-transfer</a></li></ol></li><li><a href="#principle">二、共享 RAM，重建对象并恢复执行状态</a></li><li><a href="#channels">三、先传 CPR 资源，再连接主状态通道</a></li><li><a href="#handoff">四、停止旧 vCPU，再让新进程接管</a></li><li><a href="#structures">五、描述符清单与共享内存</a></li><li><a href="#example">六、双进程示例：观察资源交接与客户机连续执行</a></li><li><a href="#boundaries">七、兼容性、停机时间与失败边界</a></li><li><a href="#evolution">八、不同 CPR 模式的资源交接</a></li><li><a href="#summary">九、总结</a></li><li><a href="#implementation">十、源码与资料：资源清单和状态交接</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#history">从 cpr-reboot 到 cpr-transfer</a></li></ol></li><li><a href="#scope">二、QEMU、KVM 与 VFIO 的升级范围</a></li><li><a href="#evolution">三、CPR 模式与资源交接</a></li><li><a href="#principle">四、共享内存与执行状态恢复</a></li><li><a href="#channels">五、CPR 资源通道与主迁移通道</a></li><li><a href="#handoff">六、vCPU 停止与执行权交接</a></li><li><a href="#structures">七、文件描述符与共享内存</a></li><li><a href="#example">八、双进程热升级示例</a></li><li><a href="#vfio">九、直通设备的 DMA 与中断交接</a></li><li><a href="#boundaries">十、兼容性、停机与故障恢复</a></li><li><a href="#summary">十一、总结</a></li><li><a href="#implementation">十二、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose">
 <section id="preface" class="mechanism-section">
   <h2><span class="mechanism-heading-number">一、</span>序言</h2>
-  <p>更新 QEMU 二进制后，已经运行的虚拟机仍由旧进程维护。要让新版本接管，需要保留客户机内存，交接 CPU 和设备状态，并重新连接相关宿主资源。QEMU 的 CheckPoint and Restart（CPR）为同一宿主机上的进程替换提供了几种迁移模式。</p>
+  <p>虚拟机热升级是在同一台宿主上替换运行虚拟机的软件，保留客户机的执行进度。以修复 QEMU 的设备模型为例，安装软件包后，已有虚拟机仍在旧进程中运行。新程序要接手这些虚拟机，就要取得它们的内存、处理器状态和设备连接。QEMU 为此提供了检查点与重启机制（Checkpoint and Restart，CPR）。</p>
   <p>本文重点分析 <code>cpr-transfer</code>：旧、新 QEMU 进程短暂并存，内存在原共享后端中保留，文件描述符通过 Unix socket 传递，CPU 与设备状态通过主迁移通道恢复。客户机在交接期间暂停，随后从原执行进度继续；共享 RAM 减少了停机窗口中的内存搬运。</p>
-  <p>本文的 QEMU 10.2 CPR-transfer 处理用户态进程替换，宿主内核继续运行。连同 KVM 实现一起升级的同机方案见<a href="kvm-live-upgrade.html">KVM 热升级：Orthus 与 Dual KVM</a>：它增加新旧 KVM 共存和逐台接管机制，两种路径都需要协调状态兼容与单一执行权。</p>
   <h3 id="history">从 cpr-reboot 到 cpr-transfer</h3>
   <p>普通保存恢复也能保持客户机执行位置，但暂停后写出全部 RAM、再读入新进程时，停顿会随内存复制量增长。同机升级利用共享后端保留 RAM，把这部分工作从交接路径中移除；剩余的对象创建、设备恢复与兼容性检查仍需完成。</p>
   <p><a href="https://github.com/qemu/qemu/commit/a87e64519b027c9b36d9badbd73b13f6475dfb3d">2023 年的 cpr-reboot 实现</a> 提供保存状态、退出旧 QEMU、再启动新进程的路径。<a href="https://github.com/qemu/qemu/commit/624e6e654e110d04efd22fe7bb494010c12765f0">2025 年的 cpr-transfer 实现</a> 增加并存进程间的 fd 交接，让共享资源可以在旧进程退出前交给新进程。<a href="https://github.com/qemu/qemu/commit/a3eae205c601dd491d2e83fa9ff0d15fce7236b5">cpr-exec</a> 则使用 exec 替换当前进程映像。</p>
 <p class="mechanism-baselines">源码版本：<a href="https://github.com/qemu/qemu/tree/698104725efad4b29079d857dfdebbd804e34c99" target="_blank" rel="noopener noreferrer" title="commit 698104725efad4b29079d857dfdebbd804e34c99">QEMU 10.2.0</a>。</p></section>
 
+<span id="qemu" class="mechanism-topic-alias" aria-hidden="true"></span>
+<span id="kvm" class="mechanism-topic-alias" aria-hidden="true"></span>
+<section id="scope" class="mechanism-section">
+  <h2><span class="mechanism-heading-number">二、</span>QEMU、KVM 与 VFIO 的升级范围</h2>
+  <table><thead><tr><th>关注对象</th><th>替换或保留的内容</th><th>典型路径</th></tr></thead><tbody>
+    <tr><td>QEMU 进程替换</td><td>替换用户态 QEMU；宿主 KVM 实现继续运行，新进程重建 VM/vCPU 对象</td><td>CPR-transfer 在同机进程之间共享 RAM、交接资源 fd，再恢复 CPU 和设备状态</td></tr>
+    <tr><td><a href="kvm-live-upgrade.html">KVM 热升级</a></td><td>替换承载客户机执行的 KVM 实现，接管内核对象及运行状态</td><td>Orthus 通过 Dual KVM 让两个版本共存，按虚拟机交接执行状态</td></tr>
+    <tr><td>VFIO 设备连续性</td><td>在 VMM 升级期间保留直通设备及 DMA、IOMMU、中断关联</td><td>设备 fd 和映射保留、通知解绑与重绑，或设备支持的停止与恢复协议</td></tr>
+  </tbody></table>
+  <p>VFIO 在这里负责把同一台物理设备交给新的执行环境。替换厂商驱动或设备固件是另一项操作，取决于设备支持的更新和复位方式。</p>
+  <figure class="mechanism-diagram" data-diagram="live-upgrade-handoff" data-mechanism-view="diagram">
+  <div class="mechanism-view-heading">
+    <span data-mechanism-title>执行权与资源的交接</span>
+    <button type="button" data-mechanism-expand aria-label="放大查看执行权与资源的交接" hidden>放大查看</button>
+  </div>
+  <div class="mechanism-diagram-scroll" role="region" aria-label="执行权与资源的交接">
+    <img src="../assets/live-upgrade-handoff.svg?v=d197a6661dce" width="1080" height="171" alt="切换时旧实例停止执行，新实例接管客户机状态及必要资源；确认成功后再释放旧对象。资源保留和失败恢复能力由具体方案决定。" loading="lazy">
+  </div>
+  <figcaption>切换时旧实例停止执行，新实例接管客户机状态及必要资源；确认成功后再释放旧对象。资源保留和失败恢复能力由具体方案决定。 <a href="../assets/live-upgrade-handoff.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart LR
+  accTitle: 热升级中的执行权与资源交接
+  accDescr: 旧实例运行时准备新实现。切换窗口内停止旧 vCPU，按后端协议处理在途 I/O，交接 CPU、设备和通知状态，并保留或转交 RAM 与设备资源。新实例完成接管后恢复客户机，确认成功后清理旧对象。具体资源保留和失败恢复能力由升级方案决定。
+  A[&#34;准备新实现&lt;br/&gt;旧实例继续运行&#34;] --&gt; B[&#34;冻结旧实例&lt;br/&gt;停止 vCPU、收尾 I/O&#34;]
+  B --&gt; C[&#34;交接状态&lt;br/&gt;转交或保留资源&#34;]
+  C --&gt; D[&#34;新实例接管并运行&lt;br/&gt;旧实例保持停止&#34;]
+  D --&gt; E[&#34;确认成功&lt;br/&gt;清理旧对象&#34;]
+  R[&#34;保留或转交的资源&lt;br/&gt;RAM、设备句柄、DMA 映射&#34;] -.-&gt; C
+  classDef prep fill:#e4f1ed,stroke:#78a399,color:#163c38;
+  classDef switch fill:#edf3fa,stroke:#7897b3,color:#243d53;
+  classDef run fill:#fff4db,stroke:#b89a55,color:#59491e;
+  class A,R prep;
+  class B,C switch;
+  class D,E run;
+</code></pre></details>
+</figure>
+</section>
+
+<section id="evolution" class="mechanism-section">
+  <h2><span class="mechanism-heading-number">三、</span>CPR 模式与资源交接</h2>
+  <table><thead><tr><th scope="col">模式</th><th scope="col">进程与资源交接</th><th scope="col">主要取舍</th></tr></thead><tbody>
+    <tr><td>cpr-reboot</td><td>保存状态后退出，另行启动；RAM 可共享保留或写入状态文件</td><td>步骤清晰，但新进程准备通常落入停机窗口；跨宿主重启保留 RAM 需要持久化内存后端等条件</td></tr>
+    <tr><td>cpr-transfer</td><td>两个进程短暂并存，通过 Unix socket 传 fd 和主通道交状态</td><td>可提前准备目标资源，需要协调监听顺序与唯一执行权</td></tr>
+    <tr><td>cpr-exec</td><td>保留 PID，通过 exec 启动新程序；CPR 清单写入 memfd 并跨 exec 保留 fd</td><td>省去两个并存进程的 CPR socket，状态主通道需要支持先写后读；exec 后的恢复失败不能靠旧进程继续运行</td></tr>
+  </tbody></table>
+</section>
+
 <span id="state" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="principle" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">二、</span>共享 RAM，重建对象并恢复执行状态</h2>
+  <h2><span class="mechanism-heading-number">四、</span>共享内存与执行状态恢复</h2>
   <p>跨主机热迁移需要把内存内容送到另一台机器。CPR-transfer 的两个进程位于同一宿主，可以映射同一个共享内存后端。迁移前后的 GPA 布局保持兼容，新进程的 HVA 可以改变；QEMU 的用户态对象和 KVM 虚拟机则重新建立，再加载原有的执行状态。</p>
   <figure class="mechanism-diagram" data-diagram="cpr-state-ownership" data-mechanism-view="diagram">
   <div class="mechanism-view-heading">
@@ -73,9 +130,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看CPR-transfer 的资源与状态交接" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="CPR-transfer 的资源与状态交接">
-    <img src="../assets/cpr-state-ownership.svg?v=1b35da490c57" width="896" height="754" alt="两个进程映射同一共享 RAM 后端，分别拥有自己的 QEMU 对象和 KVM 虚拟机。CPR 通道传送已登记资源的描述符，主通道传送执行状态；客户机执行权只交给一端。" loading="lazy">
+    <img src="../assets/cpr-state-ownership.svg?v=d197a6661dce" width="896" height="754" alt="两个进程映射同一共享 RAM 后端，分别拥有自己的 QEMU 对象和 KVM 虚拟机。CPR 通道传送已登记资源的描述符，主通道传送执行状态；客户机执行权只交给一端。" loading="lazy">
   </div>
-  <figcaption>两个进程映射同一共享 RAM 后端，分别拥有自己的 QEMU 对象和 KVM 虚拟机。CPR 通道传送已登记资源的描述符，主通道传送执行状态；客户机执行权只交给一端。 <a href="../assets/cpr-state-ownership.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>两个进程映射同一共享 RAM 后端，分别拥有自己的 QEMU 对象和 KVM 虚拟机。CPR 通道传送已登记资源的描述符，主通道传送执行状态；客户机执行权只交给一端。 <a href="../assets/cpr-state-ownership.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
   accTitle: CPR-transfer 的资源与状态交接
   accDescr: 旧进程和新进程分别创建 QEMU 对象、KVM VM 和 vCPU。CPR 通道把 name 与 id 对应的 fd 交给新进程，两个不同的 fd 和 HVA 可以引用同一共享 RAM。主迁移通道恢复 CPU 和设备状态，客户机执行不能同时在两端进行。
@@ -122,7 +179,7 @@
 </section>
 
 <section id="channels" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">三、</span>先传 CPR 资源，再连接主状态通道</h2>
+  <h2><span class="mechanism-heading-number">五、</span>CPR 资源通道与主迁移通道</h2>
   <p>目标 QEMU 通过两项 <code>-incoming</code> 配置接收 main 与 cpr 通道。CPR 通道需要支持 SCM_RIGHTS，通常是 Unix domain socket；普通 TCP 连接只能传字节，无法代替它传递宿主 fd。main 通道继续使用迁移状态格式，并不承担共享 RAM 的完整复制。</p>
   <table><thead><tr><th scope="col">通道</th><th scope="col">内容</th><th scope="col">接收时机</th></tr></thead><tbody>
     <tr><td>cpr</td><td>magic <code>0x51435052</code>（QCPR）、版本 1、CprState 与 fd 附带数据</td><td>目标创建机器对象后、创建设备和打开 monitor 之前</td></tr>
@@ -135,16 +192,16 @@
 
 <span id="process" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="handoff" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">四、</span>停止旧 vCPU，再让新进程接管</h2>
+  <h2><span class="mechanism-heading-number">六、</span>vCPU 停止与执行权交接</h2>
   <figure class="mechanism-diagram" data-diagram="cpr-transfer-sequence" data-mechanism-view="diagram">
   <div class="mechanism-view-heading">
     <span data-mechanism-title>CPR-transfer 的准备、停机与恢复</span>
     <button type="button" data-mechanism-expand aria-label="放大查看CPR-transfer 的准备、停机与恢复" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="CPR-transfer 的准备、停机与恢复">
-    <img src="../assets/cpr-transfer-sequence.svg?v=1b35da490c57" width="917" height="1424" alt="源端先发送 fd 清单，目标据此准备资源；目标监听 main 后关闭 CPR 通道。源端随后建立 main 并停止客户机，发送执行状态，目标恢复完成后才运行客户机。" loading="lazy">
+    <img src="../assets/cpr-transfer-sequence.svg?v=d197a6661dce" width="917" height="1424" alt="源端先发送 fd 清单，目标据此准备资源；目标监听 main 后关闭 CPR 通道。源端随后建立 main 并停止客户机，发送执行状态，目标恢复完成后才运行客户机。" loading="lazy">
   </div>
-  <figcaption>源端先发送 fd 清单，目标据此准备资源；目标监听 main 后关闭 CPR 通道。源端随后建立 main 并停止客户机，发送执行状态，目标恢复完成后才运行客户机。 <a href="../assets/cpr-transfer-sequence.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>源端先发送 fd 清单，目标据此准备资源；目标监听 main 后关闭 CPR 通道。源端随后建立 main 并停止客户机，发送执行状态，目标恢复完成后才运行客户机。 <a href="../assets/cpr-transfer-sequence.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>sequenceDiagram
   accTitle: CPR-transfer 的准备、停机与恢复
   accDescr: 新 QEMU 在创建设备和打开 monitor 前等待 CPR 通道。旧 QEMU 先发送描述符清单，目标准备资源并监听主通道后关闭 CPR 通道。旧端收到 HUP 才连接主通道，再停止客户机、发送状态。目标恢复完成后接管执行，旧端保持 postmigrate。
@@ -181,7 +238,7 @@
 </section>
 
 <section id="structures" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">五、</span>描述符清单与共享内存</h2>
+  <h2><span class="mechanism-heading-number">七、</span>文件描述符与共享内存</h2>
   <p><code>CprState</code> 保存 <code>fds</code> 链表和 VFIO 设备交接信息。每个 <code>CprFd</code> 用一组稳定标识说明该 fd 属于什么资源；后端初始化时调用 <code>cpr_find_fd(name, id)</code>，找到已经接收的 fd 就复用，未找到时才走常规创建路径。</p>
   <table><thead><tr><th scope="col">字段</th><th scope="col">含义</th><th scope="col">序列化方式</th></tr></thead><tbody>
     <tr><td><code>name</code></td><td>资源名称，例如内存后端的名称</td><td>由 namelen 指定长度的字节串</td></tr>
@@ -204,7 +261,7 @@ fd 17 与 fd 23 → 同一个共享 memfd 后端
 </section>
 
 <section id="example" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">六、</span>双进程示例：观察资源交接与客户机连续执行</h2>
+  <h2><span class="mechanism-heading-number">八、</span>双进程热升级示例</h2>
   <p>下面按 QEMU 10.2.0 的 CPR 示例组织一次最小交接：同一版本的两个 QEMU、512 MiB memfd 内存、一个 vCPU、两条 Unix 通道。客户机使用测试用内核与 initramfs，不挂载业务磁盘、不配置网络。initramfs 启动后在串口周期输出一个递增计数器，便于辨认恢复后的执行进度。命令与状态是教学示例，未在本文中执行；其中的内核、initramfs 和 QEMU 路径需要换成自己的测试文件。</p>
   <p>先在一个 shell 中创建独立运行目录，准备两个进程共用的机器参数。内核与 initramfs 必须相同；<code>ram0</code>、内存大小、CPU 型号和设备拓扑也保持一致。这里的共享内存来自 memfd，无需复用其他虚拟机的文件路径。</p>
   <pre><code>QEMU=/path/to/qemu-10.2.0/bin/qemu-system-x86_64
@@ -254,42 +311,39 @@ TARGET_PID=$!</code></pre>
   <p>确认目标正常后，给旧端发送 <code>{"execute":"quit"}</code> 清理旧进程。结束测试时再退出新端，确认两个 PID 均已退出后删除本次运行目录。若迁移失败，先按下一节核对双端状态与资源归属，保留日志；不要把旧端 <code>cont</code> 当作统一恢复步骤。使用不同 QEMU 版本前，还需要单独验证机器类型及设备迁移兼容性。</p>
 </section>
 
+<section id="vfio" class="mechanism-section">
+  <h2><span class="mechanism-heading-number">九、</span>直通设备的 DMA 与中断交接</h2>
+  <p>在示例配置上增加一块直通网卡，暂停 vCPU 后网卡仍可能向接收缓冲区写入数据。接管过程需要同时处理三种状态：</p>
+  <ul>
+    <li>内存与映射：支持 CPR 的 VFIO / IOMMUFD 路径保留设备和地址空间相关的文件描述符，让相同 IOVA 继续指向原先固定的内存页。</li>
+    <li>未送达的中断：旧进程解除通知与旧 KVM 的关联，新进程恢复中断路由，接手设备的完成通知。</li>
+    <li>已到达的中断：进入虚拟 LAPIC 的待处理中断属于 vCPU 的执行状态，随中断控制器状态恢复。</li>
+  </ul>
+  <p>同机升级可以继续使用原来的物理设备。跨机的<a href="vfio-device-migration.html">VFIO 设备热迁移</a>则要在目的端恢复设备内部状态。若升级涉及内核中的 KVM 实现，<a href="kvm-live-upgrade.html#device-handover">Orthus 的直通设备交接</a>还要协调两套 KVM 的设备连接。</p>
+</section>
+
 <span id="evaluation" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="boundaries" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">七、</span>兼容性、停机时间与失败边界</h2>
+  <h2><span class="mechanism-heading-number">十、</span>兼容性、停机与故障恢复</h2>
   <p>同机更新仍使用迁移兼容约定。新进程需要创建对应的机器、CPU 和设备配置，能够读取源端状态版本；资源名称和设备拓扑也要匹配。共享 RAM 解决了内存搬运问题，无法替不兼容的 VMState 或不同设备布局自动转换状态。</p>
-  <p>前面的最小示例没有直通设备。扩展到 VFIO / IOMMUFD 时，还要交接设备 fd、已固定页、中断 eventfd 和 DMA 关联。该版本的相应 CPR 路径会保留设备资源，调整旧 KVM 的中断连接，再在目标恢复路由；已进入旧 LAPIC 的待处理中断随 CPU 状态恢复。因此除了共享 RAM 与 VMState，还需逐项检查物理设备的资源和通知路径。地址与 DMA 对应关系见<a href="qemu-vfio-dma.html">VFIO 设备直通的 DMA 地址转换与隔离</a>。</p>
   <p>停机窗口从源端停止执行延续到目标客户机恢复，包括状态保存与加载、资源激活、寄存器同步和必要的线程调度。fd 预交接和一部分目标初始化在停机前完成。即使 RAM 数据没有复制，目标页表建立、KVM 映射恢复和后端重连仍可能带来成本，应分别测量准备时间、客户机停顿和恢复后的尾延迟。</p>
   <table><thead><tr><th scope="col">失败阶段</th><th scope="col">需要判断的事实</th><th scope="col">处理边界</th></tr></thead><tbody>
     <tr><td>资源预交接或 main 连接之前</td><td>旧客户机可能仍在运行；目标可能仅持有 fd 引用</td><td>分别检查虚机的实际运行状态、连接状况和目标端清理结果</td></tr>
     <tr><td>源端已停机、目标未确认接管</td><td>状态是否完整、块设备与中断连接处于哪一侧</td><td>保持源端暂停，核实哪一端持有完整的运行状态并独占后端，再决定从哪一端恢复</td></tr>
-    <tr><td>目标已执行客户机</td><td>共享内存和磁盘内容已由新执行流推进</td><td>旧进程不能直接 cont；否则会出现双端执行与并发写入</td></tr>
+    <tr><td>目标已执行客户机</td><td>共享内存和磁盘内容已由新执行流推进</td><td>新实例已修改共享 RAM 或磁盘时，回退到旧寄存器会使执行进度与数据错位。保留新实例的执行权</td></tr>
   </tbody></table>
   <p>本版本的 CPR-transfer 不与 postcopy、background-snapshot 或 COLO 组合，也不支持 memory-backend-epc。文档所述版本把更多 vhost 和字符设备 fd 的连续保留列为后续工作。是否可用应检查具体设备的 CPR 路径及迁移 blocker。</p>
 </section>
 
-<section id="evolution" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">八、</span>不同 CPR 模式的资源交接</h2>
-
-
-  <table><thead><tr><th scope="col">模式</th><th scope="col">进程与资源交接</th><th scope="col">主要取舍</th></tr></thead><tbody>
-    <tr><td>cpr-reboot</td><td>保存状态后退出，另行启动；RAM 可共享保留或写入状态文件</td><td>步骤清晰，但新进程准备通常落入停机窗口；跨宿主重启保留 RAM 需要持久化内存后端等条件</td></tr>
-    <tr><td>cpr-transfer</td><td>两个进程短暂并存，通过 Unix socket 传 fd 和主通道交状态</td><td>可提前准备目标资源，需要协调监听顺序与唯一执行权</td></tr>
-    <tr><td>cpr-exec</td><td>保留 PID，通过 exec 启动新程序；CPR 清单写入 memfd 并跨 exec 保留 fd</td><td>省去两个并存进程的 CPR socket，状态主通道需要支持先写后读；exec 后的恢复失败不能靠旧进程继续运行</td></tr>
-  </tbody></table>
-  <p>这些机制把“更新运行虚拟机的软件”拆成可检查的资源保留、状态恢复和执行切换。选择方案时，首先确定哪些资源能够保留、哪些必须重建，再评估状态兼容和失败恢复，最后才比较停机时长。</p>
-  <p><a href="kvm-live-upgrade.html#device-handover">Orthus 的直通设备交接</a>同样需要保留 DMA 映射与完成通知。共享 RAM 解决数据保留，设备连接和中断状态还需要各自的接管协议。</p>
-</section>
-
 <section id="summary" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">九、</span>总结</h2>
+  <h2><span class="mechanism-heading-number">十一、</span>总结</h2>
   <p>同机接管要同时保住 RAM 内容、可继承的资源句柄和可装载的 CPU、设备状态。旧进程退出、新进程拿到句柄、新实例恢复执行是三个时点；新实例开始修改共享 RAM 后，直接重启旧实例会让旧寄存器与新内存进度错位。</p>
 </section>
 
 <span id="reading" class="mechanism-topic-alias" aria-hidden="true"></span>
 <span id="sources" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="implementation" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">十、</span>源码与资料：资源清单和状态交接</h2>
+  <h2><span class="mechanism-heading-number">十二、</span>参考资料</h2>
   <ul>
     <li><a href="https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/docs/devel/migration/CPR.rst">QEMU CPR 开发文档：升级模式、配置条件与示例</a></li>
     <li><a href="https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/migration/cpr.c#L28-L95">QEMU CprFd：按名称和编号找回文件描述符</a></li>
@@ -301,21 +355,21 @@ TARGET_PID=$!</code></pre>
     <li><a href="https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/migration/ram.c#L228-L236">QEMU RAM 迁移：共享内存时跳过页面传输</a></li>
     <li><a href="https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/hw/vfio/cpr.c#L260-L293">QEMU VFIO CPR：移交中断状态并处理失败通知</a></li>
     <li><a href="https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/hw/vfio/cpr-iommufd.c#L198-L226">QEMU VFIO CPR：在 IOMMUFD 模式下复用设备资源</a></li>
+    <li><a href="https://doi.org/10.1145/3297858.3304034">Orthus（ASPLOS 2019）：同机更换 VMM 与设备交接</a></li>
     <li><a href="https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/migration/cpr-exec.c">QEMU cpr-exec：跨 exec 保留内存与描述符</a></li>
   </ul>
 </section></div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#live-upgrade">热升级</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-24">2026-11-24</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=1b35da490c57" defer></script>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
 </body>
 </html>

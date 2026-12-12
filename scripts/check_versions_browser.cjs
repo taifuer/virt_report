@@ -89,12 +89,12 @@ fs.mkdirSync(shots, {recursive: true});
     await assertVisible('virtio', 'qemu', '2020');
     assert.equal(await visible().count(), 3);
     await page.locator('[data-version-project]').selectOption('kvm');
-    assert.equal(await page.locator('[data-version-year]').inputValue(), '');
-    assert(!new URL(page.url()).searchParams.has('year'));
+    assert.equal(await page.locator('[data-version-topic]').inputValue(), '');
+    assert(!new URL(page.url()).searchParams.has('topic'));
+    assert.equal(await page.locator('[data-version-year]').inputValue(), '2020');
     await assertAvailableYears();
-    assert.equal(await visible().count(), 0);
-    assert.deepEqual(await yearOptions(), ['']);
-    assert(await page.locator('[data-version-empty]').isVisible());
+    assert(await visible().count() > 0);
+    assert(await page.locator('[data-version-empty]').isHidden());
 
     // Unsupported theme parameters must not filter backend software releases.
     await go('?project=spdk&topic=migration&view=detailed');
@@ -194,14 +194,21 @@ fs.mkdirSync(shots, {recursive: true});
       options => options.map(option => option.value)), ['', 'qemu', 'kvm', 'libvirt', 'virtio', 'dpdk', 'spdk']);
     assert.equal(await page.locator('[data-version-protocol]').count(), 0);
 
-    // Themes apply to the three curated projects and the cross-project view.
+    // Offer only themes with reviewed records for the selected software project.
+    for (const topic of ['vfio', 'virtio']) {
+      await go(`?project=dpdk&topic=${topic}&view=detailed`);
+      assert(await page.locator('label[for="version-topic"]').isVisible());
+      assert(await page.locator('[data-version-topic] option[value="migration"]').evaluate(option => option.disabled && option.hidden));
+      await assertVisible(topic, 'dpdk');
+      await assertAvailableYears();
+    }
     for (const project of ['all', 'qemu', 'kvm', 'libvirt']) {
       await go(`?project=${project}&topic=migration`);
       assert(await page.locator('label[for="version-topic"]').isVisible());
       assert.equal(await page.locator('[data-version-topic]').inputValue(), 'migration');
       await assertVisible('migration', project === 'all' ? '' : project);
     }
-    for (const project of ['virtio', 'dpdk', 'spdk']) {
+    for (const project of ['virtio', 'spdk']) {
       for (const viaUrl of [false, true]) {
         if (viaUrl) await go(`?project=${project}&year=2026&topic=migration`);
         else {
@@ -281,7 +288,8 @@ fs.mkdirSync(shots, {recursive: true});
         } else await assertVisible(topic);
       }
       await go('?project=dpdk&topic=migration&view=detailed');
-      assert(await page.locator('label[for="version-topic"]').isHidden());
+      assert(await page.locator('label[for="version-topic"]').isVisible());
+      assert.equal(await page.locator('[data-version-topic]').inputValue(), '');
       assert(await visible().count() > 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       await page.screenshot({path: path.join(shots, `dpdk-versions-${width}.png`)});

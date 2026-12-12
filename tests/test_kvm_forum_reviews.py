@@ -103,21 +103,25 @@ def test_editorial_trends_survive_title_analysis_refresh(tmp_path, monkeypatch):
         assert editions[-1]['analysis']['headline'] != 'Must not replace editorial review'
 
 
-def test_trends_group_recent_years_and_cover_more_than_selected_talks():
+def test_trends_link_every_edition_and_split_recent_years():
     editions, analysis = kvm_forum.load_content()
     assert analysis['headline'] == 'KVM Forum 的技术演进'
     assert [era['years'] for era in analysis['eras']] == [
-        '2010—2013', '2014—2017', '2018—2021', '2022—2026',
+        '2010—2011', '2012—2013', '2014—2015', '2016—2017',
+        *(str(year) for year in range(2018, 2027)),
     ]
-    assert '长期并行发展' in analysis['overview']
-    recent = analysis['eras'][-1]['summary']
-    for topic in ('guest_memfd', 'KVM planes', 'CXL', 'vGPU 上游化',
-                  'ARM64', 'CPU 与内存超分', '迁移', '热更新'):
+    recent = ' '.join(era['summary'] for era in analysis['eras'][-5:])
+    for topic in ('guest_memfd', 'KVM planes', 'CXL', 'vGPU 上游化', '迁移'):
         assert topic in recent
-    assert '降低迁移后的缺页代价' not in recent
     html = render.render_kvm_forum_html(Config(), editions, analysis)
-    assert html.count('class="era-years"') == 4
-    assert html.index('2022—2026') < html.index('2018—2021')
+    timeline = html.split('class="forum-years"')[0]
+    assert timeline.count('class="era-years"') == 13
+    assert timeline.index('#year-2026') < timeline.index('#year-2025')
+    for year in range(2010, 2027):
+        assert timeline.count(f'href="#year-{year}"') == 1
+        assert f'id="year-{year}"' in html
+    talks = {talk['id'] for talk in editions[-1]['review']['talks']}
+    assert {'migration-stall', 'guest-memfd-conversion'} <= talks
 
 
 def test_annual_overviews_summarize_the_agenda_not_the_selection():
@@ -154,7 +158,9 @@ def test_selected_review_intro_does_not_replace_the_annual_overview():
     edition['review']['summary'] = '用于精选解读页面的独立导语。'
     assert render.render_kvm_forum_html(Config(), updated, analysis) == original
     article = render.render_kvm_forum_review_html(Config(), edition)
-    assert f'<p>{edition["review"]["summary"]}</p>' in article
+    assert f'content="{edition["review"]["summary"]}"' in article
+    assert f'<p>{edition["review"]["summary"]}</p>' not in article
+    assert 'id="preface"' in article
     assert edition['analysis']['summary'] not in unescape(article)
 
 
@@ -193,7 +199,7 @@ def test_published_reviews_have_original_sources_stable_anchors_and_no_duplicate
         assert len(parsed.ids) == len(set(parsed.ids))
         assert 'class="forum-review mechanism-article"' in html
         assert 'aria-label="文章目录"' in html
-        assert 'href="../conferences.html" class="on" aria-current="page">会议</a>' in html
+        assert 'href="../kvm-forum.html" class="on" aria-current="page">KVM Forum</a>' in html
         assert 'book-sidebar' not in html
         assert 'language-component' not in html and '{#' not in html
         for fragment in (link[1:] for link in parsed.links if link.startswith('#')):

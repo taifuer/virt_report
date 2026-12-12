@@ -21,7 +21,7 @@
   <p>用户态先验证 API 版本，再查询所需的 <code>KVM_CAP_*</code>。API 版本号并不枚举全部功能，部分能力还需要通过 <code>KVM_ENABLE_CAP</code> 显式启用。调用返回值必须逐项检查，不能在某项初始化失败后继续运行半成品机器。</p>
 </section>
 <section id="memory" class="mechanism-section">
-  <h2>内存：分配后备，再登记 GPA 范围</h2>
+  <h2>内存分配与 GPA 区间注册</h2>
   <p>QEMU 先用匿名映射或文件映射取得 RAM 后备，构建客户机物理地址布局，再把可供 KVM 直接访问的区域登记成 memslot。<code>KVM_SET_USER_MEMORY_REGION</code> 的主要字段是槽号、起始 GPA、长度和 <code>userspace_addr</code>；新扩展接口还有额外的内存后备能力，本例使用普通用户态 RAM。</p>
   <table><thead><tr><th>字段或对象</th><th>示例</th><th>含义</th></tr></thead><tbody>
     <tr><td>slot</td><td>0</td><td>该 VM 内用于更新或删除这段区域的标识</td></tr>
@@ -29,11 +29,11 @@
     <tr><td>memory_size</td><td>0x200000（2 MiB）</td><td>后文最小实例使用的连续 RAM 长度</td></tr>
     <tr><td>userspace_addr</td><td>HVA_base</td><td>用户态 VMM 中对应后备映射的起点</td></tr>
   </tbody></table>
-  <p>访问 GPA <code>0x2000</code> 时，KVM 可由槽定位到 <code>HVA_base + 0x2000</code>，再取得后备页建立 EPT/NPT。注册 memslot 不是一次性分配全部物理页，也不表示二级页表已经全部建好。实际 PC 还包含 RAM 空洞、ROM 与 MMIO，通常需要多个区域；表中只列出示例程序注册的 RAM。</p>
+  <p>访问 GPA <code>0x2000</code> 时，KVM 可由槽定位到 <code>HVA_base + 0x2000</code>，再取得后备页建立 EPT/NPT。memslot 登记客户机地址范围与宿主映射，物理页与二级页表可按需建立。实际 PC 还包含 RAM 空洞、ROM 与 MMIO，通常需要多个区域；表中只列出示例程序注册的 RAM。</p>
   <p>普通设备模拟的 MMIO 区域由 QEMU 设备回调处理，通常不登记为普通 RAM 槽。未命中 RAM 的访问由 KVM 判定后可返回用户态模拟；受支持的直通映射则可能直接映射设备页。内存所有权、访问属性和生命周期必须与设备类型一致。</p>
 </section>
 <section id="interrupts" class="mechanism-section">
-  <h2>中断：创建控制器，再连接事件源</h2>
+  <h2>中断控制器与事件源配置</h2>
   <p>x86 的 <code>KVM_CREATE_IRQCHIP</code> 创建内核 PIC、I/O APIC，并使随后创建的 vCPU 拥有内核 LAPIC；这个调用须在创建 vCPU 之前完成。split irqchip 是另一种配置：传统引脚控制器由 QEMU 提供，LAPIC 仍在 KVM。这里固定完整内核 irqchip 路径。</p>
   <p>控制器准备好后，VMM 按设备配置建立路由：引脚中断可通过 <code>KVM_IRQ_LINE</code> 改变电平；MSI 消息可用 <code>KVM_SIGNAL_MSI</code> 提交；独立后端可经 <code>KVM_SET_GSI_ROUTING</code> 与 <code>KVM_IRQFD</code> 将 eventfd 接到目标路由。创建 irqchip 只准备了控制器，设备路由和客户机驱动配置还会在后续阶段完善。</p>
   <p>PC 还需要 PIT、RTC、HPET 或 LAPIC timer 等计时设施，具体模型由机器类型和配置决定。中断路由的目标是虚拟 APIC ID；目标 vCPU 线程实际运行在哪个宿主 CPU，由宿主调度器决定。</p>
@@ -46,15 +46,15 @@
   <p>QEMU 可以较早创建 vCPU 线程，让它完成初始化握手后保持 stopped；主线程随后继续 RAM、固件和外设准备。初始化的约束是所需依赖在使用前就绪，不是每台机器都必须按“全部内存 → 全部设备 → 全部 vCPU”的固定顺序创建。</p>
 </section>
 <section id="run" class="mechanism-section">
-  <h2>从整机复位到第一次执行</h2>
+  <h2>虚拟机复位与首次执行</h2>
   <p>用户态将固件内容放进可取指的客户机地址范围，复位设备和 CPU，向 KVM 同步启动状态。放行后，vCPU 线程调用 <code>ioctl(vcpu_fd, KVM_RUN)</code>，KVM 加载体系结构状态并进入客户机，硬件从配置的指令地址开始执行。</p>
   <p>物理 CPU 遇到受拦截操作可能先退出到 KVM。KVM 能处理的事件在内核完成，需要用户态设备模拟的访问才通过 KVM_RUN 返回，并在 kvm_run 中注明原因。用户态完成模拟后再次调用 KVM_RUN，客户机继续执行。这个循环承担运行期处理，创建流程为它准备对象与资源。</p>
   <p>首次进入 Guest 只意味着 CPU 已开始执行，操作系统仍要经历固件、引导、驱动和服务初始化。内存槽登记成功、vCPU 创建成功与业务启动成功，应分别检查。</p>
 </section>
 <section id="example" class="mechanism-section">
-  <h2>最小实例：创建并执行一个 vCPU</h2>
+  <h2>单 vCPU 虚拟机示例</h2>
   <p>下面的程序在 x86 Linux 上直接使用 KVM API，只创建自己的临时虚拟机。它不接磁盘或网络，也不加载固件与操作系统；Guest 代码直接放在 GPA <code>0x1000</code>，以 16 位实模式运行。宿主需提供可读写的 <code>/dev/kvm</code> 和示例检查的 KVM 能力。</p>
-  <h3>先确定地址与执行结果</h3>
+  <h3>地址布局与预期执行结果</h3>
   <table><thead><tr><th>配置</th><th>值</th><th>作用</th></tr></thead><tbody>
     <tr><td>RAM 槽 0</td><td>GPA [0, 0x200000)</td><td>对应用户态 mmap 得到的 2 MiB；Guest 写入 GPA 0x2000 后，宿主读取 ram[0x2000]。</td></tr>
     <tr><td>CS 与 RIP</td><td>CS.base=0，RIP=0x1000</td><td>首次取指直接到示例代码，不经过 BIOS 复位入口。</td></tr>
@@ -92,7 +92,7 @@ timeout 5s ./kvm-minimal</code></pre>
 </section>
 
 <section id="sources" class="mechanism-section">
-  <h2>源码与接口依据</h2>
+  <h2>参考资料</h2>
   <ul>
     <li><a href="{{ linux }}Documentation/virt/kvm/api.rst">Linux KVM API：创建虚机、注册内存、配置中断与添加 vCPU</a></li>
     <li><a href="{{ linux }}virt/kvm/kvm_main.c">Linux KVM 核心：VM 和 vCPU 的创建与释放</a></li>

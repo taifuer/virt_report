@@ -29,7 +29,7 @@ virsh -c qemu:///system qemu-monitor-command demo --hmp 'info qtree'</code></pre
 </section>
 
 <section id="properties" class="mechanism-section">
-  <h2>设置属性：从 vectors=5 到实例字段</h2>
+  <h2>设备属性与实例字段</h2>
   <p>属性包含名称、类型、读写回调和相关数据。qdev 的字段属性进一步记录结构偏移与类型处理函数，设置属性时先检查是否允许修改，再解析输入，最后写入对应实例字段。因此命令行字符串、QMP 输入和 C 调用可以进入同一套属性处理逻辑。</p>
   <p>给第一块网卡配置 <code>virtio-net-pci,id=net0,vectors=5</code>，<code>vectors</code> 这个 32 位无符号字段属性就会写入 net0 的 <code>VirtIOPCIProxy.nvectors</code>。第二块网卡 net1 的同名字段不随之变化。属性赋值保存数值；后续 realize 才据此建立传输层资源。其默认值是“未指定”，网卡 realize 会按队列对数量计算默认向量数，显式设置的 5 则保留下来。<a href="{{ qemu_source }}hw/virtio/virtio-net-pci.c#L41-L64">属性与默认值处理</a></p>
   <p>外层对象还把内部网络设备的属性建立为别名，使用户能在同一个设备配置中设置网络功能。别名最终访问原对象的属性，不会创建第二份网络状态。<code>bootindex</code> 也显式指向内部设备的同名属性。<a href="{{ qemu_source }}hw/virtio/virtio-net-pci.c#L83-L91">别名建立</a></p>
@@ -37,7 +37,7 @@ virsh -c qemu:///system qemu-monitor-command demo --hmp 'info qtree'</code></pre
 </section>
 
 <section id="realize" class="mechanism-section">
-  <h2>realize 与两层设备实现的连接</h2>
+  <h2>设备实例化与 realize 回调</h2>
   <p><code>qdev_new()</code> 仅调用 QOM 创建对象，初始 <code>realized=false</code>。这一阶段建立局部状态、子对象与属性，不依赖用户已经填完全部配置。能够失败的资源连接、参数校验和设备启用集中在 realize 阶段，通过 <code>Error **</code> 返回错误。对象已分配与设备已经接入虚拟机是两个时点。</p>
   {{ diagram('qom-device-lifecycle', 'qdev 的配置、实现与清理路径', 'instance_init 由基类到派生类执行；realize 读取已经设置的属性。回调自身失败由该实现清理局部资源，回调成功后的框架失败才进入相应 unrealize 回滚；最终释放还要等待引用计数归零。') }}
   <p><code>qdev_realize(dev, bus, errp)</code> 先关联父总线，再写 <code>realized=true</code>。<code>device_set_realized()</code> 执行可迁移性检查、必要的对象树挂接、热插拔 pre-plug、设备类 realize，随后处理监听器、VMState 注册、子总线与热插拔 plug，最后发布成功状态。中途失败不会把 <code>dev->realized</code> 留为 true。<a href="{{ qemu_source }}hw/core/qdev.c#L264-L276">入口</a>、<a href="{{ qemu_source }}hw/core/qdev.c#L483-L586">框架顺序</a></p>
@@ -67,7 +67,7 @@ virsh -c qemu:///system qemu-monitor-command demo --hmp 'info qtree'</code></pre
 </section>
 
 <section id="type-init" class="mechanism-section">
-  <h2>注册类型并继承初始化方法</h2>
+  <h2>类型注册与初始化方法继承</h2>
   <p><code>type_register_static()</code> 把描述加入类型表，此时不必分配每种类型的类对象。首次需要类时，<code>type_initialize()</code> 分配本类型的类结构，确保父类已经初始化，再把父类结构复制到子类前部，最后执行本类型的 <code>class_init</code>。函数指针由此继承；子类可以覆盖其中一部分。<a href="{{ qemu_source }}qom/object.c#L103-L181">类型注册</a>、<a href="{{ qemu_source }}qom/object.c#L336-L419">类初始化</a></p>
   <p>前面 net0 的 realize 调用链依赖这些预先建立的函数指针。<code>virtio_pci_class_init()</code> 用 <code>device_class_set_parent_realize()</code> 保存原来的设备 realize，再安装自己的包装函数；运行到 net0 的 realize 时，包装函数设置 PCIe 能力并显式调用保存的父方法，随后才到网卡功能层。继承提供默认方法，覆盖与显式调用决定实际执行顺序。<a href="{{ qemu_source }}hw/virtio/virtio-pci.c#L2464-L2501">virtio PCI 的父方法调用</a></p>
   <p>实例初始化的规则不同：<code>object_init_with_type()</code> 自动按父类到子类的顺序调用各级 <code>instance_init</code>，之后再执行同方向的 <code>instance_post_init</code>。新实例的状态内存先清零，属性默认值在初始化过程中建立；qdev 的 post-init 阶段还会应用机器兼容属性和全局属性。<a href="{{ qemu_source }}qom/object.c#L421-L441">实例回调顺序</a>、<a href="{{ qemu_source }}qom/object.c#L556-L572">对象初始化</a>、<a href="{{ qemu_source }}hw/core/qdev.c#L682-L690">兼容属性</a></p>
@@ -85,7 +85,7 @@ virsh -c qemu:///system qemu-monitor-command demo --hmp 'info qtree'</code></pre
     <tr><td>最后一次 <code>object_unref()</code></td><td>清理实例属性，按子类到父类执行 <code>instance_finalize</code>；独立分配的对象再调用 <code>free</code> 释放存储</td></tr>
   </tbody></table>
   <p>引用计数负责生命周期，不会自动回收任意强引用环，也不会同步设备的普通状态访问。嵌入对象的存储跟随外层结构，不能保留一个指向其内部的引用却任由外层存储先释放。设备框架在拆除总线、清理 child 与 link 时必须共同维持这些约束。<a href="{{ qemu_source }}qom/object.c#L598-L637">子对象引用交接</a>、<a href="{{ qemu_source }}qom/object.c#L712-L735">最终清理</a>、<a href="{{ qemu_source }}qom/object.c#L1810-L1842">child 释放</a></p>
-  <p>成功运行过的设备在 unrealize 时标记 <code>pending_deleted_event</code>，<code>device_finalize()</code> 再发出 <code>DEVICE_DELETED</code>。管理端发出删除命令、客户机接受拔除、设备停用和对象最终消失可能相隔一段时间；PCIe 的客户机协作过程见<a href="qemu-pcie-hotplug.html">PCIe 设备热插拔</a>。<a href="{{ qemu_source }}hw/core/qdev.c#L588-L615">停用</a>、<a href="{{ qemu_source }}hw/core/qdev.c#L711-L723">删除事件</a></p>
+  <p>成功运行过的设备在 unrealize 时标记 <code>pending_deleted_event</code>，<code>device_finalize()</code> 再发出 <code>DEVICE_DELETED</code>。管理端发出删除命令、客户机接受拔除、设备停用和对象最终消失可能相隔一段时间；PCIe 的客户机协作过程见<a href="hotplug.html#removal">PCIe 设备热插拔</a>。<a href="{{ qemu_source }}hw/core/qdev.c#L588-L615">停用</a>、<a href="{{ qemu_source }}hw/core/qdev.c#L711-L723">删除事件</a></p>
 </section>
 
 <section id="summary" class="mechanism-section">

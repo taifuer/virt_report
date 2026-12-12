@@ -10,11 +10,11 @@ from virt_report.render import render
 
 @pytest.mark.parametrize('slug,sequence', [
     ('virtualization-basics', ['preface', 'isolation', 'devices', 'architecture', 'example', 'tradeoffs']),
-    ('cpu-virtualization', ['preface', 'paths', 'walkthrough', 'comparison', 'evolution', 'evaluation']),
+    ('cpu-virtualization', ['preface', 'paths', 'walkthrough', 'comparison', 'scheduling', 'evolution', 'evaluation']),
     ('memory-virtualization', ['preface', 'addresses', 'evolution', 'access', 'walkthrough',
                                'address-routing', 'comparison', 'evaluation', 'verification', 'experiment']),
     ('interrupt-virtualization', ['preface', 'controllers', 'notification', 'delivery',
-                                  'acceleration', 'walkthrough', 'evaluation']),
+                                  'acceleration', 'posting', 'walkthrough', 'evaluation']),
 ])
 def test_foundation_guides_introduce_principles_before_examples_and_tradeoffs(slug, sequence):
     article = mechanisms.get_article(slug)
@@ -54,8 +54,9 @@ def test_interrupt_guide_traces_software_delivery_before_acceleration():
     # Message semantics and host event delivery must not be taught as one layer.
     assert 'MSI-X / irqfd 路由' not in page
     routes = page.split('<section id="acceleration"', 1)[1].split('</section>', 1)[0]
-    assert all(term in routes for term in ('vhost-net', 'KVM_SET_GSI_ROUTING',
-                                           'VFIO', 'IRTE', 'PID.PIR'))
+    assert all(term in routes for term in ('vhost-net', 'KVM_SET_GSI_ROUTING'))
+    posting = page.split('<section id="posting"', 1)[1].split('</section>', 1)[0]
+    assert all(term in posting for term in ('VFIO', 'IRTE', 'PID.PIR'))
     source = (render.ASSETS_DIR.parents[1] / 'content/diagrams'
               / 'interrupt-software-delivery.mmd').read_text()
     assert source.index('Linux 边沿应答') < source.index('V->>K: EOI') < source.index('驱动回调 → NAPI')
@@ -64,7 +65,7 @@ def test_interrupt_guide_traces_software_delivery_before_acceleration():
 @pytest.mark.parametrize('slug,sequence', [
     ('kvm-vcpu-run', ['paths', 'structures', 'completion', 'notifications']),
     ('interrupt-virtualization', ['structures', 'notification', 'msix', 'delivery', 'irqfd']),
-    ('libvirt-rpc', ['layers', 'framing', 'dispatch', 'responses']),
+    ('libvirt-internals', ['layers', 'framing', 'dispatch', 'responses']),
 ])
 def test_request_walkthrough_finishes_baseline_before_comparisons(slug, sequence):
     page = render.render_mechanisms_html(Config(), slug)
@@ -88,8 +89,11 @@ def test_hotplug_overview_pairs_one_handoff_diagram_with_a_resource_comparison()
     page = render.render_mechanisms_html(Config(), 'hotplug')
     root = versions.Document(page).root
     sections = {s.attrs['id']: s for s in root.find('section') if 'id' in s.attrs}
-    assert list(sections) == ['preface', 'process', 'example', 'evaluation', 'sources']
-    assert [fig.attrs.get('data-diagram') for fig in root.find('figure')] == ['hotplug-overview-lifecycle']
+    assert list(sections) == ['preface', 'process', 'example', 'topology', 'addition', 'removal',
+                              'structures', 'failure', 'implementation', 'summary', 'sources']
+    assert [fig.attrs.get('data-diagram') for fig in root.find('figure')] == [
+        'hotplug-overview-lifecycle', 'pcie-hotplug-topology', 'pcie-hotplug-removal',
+    ]
     comparison, = sections['example'].find('table')
     assert [cell.text() for cell in comparison.find('th') if cell.attrs.get('scope') == 'row'] == [
         'PCIe 网卡', 'x86 vCPU', 'DIMM 内存',

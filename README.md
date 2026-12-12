@@ -30,7 +30,7 @@ python3 -m venv .venv
 .venv/bin/python scripts/preview_site.py
 ```
 
-打开 <http://127.0.0.1:8091/>。静态版可以搜索原理、演示、论文与版本；搜索已刊社区议题需要运行带 SQLite 索引的动态服务。
+打开 <http://127.0.0.1:8091/>。静态版可以搜索原理文章与演示、KVM Forum 演讲、业界周报和论文；搜索已刊社区议题需要运行带 SQLite 索引的动态服务。
 
 ## 自行运行
 

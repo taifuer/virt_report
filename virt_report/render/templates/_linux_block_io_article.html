@@ -27,12 +27,12 @@
   </tbody></table>
   <p>blk-mq 使用软件提交上下文与硬件队列映射来减少多核争用，调度策略和设备队列数由驱动及配置决定。</p>
   <p>具体看，<code>blk_mq_ctx</code> 是软件提交上下文，<code>blk_mq_hw_ctx</code> 组织映射到硬件队列的工作，tag 用于在有限槽位中标识在途请求。设备完成后，驱动依据标识找到 request，再沿 bio 的完成关系向上交付结果。这也是请求乱序完成时仍能找回原调用的基础，并不依赖“第几个中断对应第几个读取”。</p>
-  {{ diagram('linux-block-buffers', '请求结构不等于数据缓冲区', '粗实线是普通缓存读取的数据移动，虚线是控制信息与引用。bio 和 request 描述工作，并不各自保存一份完整文件数据。') }}
+  {{ diagram('linux-block-buffers', '请求结构与数据缓冲区的关系', '粗实线是普通缓存读取的数据移动，虚线是控制信息与引用。bio 和 request 描述工作，并不各自保存一份完整文件数据。') }}
   <p>下文的 4 KiB 读取中，bio 和 request 引用页缓存中的数据页。设备把数据写入该页，随后 CPU 复制到用户 buffer。缓存命中可省去设备读取，向用户空间复制的工作仍然存在。</p>
 </section>
 <section id="read" class="mechanism-section">
-  <h2>一次读请求及其完成</h2>
-  {{ diagram('linux-block-completion', '缓存未命中后的读取与完成', '图中抽象一个读取路径，不表示 read、bio 和 request 一一对应；完成状态先更新，等待者被调度后才返回。') }}
+  <h2>读请求的提交与完成</h2>
+  {{ diagram('linux-block-completion', '缓存未命中后的读取与完成', '一次 read 可以拆成多个 bio，相邻 bio 也可以合并为一个 request；完成状态先更新，等待者被调度后才返回。') }}
   <ol>
     <li>应用读取某个文件区间，VFS 与文件系统确定对应内容。页缓存已有效时，复制到用户缓冲区即可返回。</li>
     <li>缓存缺失时，文件系统准备页并把文件偏移映射到块位置，提交所需 I/O；预读、稀疏文件或元数据访问会让工作量不同于应用请求长度。</li>
@@ -78,7 +78,7 @@
   <p>完成仍以该操作的语义为准：异步写的成功结果不能自动升级为持久化保证；持有用户内存的异步请求还要求在约定完成前维持缓冲区有效。选择接口、队列深度与缓存策略时，需要同时考虑 CPU 成本、吞吐、延迟和错误处理。</p>
 </section>
 <section id="observe" class="mechanism-section">
-  <h2>只读观察与虚拟磁盘</h2>
+  <h2>只读观察：块设备统计与虚拟磁盘</h2>
   <p><code>/proc/PID/io</code> 区分部分进程级 I/O 计数，<code>/proc/diskstats</code> 提供块设备统计。它们的统计层次不同，预读、缓存、合并和文件系统元数据都会影响对应关系；应比较同一时间窗口内各计数器的增量。</p>
   <p>还可只读查看 <code>/sys/block/设备名/queue/</code> 下存在的 <code>scheduler</code>、<code>nr_requests</code>、<code>logical_block_size</code> 等属性。它们分别描述调度选择、部分请求分配限制与块大小，不能用一个字段代替所有层的队列深度；不同设备驱动暴露的属性也不完全相同。</p>
   <p>虚机应分别观察 Guest、QEMU 和宿主设备：Guest 页缓存命中时没有新的 virtio 请求，宿主页缓存命中时也可能没有物理读。通过 <a href="qemu-virtio-blk.html">磁盘 I/O 演示</a> 可继续观察 Descriptor Table、Buffer、Available Ring、Used Ring 和完成通知。</p>
@@ -90,7 +90,7 @@
 </section>
 
 <section id="sources" class="mechanism-section">
-  <h2>源码与参考资料</h2>
+  <h2>参考资料</h2>
   <ul>
     <li><a href="https://www.kernel.dk/blk-mq.pdf">Linux Block IO（SYSTOR 2013）：多队列块层的设计</a></li>
     <li><a href="{{ linux }}Documentation/block/blk-mq.rst">Linux blk-mq：请求队列、派发与完成</a></li>

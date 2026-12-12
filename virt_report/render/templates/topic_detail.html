@@ -4,17 +4,17 @@
 {% block title %}{{ topic.name }} - virt-report{% endblock %}
 {% block description %}{{ topic.name }}专题汇总精选与近期观察。{% endblock %}
 {% block nav_home %}{% endblock %}
+{% block nav_reports %}on{% endblock %}
 {% block nav_topics %}on{% endblock %}
 {% block content %}
 <article class="topic-page topic-detail">
   <header><div class="kicker"><a href="{{ root }}topics.html">专题</a></div><h1>{{ topic.name }}</h1><p>{{ topic.description }} · 汇总 {{ topic.curated_count }} 条 · 近期 {{ topic.recent_count }} 条</p></header>
   <nav class="topic-controls" aria-label="专题范围与排序">
-    <div><a class="{{ 'on' if topic.scope == 'curated' }}" href="?scope=curated&sort={{ topic.sort }}&per_page={{ topic.per_page }}">汇总精选 {{ topic.curated_count }}</a><a class="{{ 'on' if topic.scope == 'recent' }}" href="?scope=recent&sort={{ topic.sort }}&per_page={{ topic.per_page }}">近期观察 {{ topic.recent_count }}</a></div>
+    <div><a class="{{ 'on' if topic.scope == 'all' }}" href="?scope=all&sort={{ topic.sort }}&per_page={{ topic.per_page }}">全部</a><a class="{{ 'on' if topic.scope == 'curated' }}" href="?scope=curated&sort={{ topic.sort }}&per_page={{ topic.per_page }}">汇总精选 {{ topic.curated_count }}</a><a class="{{ 'on' if topic.scope == 'recent' }}" href="?scope=recent&sort={{ topic.sort }}&per_page={{ topic.per_page }}">近期观察 {{ topic.recent_count }}</a></div>
     <div><a class="{{ 'on' if topic.sort == 'priority' }}" href="?scope={{ topic.scope }}&sort=priority&per_page={{ topic.per_page }}">重点优先</a><a class="{{ 'on' if topic.sort == 'latest' }}" href="?scope={{ topic.scope }}&sort=latest&per_page={{ topic.per_page }}">最新优先</a></div>
   </nav>
   <div id="topic-list" class="paginated-list">{{ topic_items(topic['items']) }}</div>
   {% set prefix = '?scope=' ~ topic.scope ~ '&sort=' ~ topic.sort ~ '&per_page=' ~ topic.per_page ~ '&page=' %}
   {{ pagination(namespace='topic', page=topic.page, pages=topic.pages, per_page=topic.per_page, server=true, anchor='topic-list', label='专题分页', prev_url=(prefix ~ (topic.page-1) ~ '#topic-list' if topic.page > 1 else ''), next_url=(prefix ~ (topic.page+1) ~ '#topic-list' if topic.page < topic.pages else '')) }}
-  {% include "_related_research.html" %}
 </article>
 {% endblock %}

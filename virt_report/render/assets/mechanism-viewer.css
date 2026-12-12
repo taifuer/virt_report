@@ -24,3 +24,29 @@
 .mechanism-viewer .precopy-toolbar{top:0;background:var(--surface)}
 @media(max-width:620px){.mechanism-view-heading{gap:8px}.mechanism-view-heading button{font-size:12px;padding:6px 8px}.mechanism-viewer-bar{padding:8px 12px;gap:7px}.mechanism-viewer-bar>strong{font-size:13px;flex:1 1 180px}.mechanism-viewer-bar>[data-viewer-action="close"]{order:1}.mechanism-viewer-zoom{order:2;width:100%;gap:5px}.mechanism-viewer-bar button{font-size:12px;padding:6px 8px}.mechanism-viewer-stage{padding:12px}.mechanism-viewer[data-kind="lab"] .mechanism-viewer-stage{padding:0}.mechanism-viewer .is-expanded{padding:12px}}
 @media print{.mechanism-view-heading button,.mechanism-viewer{display:none!important}}
+
+/* Keep playback near the moving state; supporting tables remain in the same lab. */
+.lab-reference{margin-top:10px;border-top:1px solid var(--line);font-size:13px}
+.lab-reference>summary{cursor:pointer;color:var(--brand);font-weight:650;padding-block:9px}
+.lab-reference>summary:focus-visible{outline:2px solid var(--brand)}
+[data-mechanism-view="lab"]:not(.precopy-lab)>.mechanism-view-heading{align-items:center;margin-bottom:6px}
+[data-mechanism-view="lab"]:not(.precopy-lab)>p:first-of-type:not([role]){font-size:13px;line-height:1.5;margin:4px 0 10px}
+[data-mechanism-view="lab"]:not(.precopy-lab)>[role="status"]{margin-block:6px;line-height:1.5}
+@media(min-width:960px){
+  .mechanism-prose [data-mechanism-view="lab"]{padding:14px}
+  [data-mechanism-view="lab"] :is(.memory-map-topology,.memory-map-query,.multifd-barrier,.vhost-control-path,.vfio-structures,.nested-vmx-structures){margin-block:6px}
+}
+@media(min-width:960px){
+  [data-mechanism-view="lab"] :is(.vfio-setup,.vhost-control-path,.vfio-submit,.vfio-guest,.nested-vmx-user,.memory-map-query){padding-block:6px;margin-block:5px;min-height:0}
+  [data-mechanism-view="lab"] :is(.vfio-detail,.nested-vmx-detail,.vhost-detail,.vfio-migration-explanation){min-height:0;padding-block:8px;margin-top:8px}
+  .vfio-migration-lab .vfio-migration-hosts{grid-template-columns:minmax(0,1fr) minmax(112px,.48fr) minmax(0,1fr);gap:8px;margin-block:6px}
+  .vfio-migration-host{padding:8px 10px}
+  .vfio-migration-host h4,.vfio-migration-lab .vfio-migration-cpu{display:inline;margin:0 6px 0 0}
+  .vfio-migration-host .vfio-migration-device{padding:6px 8px;min-height:0;gap:2px;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;margin-top:5px}
+  .vfio-migration-device small{grid-column:1/-1}
+  .vfio-migration-host .vfio-migration-dma-arrow{padding:1px}
+  .vfio-migration-host .vfio-migration-ram:has(>div:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}
+  .vfio-migration-host .vfio-migration-ram>div{padding:4px 1px}
+  .vfio-migration-host .vfio-migration-state{margin-top:6px;padding-top:4px}
+  .vfio-migration-lab .vfio-migration-state p{margin:0;min-height:1.5em}
+}

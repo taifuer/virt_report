@@ -137,7 +137,7 @@ def test_snapshot_chrome_uses_shared_navigation_without_touching_article():
     assert 'href="../mechanisms.html"' not in result
     assert 'href="../versions.html"' in result
     assert 'href="../daily/index.html" class="on" aria-current="page"' in result
-    assert '<summary class="on">报告' in result
+    assert '<summary class="on">社区报告' in result
     assert 'data-site-menu-toggle' in result
     nodes = Document(result).nodes
     caption = next(n for n in nodes if n.has_class("foot-copyright"))
@@ -150,7 +150,9 @@ def test_snapshot_chrome_uses_shared_navigation_without_touching_article():
 def test_snapshot_chrome_tracks_industry_and_version_routes():
     html = '<header class="site-head"></header>'
     for path, target in (("industry/2026-W47.html", "../industry/index.html"),
-                         ("kvm-forum/2026.html", "../conferences.html"),
+                         ("kvm-forum/2026.html", "../kvm-forum.html"),
+                         ("industry/overview.html", "../industry/overview.html"),
+                         ("conference-papers.html", "academic-conferences.html"),
                          ("versions.html", "versions.html")):
         result = refresh_page_chrome(html, path, "virt-report")
         assert f'href="{target}" class="on" aria-current="page"' in result
@@ -164,7 +166,7 @@ def test_listing_heading_refresh_preserves_entries_breadcrumbs_and_report_dates(
     for period in ("daily", "weekly", "monthly"):
         relative = f"{period}/index.html"
         result = refresh_listing_heading(html, relative)
-        assert result == '<header>' + body
+        assert result == '<header>' + body.replace("<h1>日报", "<h1>社区日报")
         assert refresh_listing_heading(result, relative) == result
     assert refresh_listing_heading(html, "daily/2026-11-11.html") == html
     breadcrumb = '<header><div class="kicker"><a href="topics.html">Topic Tracker</a></div></header>'
@@ -215,8 +217,14 @@ def test_static_pages_share_the_industry_link_and_footer():
             continue
         root = "../" * len(path.relative_to(site).parts[:-1])
         nav = html.split('<nav class="main-nav"', 1)[1].split("</nav>", 1)[0]
-        state = 'class="on" aria-current="page"' if relative.startswith("industry/") else 'class=""'
-        assert f'<a href="{root}industry/index.html" {state}>业界</a>' in nav, path
+        for label, target in (("概览", "industry/overview.html"), ("周报", "industry/index.html"),
+                              ("KVM Forum", "kvm-forum.html"), ("学术研究", "academic-conferences.html")):
+            active = (relative == target or
+                      (label == "周报" and relative.startswith("industry/") and relative != "industry/overview.html") or
+                      (label == "KVM Forum" and relative.startswith("kvm-forum/")) or
+                      (label == "学术研究" and relative in {"conference-papers.html", "conferences.html"}))
+            state = 'class="on" aria-current="page"' if active else 'class=""'
+            assert f'<a href="{root}{target}" {state}>{label}</a>' in nav, path
         footer = html.split('<footer class="site-foot">', 1)[1].split("</footer>", 1)[0]
         assert '<span class="foot-copyright">© 2026 ' in footer, path
         links = [node for node in Document(footer).nodes if node.tag == "a"]
@@ -226,4 +234,4 @@ def test_static_pages_share_the_industry_link_and_footer():
         assert f'src="{root}assets/github-mark.svg?v=' in footer, path
         assert "数据来源：上游社区" not in footer, path
         assert "运行状态" not in footer and "metrics.html" not in footer, path
-        assert "虚拟化社区动态。" not in footer, path
+        assert "虚拟化动态</span>" in footer, path

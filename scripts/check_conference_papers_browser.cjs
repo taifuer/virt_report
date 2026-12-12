@@ -30,8 +30,11 @@ async function checkPaperPanels(row) {
     const {backgroundColor, borderTop, borderRadius, padding} = getComputedStyle(node);
     return {left, right, backgroundColor, borderTop, borderRadius, padding};
   }));
-  assert.equal(panels.length, 2, 'each paper shows its content and review');
-  assert.deepEqual(panels[0], panels[1], 'the two panels share their frame and align');
+  const classic = await row.getAttribute('data-curated') === 'true';
+  assert.equal(panels.length, classic ? 3 : 2, 'classics separate measured results from commentary');
+  for (const panel of panels.slice(1)) {
+    assert.deepEqual(panels[0], panel, 'all panels share their frame and align');
+  }
   assert.notEqual(panels[0].backgroundColor, 'rgba(0, 0, 0, 0)', 'the panels have a visible background');
 }
 async function facetCounts(page, papers, key) {
@@ -174,10 +177,10 @@ async function stableControls(page, baseline, state) {
       assert(await ingens.isVisible());
       await checkPaperPanels(ingens);
       assert.equal(await ingens.locator('.editor-comment').count(), 1);
-      assert.equal(await ingens.locator(':scope > .paper-body > p').count(), 2, 'content and commentary stay merged');
+      assert.equal(await ingens.locator(':scope > .paper-body > p').count(), 3, 'content, measurements and commentary');
       assert(await ingens.locator('h2 .paper-classic-mark svg').isVisible());
       await stableControls(page, geometry, `query/${width}`);
-      const comment = await ingens.locator('.editor-comment').innerText();
+      const comment = await ingens.locator('.paper-body').innerText();
       for (const term of ['4.3', 'Cloudstone', '18%', '两个网页', '0.7%', '后台扫描']) {
         assert(comment.includes(term), `Ingens retains evaluation context: ${term}`);
       }
@@ -204,15 +207,18 @@ async function stableControls(page, baseline, state) {
       await facetCounts(page, raw.papers, 'year');
       const orders = await page.locator(visible).evaluateAll(nodes => nodes.map(n => Number(n.dataset.order)));
       assert.deepEqual(orders, Array.from({length: 10}, (_, i) => i));
-      await page.locator('[data-conference-year]').selectOption('2026');
-      assert(await page.locator(visible).evaluateAll(nodes => nodes.every(n => n.dataset.year === '2026')));
+      const onlyInArchive = years(raw.papers).find(year => !years(selected).includes(year));
+      assert(onlyInArchive);
+      await page.locator('[data-conference-year]').selectOption(onlyInArchive);
+      assert(await page.locator(visible).evaluateAll((nodes, year) =>
+        nodes.every(n => n.dataset.year === year), onlyInArchive));
       await classic(page).click();
       assert.equal(await page.locator('[data-conference-year]').inputValue(), '', 'unavailable year clears on scope change');
       assert.deepEqual(await options(page, 'year'), years(selected));
       assert.equal(new URL(page.url()).searchParams.get('year'), null);
       await page.goBack(); await ready(page);
       assert.equal(await classic(page).getAttribute('aria-pressed'), 'false');
-      assert.equal(await page.locator('[data-conference-year]').inputValue(), '2026', 'history restores options removed in classic scope');
+      assert.equal(await page.locator('[data-conference-year]').inputValue(), onlyInArchive, 'history restores options removed in classic scope');
       await page.locator('[data-conference-reset]').click();
       await page.locator('[data-conference-venue]').selectOption('asplos');
       await facetCounts(page, raw.papers.filter(p => p.venue === 'asplos'), 'year');
@@ -268,8 +274,9 @@ async function stableControls(page, baseline, state) {
     assert(await page.locator(visible).evaluateAll(nodes => nodes.every(n => n.dataset.year === '2026')));
     await page.goto(`${url}?scope=curated&year=2026`); await ready(page);
     assert.equal(await classic(page).getAttribute('aria-pressed'), 'true');
-    assert.equal(await page.locator('[data-conference-year]').inputValue(), '');
-    assert.equal(await page.locator(visible).count(), 10, 'unavailable facet clears without widening scope');
+    assert.equal(await page.locator('[data-conference-year]').inputValue(), '2026');
+    assert.equal(await page.locator(visible).count(), selected.filter(p => p.year === 2026).length);
+    assert(await page.locator('#paper-fast26-cloud-local-storage').isVisible());
     await page.goto(`${url}?scope=all&q=REAP`); await ready(page);
     assert.equal(await page.locator(visible).count(), 1);
     await page.locator(visible).locator('[data-paper-topic="Serverless"]').click();
@@ -352,30 +359,50 @@ async function stableControls(page, baseline, state) {
         'csur24-cxl', 'csur24-transient-execution', 'asplos20-mitosis', 'eurosys13-radixvm']) {
         assert.equal(await page.locator(`#paper-${paperId}`).count(), 0, 'removed papers stay out of the catalogue');
       }
-      const mainConference = page.locator('.main-nav').getByRole('link', {name: '会议', exact: true, includeHidden: true});
-      assert.equal(await mainConference.getAttribute('href'), 'conferences.html');
+      const mainConference = page.locator('.main-nav').getByRole('link', {name: '学术研究', exact: true, includeHidden: true});
+      assert.equal(await mainConference.getAttribute('href'), 'academic-conferences.html');
       assert.equal(await mainConference.getAttribute('aria-current'), 'page');
       assert.equal(await page.locator('.main-nav').getByRole('link', {name: '论文', exact: true, includeHidden: true}).count(), 0);
       assert.equal(await page.getByRole('link', {name: '会议目录', exact: true}).count(), 0);
       await page.goto(`${base}/conferences.html`);
       assert.equal(new URL(page.url()).pathname, '/conferences.html');
       assert.equal(await page.locator('.conference-page > header .kicker, .conference-page > header nav').count(), 0);
-      assert.equal(await page.getByRole('link', {name: '查看相关论文', exact: true}).getAttribute('href'), 'conference-papers.html');
+      assert.equal(await page.getByRole('link', {name: '论文清单', exact: true}).getAttribute('href'), 'conference-papers.html');
       await page.screenshot({path: path.join(shots, `conference-directory-${width}.png`)});
-      await page.getByRole('link', {name: '查看技术演进', exact: true}).click();
+      await page.getByRole('link', {name: '研究趋势', exact: true}).click();
       const timeline = page.locator('.academic-page');
-      assert(await timeline.getByRole('heading', {name: '学术会议', exact: true}).isVisible());
+      assert(await timeline.getByRole('heading', {name: '学术研究', exact: true}).isVisible());
       assert.equal(await timeline.locator('header nav, .conference-method a').count(), 0);
       assert(await timeline.getByRole('link', {name: '查看 2026 年相关论文', exact: true}).isVisible());
       await noOverflow(page);
       await page.screenshot({path: path.join(shots, `academic-timeline-${width}.png`)});
-      await page.goBack();
-      await page.locator('a[href="kvm-forum.html"]').click();
+      const stages = timeline.locator('.research-years');
+      const columns = await stages.evaluate(nav => getComputedStyle(nav).gridTemplateColumns.split(' ').length);
+      assert.equal(columns, 1);
+      const rows = stages.locator('a.era');
+      assert.equal(await rows.count(), await timeline.locator('.research-period').count());
+      assert(await rows.evaluateAll(nodes => nodes.every(node =>
+        node.querySelector('.era-summary').textContent.trim() && node.clientWidth >= node.parentElement.clientWidth - 1)));
+      const actions = timeline.locator('header .page-actions a');
+      assert.deepEqual(await actions.allTextContents(), ['论文清单', '会议与出版物']);
+      assert(await actions.evaluateAll(links => links.every(link =>
+        link.clientHeight >= 34 && link.scrollWidth <= link.clientWidth && getComputedStyle(link).borderStyle === 'solid')));
+      await stages.getByRole('link', {name: /2005—2008/}).click();
+      assert.equal(new URL(page.url()).hash, '#period-2005-2008');
+      await timeline.locator(':target').getByRole('link', {name: '查看 2007 年相关论文'}).click();
+      await ready(page);
+      assert.equal(new URL(page.url()).searchParams.get('year'), '2007');
+      assert.deepEqual(await page.locator(visible).evaluateAll(nodes => nodes.map(node => node.dataset.year)),
+        raw.papers.filter(row => row.year === 2007).map(row => String(row.year)));
+      const mobileMenu = page.locator('[data-site-menu-toggle]');
+      if (await mobileMenu.isVisible()) await mobileMenu.click();
+      const research = page.locator('[data-nav-menu="research"]');
+      if (!await research.evaluate(menu => menu.open)) await research.locator('summary').click();
+      await research.getByRole('link', {name: 'KVM Forum'}).click();
       assert.equal(await page.locator('.forum-page>header nav,.forum-page>header .kicker').count(), 0);
       await noOverflow(page);
-      await page.goto(`${base}/conferences.html`);
-      assert.equal(new URL(page.url()).pathname, '/conferences.html');
-      await page.getByRole('link', {name: '查看相关论文', exact: true}).click(); await ready(page);
+      await page.goto(`${base}/academic-conferences.html`);
+      await page.getByRole('link', {name: '论文清单', exact: true}).click(); await ready(page);
       await page.goto(`${base}/versions.html`);
       assert.equal(await page.locator('.versions-header .kicker, .version-latest-label').count(), 0);
       assert.equal(await page.locator('.version-latest').getAttribute('aria-label'), '最新软件版本与协议规范');

@@ -724,7 +724,9 @@ def load_content(config: Config, *, today: date | None = None) -> dict:
         # Runtime metadata and keyword matches cannot add theme membership.
         entry["topics"] = [key for key, members in topic_members.items()
                            if entry["notes"] and row["kind"] == "feature" and release_id in members]
-        entry["note_source_url"] = reviewed.get("source_url") or row.get("notes_url") or row["source_url"]
+        note_url = reviewed.get("source_url") or row.get("notes_url")
+        entry["note_source_url"] = (note_url if isinstance(note_url, str) and note_url.startswith("https://")
+                                    else row["source_url"])
         releases.append(entry)
     releases.sort(key=lambda row: (row["released_on"], row["project"],
                                    tuple(map(int, row["version"].split(".")))), reverse=True)
@@ -742,7 +744,7 @@ def load_content(config: Config, *, today: date | None = None) -> dict:
             "specifications": sorted(specification_entries, key=lambda row: row["released_on"], reverse=True),
             "years": sorted({row["year"] for row in releases}, reverse=True),
             "default_year": str(today.year),
-            "checked_at": local.get("checked_at") or bundled.get("checked_at", ""),
+            "checked_at": max(snapshot.get("checked_at") or "" for snapshot in (local, bundled)),
             "sources": {key: value for key, value in {
                 **bundled.get("sources", {}), **local.get("sources", {}),
             }.items() if key != "vhost-user"}}

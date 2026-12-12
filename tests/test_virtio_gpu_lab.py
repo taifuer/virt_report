@@ -76,7 +76,7 @@ def test_gpu_lab_has_non_javascript_explanation_and_accessible_controls():
     assert 'aria-live="polite"' in template
     for control in ("size", "back", "next", "reset", "guest-state", "host-state", "display-state"):
         assert f"data-gpu-{control}" in template
-    assert "并非额外复制的一份 framebuffer" in template
+    assert "省去一次帧缓冲区复制" in template
     assert "启用 JavaScript" in template
 
 

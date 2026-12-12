@@ -38,13 +38,13 @@
   <p>设备失联、映射错误或队列停止时，要先确认设备不会继续访问旧内存，再释放队列和缓冲区。停止提交后，还须等待在途 DMA 结束。可恢复状态、队列暂停、设备复位和资源释放之间必须有明确的完成边界。</p>
 </section>
 <section id="configuration" class="mechanism-section">
-  <h2>队列启动前，需要建立三类关系</h2>
+  <h2>队列启动与资源绑定</h2>
   <h3>能力协商与设备状态</h3>
   <p>QEMU 读取设备与后端能力，结合前端配置向客户机提供可用特性，再设置协商结果。split/packed、队列数、卸载功能、控制队列等都影响后续处理。客户机设置 DRIVER_OK 前，特性和队列必须准备好；迁移目标也要能维持客户机已经看到的接口。</p>
   <h3>队列与通知：设备从哪里开始处理</h3>
   <p>配置包含队列大小、描述符/可用/完成地址和消费进度，以及 kick、call 文件描述符。常见控制操作包括 <code>VHOST_SET_VRING_NUM</code>、<code>VHOST_SET_VRING_ADDR</code>、<code>VHOST_SET_VRING_BASE</code> 和 <code>VHOST_VDPA_SET_VRING_ENABLE</code>。内核 vDPA 配置层再调用设备的队列设置方法。</p>
   <p>kick 方向是客户机到队列消费者，call 方向是设备完成到客户机。常规路径可以连接 KVM ioeventfd / irqfd；部分配置还允许映射设备通知区域以缩短 doorbell 路径。设备与平台支持的通知映射决定门铃由硬件接收还是经宿主转发。</p>
-  <h3>地址与权限：设备看到的 IOVA 对应哪段 RAM</h3>
+  <h3>IOVA 映射与内存访问权限</h3>
   <p>队列里写着地址，但硬件不能拿 QEMU 进程的虚拟地址直接发起 DMA。QEMU 通过 IOTLB 更新传递设备地址范围、长度、宿主用户地址和访问权限，宿主后端据此建立设备可用的映射。配置客户机 IOMMU 时，还要把映射变化与失效同步给后端。</p>
   <pre><code>VHOST_IOTLB_UPDATE
   iova : 设备使用的地址起点
@@ -66,7 +66,7 @@
   <p>QEMU 10.2 的网络后端在预拷贝准备阶段可停启后端，将数据队列切换为 SVQ；失败回退时再恢复相应模式。<code>x-svq</code> 也允许从开始就启用实验性的影子队列。一次切换依次停止处理、读取队列进度、重配映射并恢复访问，原有请求状态随这些步骤交接。<a href="{{ qemu }}net/vhost-vdpa.c#L339-L414">迁移事件与数据队列切换</a>、<a href="{{ qemu }}hw/virtio/vhost-shadow-virtqueue.c#L297-L353">请求转发</a></p>
 </section>
 <section id="migration" class="mechanism-section">
-  <h2>能记录脏页，还要解决状态与兼容性</h2>
+  <h2>设备迁移状态与兼容性</h2>
   <p>SVQ 提供软件协作办法，但一个设备能否迁移，还取决于暂停与恢复能力、特性集、队列状态、控制命令状态，以及目的端支持情况。QEMU 对 SVQ 支持的特性进行验证，并会设置迁移阻止原因。</p>
   <table><thead><tr><th scope="col">需要保留的状态</th><th scope="col">遗漏时的后果</th><th scope="col">应核对什么</th></tr></thead><tbody>
     <tr><td>客户机已协商特性与队列布局</td><td>目的端按不同格式解释相同内存</td><td>源/目的能力交集及运行中的既定选择</td></tr>
@@ -78,7 +78,7 @@
   <p>具体排错时，先查看 QEMU 的迁移阻止原因，再核对后端能力、映射错误和队列停启日志。吞吐下降若只在迁移期间出现，也应检查数据队列是否已经切到 SVQ，以及 QEMU 线程是否成为新的瓶颈。性能变化可能是为了获得迁移可见性而付出的代价，需要与迁移窗口一起评价。</p>
 </section>
 <section id="implementation" class="mechanism-section">
-  <h2>源码：配置、映射与完成转发</h2>
+  <h2>设备配置与完成转发的源码实现</h2>
   <table><thead><tr><th scope="col">源码</th><th scope="col">跟踪内容</th></tr></thead><tbody>
     <tr><td><a href="{{ qemu }}net/vhost-vdpa.c">QEMU net/vhost-vdpa.c</a></td><td>网络队列与控制队列、SVQ 特性检查、迁移阶段切换</td></tr>
     <tr><td><a href="{{ qemu }}hw/virtio/vhost-vdpa.c">QEMU hw/virtio/vhost-vdpa.c</a></td><td>vhost ioctl、IOTLB UPDATE/INVALIDATE、队列启动、暂停与映射</td></tr>

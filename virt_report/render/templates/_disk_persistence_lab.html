@@ -7,7 +7,7 @@
     <thead><tr><th scope="col">配置或操作</th><th scope="col">控制范围</th><th scope="col">完成保证</th></tr></thead>
     <tbody>
       <tr><td>Guest O_DIRECT</td><td>本次 I/O 绕过 Guest 页缓存</td><td>单独使用不保证掉电持久化，也不控制宿主页缓存</td></tr>
-      <tr><td>QEMU cache.direct=on</td><td>尽量绕过宿主页缓存</td><td>设备仍可能有易失写缓存；direct 不等于同步持久化</td></tr>
+      <tr><td>QEMU cache.direct=on</td><td>尽量绕过宿主页缓存</td><td>direct 绕过宿主页缓存，设备易失缓存仍需刷新</td></tr>
       <tr><td>writeback=on 的普通 WRITE</td><td>允许下层在缓存接受数据后报告完成</td><td>应用可回收本次缓冲区，稳定存储状态尚未由该操作确认</td></tr>
       <tr><td>WRITE 完成后执行 FLUSH</td><td>确认此前已完成、属于刷新范围的写入</td><td>刷新成功后，这些数据达到下层承诺的稳定存储边界</td></tr>
       <tr><td>WRITE FUA</td><td>约束本次写的完成条件</td><td>本次数据持久化后才完成，不自动保证所有前序写入</td></tr>

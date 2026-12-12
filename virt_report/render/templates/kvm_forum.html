@@ -2,24 +2,26 @@
 {% block title %}KVM Forum - virt-report{% endblock %}
 {% block description %}KVM Forum 历年议程、年度主题与基于原始讲稿的精选技术解读。{% endblock %}
 {% block nav_home %}{% endblock %}
-{% block nav_conferences %}on{% endblock %}
+{% block nav_forum %}on{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="assets/forum.css?v={{ forum_asset_version }}">{% endblock %}
 {% block content %}
 <article class="forum-page">
-  <header><h1>KVM Forum</h1><p>按年整理 QEMU、KVM 与虚拟化工程实践。精选解读结合原始讲稿，介绍问题、实现机制、实验结果与技术取舍。</p></header>
+  <header>
+    <h1>KVM Forum</h1>
+    <p>按年梳理 QEMU、KVM 与虚拟化工程实践，结合原始讲稿解析实现机制、实验结果与技术取舍。</p>
+  </header>
   <section class="forum-overview" id="forum-trends" aria-labelledby="forum-trends-heading">
     <h2 id="forum-trends-heading">{{ analysis.headline }}</h2><p>{{ analysis.overview }}</p>
-    {% if analysis.eras %}<div class="era-list">{% for era in analysis.eras|reverse %}<div class="era"><strong><span class="era-years">{{ era.years }}</span><span class="era-name">{{ era.name }}</span></strong><span class="era-summary">{{ era.summary }}</span></div>{% endfor %}</div>{% endif %}
+    {% if analysis.eras %}<div class="era-list">{% for era in analysis.eras|reverse %}<div class="era" data-period="{{ era.years }}"><strong><span class="era-years">{% for year in era.years.split("—") %}{% if not loop.first %}—{% endif %}{% if year|int in editions|map(attribute="year")|list %}<a href="#year-{{ year }}">{{ year }}</a>{% else %}{{ year }}{% endif %}{% endfor %}</span><span class="era-name">{{ era.name }}</span></strong><span class="era-summary">{{ era.summary }}</span></div>{% endfor %}</div>{% endif %}
   </section>
-  <div class="forum-years">{% for edition in editions|reverse %}<section class="forum-year" id="year-{{ edition.year }}">
+  <div class="forum-years" id="forum-talks">{% for edition in editions|reverse %}<section class="forum-year" id="year-{{ edition.year }}">
     <div><h2>{{ edition.year }}</h2><span class="talk-count">{{ edition.titles|length }} 个议题</span><a class="forum-agenda" href="{{ edition.url }}" target="_blank" rel="noopener noreferrer">原始议程</a></div>
     <div>{% set item=edition.analysis %}<h3>{% if edition.review %}<a href="{{ edition.review.path }}">{{ item.headline }}</a>{% else %}{{ item.headline or "样本不足" }}{% endif %}</h3>
       {% if edition.event_status == 'upcoming' %}<p class="forum-event">会议日期：{{ edition.starts_on }}—{{ edition.ends_on }}</p>{% elif edition.event_status == 'ongoing' %}<p class="forum-event">会议进行中 · {{ edition.starts_on }}—{{ edition.ends_on }}</p>{% endif %}
       {% if item.themes %}<div class="theme-list">{% for theme in item.themes %}<span class="tag">{{ theme }}</span>{% endfor %}</div>{% endif %}
-      <p class="forum-year-summary">{{ item.summary or "该年度页面未提取到足够的有效议题，暂不作主题判断。" }}</p>
+      <p class="forum-year-summary">{{ item.summary }}</p>
       {% if edition.review %}<div class="forum-selections" aria-label="{{ edition.year }} 年精选解读">{% for talk in edition.review.talks %}<article class="forum-selection"><h4><a href="{{ edition.review.path }}#{{ talk.id }}">{{ talk.title }}</a></h4><p>{{ talk.summary }}</p></article>{% endfor %}</div>{% endif %}
     </div>
   </section>{% endfor %}</div>
-  <p class="forum-method">解读依据各届原始讲稿，方案进度与实验结果以演讲当时的条件为准。议题数量按已归档条目统计。</p>
 </article>
 {% endblock %}

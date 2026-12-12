@@ -223,6 +223,21 @@ def test_source_code_migration_is_not_vm_migration():
     })
 
 
+def test_topic_operations_are_scoped_to_virtual_machines():
+    cases = {
+        "build: bootstrap toolchain": [],
+        "hw/acpi: reset device on guest write": [],
+        "virtio-net: reset the guest queue": [],
+        "qemu: guest reset": ["lifecycle"],
+        "KVM: resume guest after suspend": ["lifecycle"],
+        "kexec handover: preserve IOMMU state": ["live-upgrade"],
+        "hw: handle virtio-net hot-unplug": ["hotplug"],
+        "migration: handle cpr-exec across re-exec": ["migration", "live-upgrade"],
+    }
+    for title, expected in cases.items():
+        assert topics.classify_item({"title": title}) == expected, title
+
+
 def test_board_firmware_boot_is_not_vm_lifecycle():
     item = {"title": "hw/arm: Add Cortex-M7 SoC firmware\nboot support"}
     assert "lifecycle" not in topics.classify_item(item)
@@ -431,46 +446,39 @@ def test_about_page_and_architecture_badge_render():
     about = html_render.render_about_html(config)
     assert "<title>关于 - virt-report</title>" in about
     assert "KVM Forum" in about
-    assert "2026 年 8 月 1 日起" in about
-    assert "DeepSeek-V4-Flash 正式版" in about
-    assert 'href="https://api-docs.deepseek.com/zh-cn/updates/"' in about
+    assert "AI 模型更新" not in about and "DeepSeek-V4" not in about
     assert 'href="mailto:taifu@taifua.com"' in about
     assert "摘要偏差、分类错误、链接失效或其他问题" in about
     assert "线上站点使用百度统计了解总体访问情况" not in about
     assert "项目源码及自行部署默认不包含访问统计" not in about
     navs = {nav.attrs.get("class"): nav for nav in Document(about).root.find("nav")}
     assert [(a.text(), a.attrs["href"]) for a in navs["about-actions"].find("a")] == [
-        ("KVM Forum 演讲解读", "kvm-forum.html"),
-        ("虚拟化相关论文", "conference-papers.html"),
         ("虚拟化原理文章", "mechanisms.html"),
+        ("虚拟化论文清单", "conference-papers.html"),
     ]
-    assert {"专题", "会议", "版本"} <= {a.text() for a in navs["main-nav"].find("a")}
+    assert {"专题", "KVM Forum", "学术研究", "版本演进"} <= {a.text() for a in navs["main-nav"].find("a")}
     assert about.index('class="about-contact"') < about.index('class="about-actions"') < about.index('class="about-sections"')
     assert "<h2>版本记录</h2>" not in about
     assert "会议内容与检索" not in about
-    assert '<details class="about-updates">' in about
+    assert '<details class="about-updates" open>' in about
     assert '<summary><h2>更新记录</h2></summary>' in about
-    updates = about.split('<details class="about-updates">', 1)[1].split("</details>", 1)[0]
+    updates = about.split('<details class="about-updates" open>', 1)[1].split("</details>", 1)[0]
     assert "RSS 订阅" not in updates and "数据来源" not in updates
     items = Document(updates).root.find("li")
     dates = [item.find("time")[0].attrs["datetime"] for item in items]
     assert dates == sorted(dates, reverse=True)
     by_date = dict(zip(dates, items, strict=True))
-    # First industry publication (840664c) and first mechanism articles (9d0a957).
-    assert by_date["2026-11-24"].find("span")[0].text() == "业界动态"
+    assert by_date["2026-12-12"].find("h3")[0].text() == "技术研究"
+    assert by_date["2026-11-24"].find("h3")[0].text() == "业界动态"
     assert "原始来源" in by_date["2026-11-24"].text()
-    assert by_date["2026-10-13"].find("span")[0].text() == "虚拟化原理讲解"
+    assert by_date["2026-10-13"].find("h3")[0].text() == "虚拟化原理讲解"
     assert "交互演示" in by_date["2026-10-13"].find("p")[0].text()
     assert "原理讲解与交互演示" not in updates
-    model_update = by_date["2026-09-10"]
-    assert model_update.find("span")[0].text() == "AI 模型更新"
-    assert "DeepSeek-V4.1-Flash" in model_update.text() and "deepseek-flash" in model_update.text()
-    assert "<span>版本时间线</span>" in about
+    assert by_date["2026-09-05"].find("h3")[0].text() == "版本演进"
     assert "KVM 按 Linux 内核版本列出" in by_date["2026-09-05"].text()
-    assert "收录会议" in about and "USENIX Security" in about
+    assert "收录会议" not in about and "USENIX Security" not in about
     assert "关注会议" not in about
-    assert about.index("会议内容扩展") < about.rindex("AI 模型更新")
-    assert "2010—2026 年" in by_date["2026-08-01"].text()
+    assert "KVM Forum" in by_date["2026-08-01"].text()
     assert "RSS 订阅" in about
     assert 'href="feed.xml"><span>全部报告</span><small>三类报告 · 最近 50 份</small>' in about
     assert 'href="daily/feed.xml"><span>日报</span><small>最近 30 期</small>' in about
@@ -484,11 +492,11 @@ def test_about_page_and_architecture_badge_render():
     homepage, repo = Document(footer).root.find("a")
     assert (homepage.text(), homepage.attrs["href"]) == ("virt-report", "https://taifua.com/")
     assert (repo.attrs["aria-label"], repo.attrs["href"]) == ("GitHub 仓库", "https://github.com/taifuer/virt_report")
-    assert footer.index("虚拟化社区动态") < footer.index('class="foot-github"')
+    assert footer.index("虚拟化动态") < footer.index('class="foot-github"')
     assert repo.find("img")[0].attrs["alt"] == ""
     assert all(a.attrs["target"] == "_blank" and "noopener" in a.attrs["rel"] for a in (homepage, repo))
     assert "运行状态" not in footer and "metrics.html" not in footer
-    assert "虚拟化社区动态。" not in footer
+    assert "虚拟化动态。" not in footer
     assert footer.count("<span") == 1
     assert ".foot-brand{display:flex;align-items:center;" in _site_css()
     assert ".foot-row a{white-space:nowrap}" in _site_css()
@@ -724,7 +732,7 @@ def test_archive_and_topic_pages_render(tmp_db):
     _save_report_mentions(tmp_db, "weekly", "2026-W28", ["https://example.org/topic-1"])
     groups = topics.build_topic_groups(tmp_db)
     page = html_render.render_topics_html(Config(), groups)
-    assert "<title>专题 - virt-report</title>" in page
+    assert "<title>社区专题 - virt-report</title>" in page
     assert [group["key"] for group in groups] == [
         "migration", "live-upgrade", "hotplug", "performance", "lifecycle", "security",
     ]
@@ -789,7 +797,7 @@ def test_report_generated_date_uses_site_timezone():
         "generated_at": "2026-07-15T16:16:05Z",
     }
     archive = html_render.render_archive_html(Config(), "daily", [report_row])
-    assert "<title>日报 - virt-report</title>" in archive
+    assert "<title>社区日报 - virt-report</title>" in archive
     assert "2026-07-16 生成" in archive
     assert "2026-07-15 生成" not in archive
     context = {
@@ -797,15 +805,15 @@ def test_report_generated_date_uses_site_timezone():
         "cal": html_render.build_calendar("2026-07", {"2026-07-15"}),
     }
     home = html_render.render_index_html(Config(), context)
-    assert "<title>virt-report - 虚拟化社区动态</title>" in home
+    assert "<title>virt-report - 虚拟化动态</title>" in home
     assert "2026-07-16 生成" in home
     assert "2026-07-15 生成" not in home
-    assert '<span class="brand-sub">虚拟化社区动态</span>' in home
+    assert '<span class="brand-sub">虚拟化动态</span>' in home
     assert 'class="mobile-search-icon " aria-label="搜索" title="搜索"' in home
     assert (f'<img class="brand-mark" src="assets/brand-mark.png?v='
             f'{html_render.ASSET_VERSION}" alt="" '
             'width="31" height="31"><span>virt-report</span></a><span class="brand-sub">'
-            '虚拟化社区动态</span>') in home
+            '虚拟化动态</span>') in home
     assert (f'<link rel="shortcut icon" href="favicon.ico?v='
             f'{html_render.ASSET_VERSION}">') in home
     assert (f'<link rel="icon" type="image/png" sizes="32x32" '
@@ -947,7 +955,8 @@ def test_archive_and_topic_detail_offer_pagination_over_ten_items(tmp_db):
     assert migration["featured_count"] == 8
     assert "汇总 11 · 近期 0" in page
     assert ">查看全部条目</a>" in page
-    assert "查看热迁移全部条目" not in page
+    assert 'aria-label="查看热迁移全部条目"' in page
+    assert "查看相关研究" not in page and "内部索引" not in page
     assert "topics/migration/" in page
     detail = topics.build_topic_detail(tmp_db, "migration", page=2, per_page=10)
     assert detail["page"] == 2 and detail["pages"] == 2
@@ -1322,19 +1331,16 @@ def test_conference_catalogue_is_curated_and_renders_without_documents():
     assert blowfish["institutions"].count("Peking University") == 1
 
     page = html_render.render_conferences_html(Config(), content)
-    assert "<title>会议 - virt-report</title>" in page
-    assert '<header><h1>会议</h1>' in page
+    assert "<title>会议与出版物 - virt-report</title>" in page
+    assert '<h1>会议与出版物</h1>' in page
     assert 'class="kicker"' not in page
     assert 'Conference Archive' not in page
     assert "学术会议" in page and "academic-conferences.html" in page
-    assert '<div><h2>KVM Forum</h2><span class="guide-range">2010—2026</span></div>' in page
-    assert (f'<div><h2>学术会议</h2><span class="guide-range">'
-            f'{content["analysis"]["coverage"]}</span></div>') in page
-    assert 'href="kvm-forum.html">查看年度解读</a>' in page
-    assert 'href="conference-papers.html">查看相关论文</a>' in page
-    assert f'其中 {content["curated_count"]} 篇经典论文' in page
-    assert f'{content["article_count"]} 篇论文、{content["monograph_count"]} 部专著' in page
-    assert '<section class="conference-sources" id="conference-sources"><h2>收录会议与出版物</h2>' in page
+    assert "KVM Forum" not in page.split("<main", 1)[1]
+    assert 'href="academic-conferences.html">研究趋势</a>' in page
+    assert 'href="conference-papers.html">论文清单</a>' in page
+    assert f'{len(content["paper_venues"])} 个来源' in page
+    assert 'id="conference-sources"' in page
     for venue in content["paper_venues"]:
         assert (f'href="conference-papers.html?scope=all&amp;venue={venue["key"]}">'
                 f'{venue["count_label"]}</a>') in page
@@ -1345,12 +1351,13 @@ def test_conference_catalogue_is_curated_and_renders_without_documents():
     assert "data-conference-browser" not in page
     assert content["method"] in [p.text() for p in Document(page).root.find("p")
                                  if p.attrs.get("class") == "conference-method"]
-    assert 'href="conferences.html" class="on" aria-current="page">会议</a>' in page
-    assert ".guide-range{display:block" in _site_css()
+    assert 'href="academic-conferences.html" class="on" aria-current="page">学术研究</a>' in page
 
     timeline = html_render.render_academic_conferences_html(Config(), content)
-    assert "<title>学术会议 - virt-report</title>" in timeline
-    assert '<header><h1>学术会议</h1>' in timeline
+    assert "<title>学术研究 - virt-report</title>" in timeline
+    assert '<h1>学术研究</h1>' in timeline
+    assert content["analysis"]["coverage"] in timeline
+    assert f'{content["article_count"]} 篇论文 · {content["monograph_count"]} 部专著' in timeline
     assert 'Academic Conference Review' not in timeline
     assert timeline.index('id="year-2026"') < timeline.index('id="year-2010"')
     assert "技术演进" not in timeline.split("<h1>", 1)[1].split("</h1>", 1)[0]
@@ -1361,8 +1368,8 @@ def test_conference_catalogue_is_curated_and_renders_without_documents():
     assert 'class="forum-overview-mobile"' not in timeline
 
     papers = html_render.render_conference_papers_html(Config(), content)
-    assert "<title>相关论文 - virt-report</title>" in papers
-    assert '<h1>论文</h1>' in papers
+    assert "<title>论文清单 - virt-report</title>" in papers
+    assert '<h1>论文清单</h1>' in papers
     assert 'aria-label="会议目录"' not in papers
     assert 'research-index-link' not in papers
     assert 'research-nav' not in papers and 'Research Papers' not in papers
@@ -1457,8 +1464,9 @@ def test_kvm_forum_uses_conference_navigation():
     analysis = {"headline": "H", "overview": "O", "model": "M",
                 "method": "标题分析。", "eras": []}
     page = html_render.render_kvm_forum_html(Config(), editions, analysis)
-    assert 'href="conferences.html" class="on" aria-current="page">会议</a>' in page
-    assert ">KVM Forum</a>" not in page.split("</nav>", 1)[0]
+    assert 'href="kvm-forum.html" class="on" aria-current="page">KVM Forum</a>' in page
+    assert "查看技术演进" not in page and "查看相关演讲" not in page
+    assert 'id="forum-trends"' in page and 'id="forum-talks"' in page
     assert '<nav class="kicker" aria-label="面包屑">' not in page
     assert 'KVM Forum Review' not in page
     assert "会议</a> · Conference Archive" not in page

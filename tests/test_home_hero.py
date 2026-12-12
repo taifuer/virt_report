@@ -20,7 +20,7 @@ def _assert_home_starts_with_reports(page: str) -> None:
     header = re.search(r"<header\b[^>]*>(.*?)</header>", page, flags=re.DOTALL)
     assert header is not None
     assert "<span>virt-report</span>" in header.group(1)
-    assert '<span class="brand-sub">虚拟化社区动态</span>' in header.group(1)
+    assert '<span class="brand-sub">虚拟化动态</span>' in header.group(1)
     for period in ("daily", "weekly", "monthly"):
         assert f'data-home-report-panel="{period}"' in page
         assert f'data-archive-panel="{period}"' in page

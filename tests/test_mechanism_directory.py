@@ -79,9 +79,9 @@ def test_directory_has_reading_order_and_real_anchors_only():
     directory = re.search(r'<nav class="mechanism-directory".*?</nav>', page, re.S).group()
     assert page.index('结合源码与图解') < page.index('class="mechanism-directory"')
     topics = [
-        'virtualization-basics', 'libvirt-internals', 'qemu-internals', 'kvm-internals',
-        'cpu-virtualization', 'memory-virtualization', 'device-virtualization',
-        'interrupt-virtualization', 'vm-startup', 'migration', 'hotplug',
+        'virtualization-basics', 'qemu-internals', 'kvm-internals', 'libvirt-internals',
+        'cpu-virtualization', 'memory-virtualization', 'interrupt-virtualization',
+        'device-virtualization', 'storage-io', 'network-virtualization', 'gpu-virtualization', 'vm-startup', 'migration', 'hotplug',
         'live-upgrade', 'linux-foundations',
     ]
     assert re.findall(r'href="([^"]+)"', directory) == ['#' + slug for slug in topics]
@@ -99,14 +99,15 @@ def test_directory_has_reading_order_and_real_anchors_only():
 def test_directory_counts_primary_articles_without_extra_related_rows():
     counts = {topic['slug']: len(topic['articles']) for topic in mechanisms.topics()}
     assert counts == {'linux-foundations': 7, 'virtualization-basics': 1,
-                      'cpu-virtualization': 2, 'memory-virtualization': 1,
-                      'device-virtualization': 15, 'interrupt-virtualization': 1,
-                      'vm-startup': 2, 'migration': 5, 'hotplug': 3,
-                      'live-upgrade': 3, 'qemu-internals': 5, 'libvirt-internals': 2,
-                      'kvm-internals': 9}
+                      'cpu-virtualization': 6, 'memory-virtualization': 4,
+                      'device-virtualization': 8, 'storage-io': 3,
+                      'network-virtualization': 3, 'gpu-virtualization': 2, 'interrupt-virtualization': 1,
+                      'vm-startup': 3, 'migration': 5, 'hotplug': 2,
+                      'live-upgrade': 2, 'qemu-internals': 4, 'libvirt-internals': 1,
+                      'kvm-internals': 2}
     assert [article['slug'] for article in
             mechanisms.get_topic('memory-virtualization')['articles']] == [
-                'memory-virtualization',
+                'memory-virtualization', 'kvm-ept-fault', 'kvm-hugepages', 'kvm-dirty-ring',
             ]
     page = render.render_mechanisms_html(Config())
     migration = re.search(r'<section class="mechanism-topic" id="migration".*?</section>',
@@ -115,8 +116,8 @@ def test_directory_counts_primary_articles_without_extra_related_rows():
     assert 'mechanism-topic-related' not in page
     assert 'href="mechanisms/kvm-dirty-ring.html"' not in migration
     assert page.count('href="mechanisms/kvm-dirty-ring.html"') == 1
-    assert 'href="../mechanisms.html#kvm-internals">KVM 原理</a>' in render.render_mechanisms_html(Config(), 'kvm-dirty-ring')
-    assert '设备与 I/O 虚拟化</a>' in render.render_mechanisms_html(Config(), 'qemu-vhost-net')
+    assert 'href="../mechanisms.html#memory-virtualization">内存虚拟化</a>' in render.render_mechanisms_html(Config(), 'kvm-dirty-ring')
+    assert '网络虚拟化</a>' in render.render_mechanisms_html(Config(), 'qemu-vhost-net')
 
 
 def test_merged_io_topic_keeps_legacy_anchor_without_duplicate_articles():
@@ -124,9 +125,7 @@ def test_merged_io_topic_keeps_legacy_anchor_without_duplicate_articles():
     assert mechanisms.get_topic('io-virtualization') is canonical
     assert [article['slug'] for article in canonical['articles']] == [
         'device-virtualization', 'virtio-device-initialization',
-        'qemu-vhost-net', 'dpdk-vhost-user-net', 'spdk-vhost-user-blk', 'qemu-vfio-dma',
-        'iommu-dma', 'iommufd', 'qemu-viommu', 'virtio-gpu',
-        'network-io', 'gpu-execution', 'qemu-virtio-blk', 'packed-virtqueue', 'vhost-vdpa',
+        'qemu-vfio-dma', 'iommu-dma', 'iommufd', 'qemu-viommu', 'packed-virtqueue', 'vhost-vdpa',
     ]
     page = render.render_mechanisms_html(Config())
     assert page.count('id="io-virtualization"') == 1
@@ -147,31 +146,24 @@ def test_directory_chip_counts_include_overviews_and_exclude_redirects():
 
 
 def test_kvm_implementation_articles_have_one_component_home():
-    cpu = {'kvm-vm-creation', 'kvm-vcpu-requests', 'kvm-vcpu-halt', 'kvm-virtual-time', 'kvm-nested-vmx'}
-    memory = {'kvm-ept-fault', 'kvm-hugepages', 'kvm-dirty-ring'}
-    topic = mechanisms.get_topic('kvm-internals')
-    assert topic['overview_article']['slug'] == 'kvm-vcpu-run'
-    assert [(cluster['title'], {article['slug'] for article in cluster['articles']})
-            for cluster in topic['article_clusters']] == [('执行与协作', cpu), ('内存管理', memory)]
-    for slug in cpu | memory:
-        assert mechanisms.get_article(slug)['topic'] == 'kvm-internals'
-        page = render.render_mechanisms_html(Config(), slug)
-        assert 'href="../mechanisms.html#kvm-internals">KVM 原理</a>' in page
-    assert [a['slug'] for a in mechanisms.get_topic('cpu-virtualization')['articles']] == [
-        'cpu-virtualization', 'multi-vcpu-coordination',
-    ]
+    for a in mechanisms.articles():
+        topic = mechanisms.get_topic(a['topic'])
+        assert a in topic['articles']
+    assert mechanisms.get_article('kvm-vcpu-halt')['topic'] == 'cpu-virtualization'
+    assert mechanisms.get_article('kvm-hugepages')['topic'] == 'memory-virtualization'
+    assert mechanisms.get_article('kvm-vm-creation')['topic'] == 'kvm-internals'
 
 
 def test_walkthrough_category_bookmarks_resolve_to_the_parent_mechanism():
     topic = mechanisms.get_topic('block-io-walkthrough')
-    assert topic['slug'] == 'device-virtualization'
+    assert topic['slug'] == 'storage-io'
     assert topic['group'] == 'mechanisms'
     assert all(article.get('presentation') != 'walkthrough' for article in mechanisms.articles())
     page = render.render_mechanisms_html(Config())
     assert page.count('href="mechanisms/qemu-virtio-blk.html"') == 1
     assert 'id="group-walkthroughs"' not in page
     assert page.count('id="block-io-walkthrough"') == 1
-    device = re.search(r'<section class="mechanism-topic" id="device-virtualization".*?</section>',
+    device = re.search(r'<section class="mechanism-topic" id="storage-io".*?</section>',
                        page, re.S).group()
     assert 'virtio-blk-read.html' not in device
     assert 'qemu-virtio-blk.html' in device

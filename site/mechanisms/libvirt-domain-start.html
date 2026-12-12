@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>虚拟机启动：从 Libvirt 到客户机引导 - virt-report</title>
+  <title>libvirt 启动虚拟机的管理流程 - virt-report</title>
   <meta name="description" content="串起宿主资源准备、QEMU 建机与客户机引导，并用交互总览对照启动、暂停恢复、正常关机和强制停止的状态与资源交接。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=78db2ce63e1a">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=78db2ce63e1a">
-<link rel="stylesheet" href="../assets/execution-demo.css?v=78db2ce63e1a"><link rel="stylesheet" href="../assets/walkthrough.css?v=78db2ce63e1a"><link rel="canonical" href="https://virt.taifua.com/mechanisms/libvirt-domain-start.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/libvirt-domain-start.html"><meta property="og:title" content="虚拟机启动：从 Libvirt 到客户机引导 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="串起宿主资源准备、QEMU 建机与客户机引导，并用交互总览对照启动、暂停恢复、正常关机和强制停止的状态与资源交接。"></head>
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=ce37af014970">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=ce37af014970">
+<link rel="stylesheet" href="../assets/execution-demo.css?v=ce37af014970"><link rel="stylesheet" href="../assets/walkthrough.css?v=ce37af014970"><link rel="canonical" href="https://virt.taifua.com/mechanisms/libvirt-domain-start.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/libvirt-domain-start.html"><meta property="og:title" content="libvirt 启动虚拟机的管理流程 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="串起宿主资源准备、QEMU 建机与客户机引导，并用交互总览对照启动、暂停恢复、正常关机和强制停止的状态与资源交接。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -44,13 +56,13 @@
   <main id="main"><div class="wrap"><article class="mechanism-article">
   <header class="mechanism-header">
     <div class="mechanism-breadcrumb"><a href="../mechanisms.html">原理</a><span aria-hidden="true">/</span><a href="../mechanisms.html#vm-startup">虚拟机启动</a></div>
-    <h1>虚拟机启动：从 Libvirt 到客户机引导</h1>
+    <h1>libvirt 启动虚拟机的管理流程</h1>
     <p class="mechanism-authorship">本文由 OpenAI Codex (GPT-6-Astra) 辅助编写。</p>
   </header>
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#history">从 monitor 到 QMP 与锁管理</a></li></ol></li><li><a href="#lifecycle">二、生命周期交互总览</a></li><li><a href="#example">三、暂停启动 demo，观察执行前后的区别</a></li><li><a href="#preparation">四、启动前的资源准备</a><ol><li><a href="#preparation-part-1">系统盘与网络资源的具体准备</a></li></ol></li><li><a href="#launch">五、fork、exec 与两道启动屏障</a></li><li><a href="#state">六、cont、运行状态与生命周期事件</a></li><li><a href="#objects">七、用运行定义与启动作业管理状态</a></li><li><a href="#failure">八、失败清理与管理连接恢复</a></li><li><a href="#evolution">九、启动准备的成本</a></li><li><a href="#summary">十、总结</a></li><li><a href="#sources">十一、参考资料</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#history">从 monitor 到 QMP 与锁管理</a></li></ol></li><li><a href="#lifecycle">二、生命周期交互总览</a></li><li><a href="#example">三、暂停启动与执行状态对比</a></li><li><a href="#preparation">四、启动前的资源准备</a><ol><li><a href="#preparation-part-1">系统盘与网络资源的具体准备</a></li></ol></li><li><a href="#launch">五、fork、exec 与两道启动屏障</a></li><li><a href="#state">六、cont、运行状态与生命周期事件</a></li><li><a href="#objects">七、运行时配置与启动作业</a></li><li><a href="#failure">八、失败清理与管理连接恢复</a></li><li><a href="#evolution">九、启动准备的成本</a></li><li><a href="#summary">十、总结</a></li><li><a href="#sources">十一、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose">
 <section id="preface" class="mechanism-section">
@@ -63,9 +75,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看资源准备、虚拟硬件建立与客户机引导" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="资源准备、虚拟硬件建立与客户机引导">
-    <img src="../assets/startup-overview-handoff.svg?v=78db2ce63e1a" width="274" height="684" alt="Libvirt 准备宿主资源并启动 QEMU；QEMU 创建 CPU、内存与设备；放行后，客户机执行固件、操作系统和服务。" loading="lazy">
+    <img src="../assets/startup-overview-handoff.svg?v=ce37af014970" width="274" height="684" alt="Libvirt 准备宿主资源并启动 QEMU；QEMU 创建 CPU、内存与设备；放行后，客户机执行固件、操作系统和服务。" loading="lazy">
   </div>
-  <figcaption>Libvirt 准备宿主资源并启动 QEMU；QEMU 创建 CPU、内存与设备；放行后，客户机执行固件、操作系统和服务。 <a href="../assets/startup-overview-handoff.svg?v=78db2ce63e1a" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>Libvirt 准备宿主资源并启动 QEMU；QEMU 创建 CPU、内存与设备；放行后，客户机执行固件、操作系统和服务。 <a href="../assets/startup-overview-handoff.svg?v=ce37af014970" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
   accTitle: 虚拟机启动的分工与放行顺序
   accDescr: 启动请求进入 Libvirt，完成资源准备和进程隔离，QEMU 创建暂停的机器与 KVM 对象；Libvirt 配置 QMP 后放行 vCPU，客户机依次执行固件、内核与服务。
@@ -141,14 +153,14 @@
         <div data-execution-structures class="execution-structures" hidden></div>
         <div data-execution-sequence hidden></div>
         <div data-execution-sources class="execution-source-path" hidden></div>
-        <p class="execution-key">实线：数据 · 虚线：通知 · 点线：控制切换 · 双色映射：地址转换。高亮表示本步操作后的状态，动画不表示真实耗时。</p>
+        <p class="execution-key">实线：数据 · 虚线：通知 · 点线：控制切换 · 双色映射：地址转换。高亮表示本步操作后的状态。</p>
       </div>
     </div>
     <details class="walkthrough-configuration"><summary>当前场景配置与源码版本</summary><ul data-execution-assumptions></ul><p class="mechanism-baselines">源码版本：Linux 6.18、Libvirt 12.0.0、QEMU 10.2.0。</p></details>
     <p class="sr-only" role="status" aria-live="polite" data-execution-status></p>
   </div>
   <div class="execution-fallback" data-execution-fallback>
-    <p>以下列出各场景的处理路径。启用 JavaScript 后可逐步观察结构与状态变化；演示顺序不表示独立执行上下文必须互相等待。</p>
+    <p>以下列出各场景的处理路径。启用 JavaScript 后可逐步观察结构与状态变化；不同执行上下文可并行推进。</p>
     <details open>
       <summary>冷启动</summary>
       <p>从 virsh start 到客户机应用就绪，观察宿主资源、QEMU 进程、KVM 对象和 Guest 引导依次建立。</p>
@@ -222,7 +234,7 @@ Libvirt 12.0：suspend 与 resume API · QEMU 10.2：QMP stop / cont</li></ol>
   </table>
 </section>
 <section id="example" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">三、</span>暂停启动 demo，观察执行前后的区别</h2>
+  <h2><span class="mechanism-heading-number">三、</span>暂停启动与执行状态对比</h2>
   <p>以下操作在<strong>宿主</strong>执行，用于一台已定义、当前关闭且没有 managed save 的测试虚拟机。显式指定 <code>qemu:///system</code>，保证查询和启动使用同一个管理实例；<code>--paused</code> 让机器完成创建，但暂不执行客户机代码：</p>
   <pre><code>virsh -c qemu:///system start demo --paused
 virsh -c qemu:///system domstate demo
@@ -249,7 +261,7 @@ virsh -c qemu:///system resume demo</code></pre>
   <p>到 Launch 阶段，定义中的磁盘路径、设备类型和网络选择逐步转成可访问的存储、打开的文件描述符和 QEMU 参数。Libvirt 结合 QEMU capabilities、宿主条件和启动模式决定具体配置；前一步留下的设备地址、别名与资源句柄，供后面的命令构造和进程创建使用。初始化、定义准备、宿主准备</p>
   <p>例如 8 GiB、4 vCPU 的虚拟机，持久 XML 只声明所需配置；运行时还会有设备别名、monitor socket、进程 PID 和线程 ID。将这些临时值直接写回持久定义，会让下次启动受上次实例的资源分配影响。<code>virDomainObjSetDefTransient()</code> 保留定义边界，关闭后再移除本次运行定义。</p>
   <h3 id="preparation-part-1">系统盘与网络资源的具体准备</h3>
-  <p>本例系统盘的准备分为两层。Libvirt 检查镜像及 backing chain、存储访问条件和锁管理要求，生成块后端与 virtio-blk 前端参数；QEMU 启动后才据此建立块图、打开后端并创建客户机可见的磁盘设备。文件存在并不等于 QEMU 可读写：安全标签、进程身份和锁状态也必须满足要求。宿主存储准备、块后端与磁盘设备参数</p>
+  <p>本例系统盘的准备分为两层。Libvirt 检查镜像及 backing chain、存储访问条件和锁管理要求，生成块后端与 virtio-blk 前端参数；QEMU 启动后才据此建立块图、打开后端并创建客户机可见的磁盘设备。QEMU 的读写权限取决于文件权限、安全标签、进程身份和锁状态。宿主存储准备、块后端与磁盘设备参数</p>
   <p>桥接网卡同样需要宿主和客户机两部分。Libvirt 在构造网络命令时通过 <code>qemuBuildInterfaceConnect()</code> 连接 TAP 与宿主桥，并将需要继承的 TAP FD 纳入启动参数；QEMU 使用这些 FD 创建网络后端，再把 virtio-net 前端连接到后端。配置启用 vhost-net 时还要准备相应的 vhost FD。此时已建立数据通路，但客户机尚未加载网卡驱动或配置 IP。桥接网络连接与命令构造</p>
   <p>存储检查、TAP 连接和隔离设置分布在上述不同阶段。失败清理据实际进度关闭 FD、移除本次创建的接口并归还存储与隔离资源；尚未创建的资源无需回收。</p>
 </section>
@@ -263,9 +275,9 @@ virsh -c qemu:///system resume demo</code></pre>
     <button type="button" data-mechanism-expand aria-label="放大查看从 virsh start 到客户机引导的完整时序" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="从 virsh start 到客户机引导的完整时序">
-    <img src="../assets/libvirt-domain-start.svg?v=78db2ce63e1a" width="1142" height="2096" alt="Libvirt 准备定义、磁盘和网络，在 exec 前完成宿主隔离；QEMU 创建虚拟硬件并保持 CPU 暂停。QMP 配置完成后 cont 启动客户机，后续操作系统引导与 API 返回分别进行。" loading="lazy">
+    <img src="../assets/libvirt-domain-start.svg?v=ce37af014970" width="1142" height="2096" alt="Libvirt 准备定义、磁盘和网络，在 exec 前完成宿主隔离；QEMU 创建虚拟硬件并保持 CPU 暂停。QMP 配置完成后 cont 启动客户机，后续操作系统引导与 API 返回分别进行。" loading="lazy">
   </div>
-  <figcaption>Libvirt 准备定义、磁盘和网络，在 exec 前完成宿主隔离；QEMU 创建虚拟硬件并保持 CPU 暂停。QMP 配置完成后 cont 启动客户机，后续操作系统引导与 API 返回分别进行。 <a href="../assets/libvirt-domain-start.svg?v=78db2ce63e1a" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>Libvirt 准备定义、磁盘和网络，在 exec 前完成宿主隔离；QEMU 创建虚拟硬件并保持 CPU 暂停。QMP 配置完成后 cont 启动客户机，后续操作系统引导与 API 返回分别进行。 <a href="../assets/libvirt-domain-start.svg?v=ce37af014970" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>sequenceDiagram
   accTitle: 从 virsh start 到客户机引导的完整时序
   accDescr: virsh 经 RPC 请求 Libvirt 启动虚拟机。Libvirt 读取定义，准备存储与桥接网络，构造命令并创建子进程，在 exec 前完成宿主隔离。QEMU 创建机器、CPU、内存、磁盘和网卡，QMP 配置完成后 cont 允许客户机执行；API 返回与固件、操作系统、业务就绪分别进行。
@@ -327,9 +339,9 @@ virsh -c qemu:///system resume demo</code></pre>
     <button type="button" data-mechanism-expand aria-label="放大查看进程状态与客户机运行状态" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="进程状态与客户机运行状态">
-    <img src="../assets/libvirt-domain-state.svg?v=78db2ce63e1a" width="787" height="1024" alt="PAUSED / STARTING_UP 在创建进程之前就可能出现。当前版本由 QMP RESUME 事件处理器写入 RUNNING 状态；API 返回与客户机操作系统就绪是不同阶段。" loading="lazy">
+    <img src="../assets/libvirt-domain-state.svg?v=ce37af014970" width="787" height="1024" alt="PAUSED / STARTING_UP 在创建进程之前就可能出现。当前版本由 QMP RESUME 事件处理器写入 RUNNING 状态；API 返回与客户机操作系统就绪是不同阶段。" loading="lazy">
   </div>
-  <figcaption>PAUSED / STARTING_UP 在创建进程之前就可能出现。当前版本由 QMP RESUME 事件处理器写入 RUNNING 状态；API 返回与客户机操作系统就绪是不同阶段。 <a href="../assets/libvirt-domain-state.svg?v=78db2ce63e1a" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>PAUSED / STARTING_UP 在创建进程之前就可能出现。当前版本由 QMP RESUME 事件处理器写入 RUNNING 状态；API 返回与客户机操作系统就绪是不同阶段。 <a href="../assets/libvirt-domain-state.svg?v=ce37af014970" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
   accTitle: 进程状态与客户机运行状态
   accDescr: 关闭的持久虚拟机先进入启动准备并取得运行时 ID，随后创建 QEMU 进程。普通启动经 cont 和 RESUME 事件进入运行状态，暂停启动保持 PAUSED。准备或运行前配置失败则清理进程和资源，回到关闭失败状态。
@@ -366,7 +378,7 @@ virsh -c qemu:///system resume demo</code></pre>
 </section>
 
 <section id="objects" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">七、</span>用运行定义与启动作业管理状态</h2>
+  <h2><span class="mechanism-heading-number">七、</span>运行时配置与启动作业</h2>
   <p>持久虚拟机关闭后仍保留定义。启动时，<code>virsh</code> 先按名称或 UUID 查找句柄，再发起创建调用。没有额外标志时使用 <code>virDomainCreate()</code>；携带 <code>--paused</code> 等标志时使用 <code>virDomainCreateWithFlags()</code>。服务端 QEMU 驱动最终进入同一套带 flags 的启动逻辑。命令入口</p>
   <table><thead><tr><th scope="col">数据结构</th><th scope="col">关键字段</th><th scope="col">启动中的作用</th></tr></thead><tbody>
     <tr><td><code>virDomainObj</code></td><td><code>def</code>、<code>newDef</code>、<code>pid</code>、<code>state</code>、<code>persistent</code>、<code>job</code></td><td>关联定义、进程与生命周期；<code>newDef</code> 保存需要在关闭后使用的定义</td></tr>
@@ -418,19 +430,18 @@ virsh -c qemu:///system resume demo</code></pre>
   </ul>
 </section></div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#vm-startup">虚拟机启动</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-24">2026-11-24</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=78db2ce63e1a" defer></script>
-<template id="mechanism-lab-assets"><script data-lab-name="lab-libvirt-domain-start-7e119ae9ce363ed2.js" src="../assets/lab-libvirt-domain-start-7e119ae9ce363ed2.js"></script><script data-lab-name="walkthrough-fullscreen.js" src="../assets/walkthrough-fullscreen.js?v=78db2ce63e1a"></script><script data-lab-name="walkthrough-routing.js" src="../assets/walkthrough-routing.js?v=78db2ce63e1a"></script><script data-lab-name="walkthrough-components.js" src="../assets/walkthrough-components.js?v=78db2ce63e1a"></script><script data-lab-name="walkthrough-events.js" src="../assets/walkthrough-events.js?v=78db2ce63e1a"></script><script data-lab-name="execution-model.js" src="../assets/execution-model.js?v=78db2ce63e1a"></script><script data-lab-name="execution-demo.js" src="../assets/execution-demo.js?v=78db2ce63e1a"></script></template>
-<script src="../assets/mechanism-labs.js?v=78db2ce63e1a" data-lab-loader data-asset-root="../assets/" data-asset-version="78db2ce63e1a" defer></script>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=ce37af014970" defer></script>
+<template id="mechanism-lab-assets"><script data-lab-name="lab-libvirt-domain-start-db379eaf68abc30b.js" src="../assets/lab-libvirt-domain-start-db379eaf68abc30b.js"></script><script data-lab-name="walkthrough-fullscreen.js" src="../assets/walkthrough-fullscreen.js?v=ce37af014970"></script><script data-lab-name="walkthrough-routing.js" src="../assets/walkthrough-routing.js?v=ce37af014970"></script><script data-lab-name="walkthrough-components.js" src="../assets/walkthrough-components.js?v=ce37af014970"></script><script data-lab-name="walkthrough-events.js" src="../assets/walkthrough-events.js?v=ce37af014970"></script><script data-lab-name="execution-model.js" src="../assets/execution-model.js?v=ce37af014970"></script><script data-lab-name="execution-demo.js" src="../assets/execution-demo.js?v=ce37af014970"></script></template>
+<script src="../assets/mechanism-labs.js?v=ce37af014970" data-lab-loader data-asset-root="../assets/" data-asset-version="ce37af014970" defer></script>
 </body>
 </html>

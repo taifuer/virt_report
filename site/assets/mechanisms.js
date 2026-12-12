@@ -272,6 +272,27 @@
       group.replaceChildren(...nodes);
       put('chart-description', `初始 ${number(state.parameters.memoryMiB)} MiB；${state.points.slice(1).map(point => `${point.final ? '停机后' : `第 ${point.round} 轮后`} ${number(point.remainingMiB)} MiB`).join('；')}。切换阈值 ${number(state.thresholdMiB)} MiB。`);
     }
+    const viewButtons = [...lab.querySelectorAll('[data-precopy-view]')];
+    let view = 'process';
+    function updateView() {
+      lab.dataset.view = view;
+      for (const button of viewButtons) {
+        button.setAttribute('aria-pressed', String(button.dataset.precopyView === view));
+        button.disabled = invalid && button.dataset.precopyView !== 'settings';
+      }
+      output.hidden = view !== 'process';
+      lab.querySelector('[data-precopy-details]').hidden = view !== 'metrics';
+      lab.querySelector('[data-precopy-settings]').hidden = view !== 'settings';
+      lab.querySelector('.precopy-toolbar').hidden = view === 'settings';
+    }
+    for (const button of viewButtons) {
+      button.addEventListener('click', () => {
+        if (view === button.dataset.precopyView) return;
+        stop(true);
+        view = button.dataset.precopyView;
+        draw();
+      });
+    }
     function draw() {
       const state = history[index];
       drawControls();
@@ -282,8 +303,7 @@
       lab.querySelectorAll('[data-precopy-bandwidth]').forEach(button => {
         button.setAttribute('aria-pressed', String(!invalid && state.parameters.bandwidthMiBps === Number(button.dataset.precopyBandwidth)));
       });
-      output.hidden = invalid;
-      lab.querySelector('[data-precopy-details]').hidden = invalid;
+      updateView();
       if (invalid) { status.textContent = '请先修正参数，再开始演示。'; return; }
       const timing = estimateDowntime(state);
       const stage = {ready: '尚未开始', precopy: `第 ${state.rounds} 轮结束`, paused: '源端已暂停', final_ram: '最终 RAM 已到达', state_transfer: 'vCPU 与设备状态已到达', complete: '目的端恢复运行'}[state.phase];
@@ -369,7 +389,7 @@
       const after = index + 1 < history.length ? history[index + 1] : advance(before);
       const kind = after.phase === 'precopy' || after.phase === 'final_ram' ? 'ram' : after.phase === 'state_transfer' ? 'states' : after.phase === 'complete' ? 'restore' : 'pause';
       transition = {after, kind, elapsed: 0, duration: kind === 'pause' ? 600 : 900, tokens: []};
-      if (reducedMotion.matches) { commitTransition(); return; }
+      if (reducedMotion.matches || view === 'metrics') { commitTransition(); return; }
       const bounds = scene.getBoundingClientRect();
       function center(element) {
         const box = element.getBoundingClientRect();

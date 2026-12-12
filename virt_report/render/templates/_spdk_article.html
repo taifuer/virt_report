@@ -15,7 +15,7 @@
 </section>
 
 <section id="architecture" class="mechanism-section">
-  <h2>从客户机 RAM 到 NVMe 的三层队列</h2>
+  <h2>客户机、后端与 NVMe 队列</h2>
   <p>QEMU 与 SPDK 通过 Unix socket 协商特性、共享 RAM 文件描述符、配置队列地址及 kick / call 句柄。SPDK 使用 DPDK 的 rte_vhost 库处理连接与内存映射。队列和请求缓冲区位于两端都能访问的客户机 RAM 中，普通写入的数据不逐包经过这个 socket。</p>
   {{ diagram('spdk-vhost-ownership', '从客户机 virtqueue 到 NVMe 队列', '虚线表示初始化与管理，实线表示请求或数据访问。virtqueue、bdev 请求和 NVMe SQ/CQ 属于三个层次，队列数量没有一一对应的要求。') }}
   <p>QEMU 的 <code>vhost-user-blk-pci</code> 负责前端设备与后端连接；SPDK 负责解析日常 I/O。本例的 bdev 后端调用 SPDK NVMe 驱动，在用户态组织硬件命令。相应地，请求跟踪从 SPDK 的共享队列消费入口开始，再进入 bdev 与 NVMe 完成路径。</p>
@@ -24,7 +24,7 @@
 </section>
 
 <section id="write" class="mechanism-section">
-  <h2>从 4 KiB 写入到 NVMe 命令</h2>
+  <h2>块写入与 NVMe 命令提交</h2>
   <p>假设客户机写磁盘偏移 1 MiB。请求头使用 virtio 的 512 字节 sector 单位，NVMe namespace 则使用 4 KiB 逻辑块：</p>
   <pre><code>描述符头 5 → 请求头 16 B（设备读）
            → 数据 4096 B（设备读）
@@ -45,7 +45,7 @@ NVMe:   SLBA = 256, NLB = 0（命令字段按块数减一编码）</code></pre>
 </section>
 
 <section id="completion" class="mechanism-section">
-  <h2>从 NVMe 完成到客户机回收</h2>
+  <h2>完成通知与客户机回收</h2>
   {{ diagram('spdk-vhost-completion', '一次写入的提交与完成', '轮询发现硬件完成后，回调回到原请求；status、used 项与 used.idx 依次发布，再根据通知条件唤醒客户机。') }}
   <p>NVMe 完成由同一 SPDK 线程中的 NVMe poll group 推进。<code>bdev_nvme_poll()</code> 调用驱动检查 CQ；PCIe 路径通过 phase bit 判断新完成，用 command ID 找到 tracker，再执行请求回调。virtqueue 的 last_used_idx 与 NVMe CQ 的 head / phase 是彼此独立的状态。</p>
   <p>结果经 <code>bdev_nvme_writev_done()</code> 和 bdev 完成层，到达 <code>blk_request_complete_cb()</code>：释放 spdk_bdev_io，将结果转换为 virtio 状态，写回 status。随后 <code>vhost_vq_used_ring_enqueue()</code> 写 used 项的 id / len，经写屏障后推进 used.idx。本例的 4096 字节数据由设备读取，设备向客户机写回的是 1 字节 status，因此成功完成的 <code>used.len = 1</code>。</p>
@@ -53,7 +53,7 @@ NVMe:   SLBA = 256, NLB = 0（命令字段按块数减一编码）</code></pre>
 </section>
 
 <section id="structures" class="mechanism-section">
-  <h2>用请求结构关联三层完成</h2>
+  <h2>各层请求与完成记录的关联</h2>
   <table><thead><tr><th scope="col">结构</th><th scope="col">关键字段</th><th scope="col">职责</th></tr></thead><tbody>
     <tr><td><code>spdk_vhost_dev</code></td><td><code>thread / backend / virtio_features</code></td><td>控制器、所属 SPDK 线程和设备能力。</td></tr>
     <tr><td><code>spdk_vhost_session</code></td><td><code>mem / virtqueue[] / task_cnt / negotiated_features</code></td><td>一次连接的内存表、队列、在途任务和已协商特性。</td></tr>

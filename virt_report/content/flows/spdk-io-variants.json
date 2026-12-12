@@ -774,7 +774,7 @@
               "spdk-blk-parse",
               "spdk-bdev-read"
             ],
-            "boundary": "SPDK 从共享 RAM 消费队列并取得用户页映射，QEMU 只保留已建立的控制面。bdev 异步接口返回不等于 NVMe 完成；内存传输不经 Unix socket 或 QEMU 文件后端。"
+            "boundary": "SPDK 从共享 RAM 消费队列并取得用户页映射，QEMU 只保留已建立的控制面。bdev 异步提交后通过回调报告 NVMe 完成；内存传输不经 Unix socket 或 QEMU 文件后端。"
           },
           {
             "id": "spdk-nvme-submit",
@@ -874,7 +874,7 @@
               "guest-vfs-read",
               "guest-pread"
             ],
-            "boundary": "按返回方向列出等待、页面引用释放和系统调用返回。返回 4096 是应用传输字节数，不等于 used.len。"
+            "boundary": "按返回方向列出等待、页面引用释放和系统调用返回。返回 4096 表示应用传输字节数，used.len 则记录设备报告的写入长度。"
           }
         ]
       },
@@ -882,7 +882,7 @@
         "read": {},
         "write": {
           "title": "一次 virtio-blk / SPDK 写入",
-          "summary": "Guest 写入经 SPDK 轮询、bdev 与 NVMe 完成，再通过 KVM 中断返回应用；QEMU 仅负责控制面，写入完成不等于持久化。",
+          "summary": "Guest 写入经 SPDK 轮询、bdev 与 NVMe 完成，再通过 KVM 中断返回应用；QEMU 仅负责控制面，持久性取决于后端缓存与刷新策略。",
           "request": {
             "command": "VIRTIO_BLK_T_OUT",
             "usedLength": 1
@@ -1783,7 +1783,7 @@
             ]
           },
           "return-to-user": {
-            "detail": "等待满足并释放用户页引用，pread 返回4096。SPDK此请求的used.len=4204包含108 B响应空间，不等于应用实际读取字节数；结果已在原用户页。"
+            "detail": "等待满足并释放用户页引用，pread 返回4096。SPDK此请求的used.len=4204 包含 108 B 响应空间，应用读取 4096 B；结果已在原用户页。"
           }
         },
         "insertSteps": [
@@ -2045,7 +2045,7 @@
               "guest-vfs-read",
               "guest-pread"
             ],
-            "boundary": "按返回方向列出等待、页面引用释放和系统调用返回。返回 4096 是应用传输字节数，不等于 used.len。"
+            "boundary": "按返回方向列出等待、页面引用释放和系统调用返回。返回 4096 表示应用传输字节数，used.len 则记录设备报告的写入长度。"
           }
         ],
         "sourceMap": {
@@ -2060,7 +2060,7 @@
         "read": {},
         "write": {
           "title": "一次 virtio-scsi / SPDK 写入",
-          "summary": "Guest SCSI 写入经 SPDK vhost-scsi、bdev 与 NVMe 完成，再经中断返回应用；QEMU 仅负责控制面，写入完成不等于持久化。",
+          "summary": "Guest SCSI 写入经 SPDK vhost-scsi、bdev 与 NVMe 完成，再经中断返回应用；QEMU 仅负责控制面，持久性取决于后端缓存与刷新策略。",
           "request": {
             "command": "WRITE(10)",
             "usedLength": 108,

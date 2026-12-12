@@ -384,7 +384,11 @@ def render_industry_html(config: Config, page: str = "index", *, editions: list 
     context = dict(root="../", site_name=config.name, publication_title=industry.TITLE,
                    style_version=hashlib.sha256((ASSETS_DIR / "industry.css").read_bytes()).hexdigest()[:12])
     if page == "overview":
-        return _env().get_template("industry_overview.html").render(**context, layers=industry.overview_layers())
+        providers = industry.cloud_platforms()
+        return _env().get_template("industry_overview.html").render(
+            **context, providers=providers,
+            layers=industry.overview_layers(source_offset=sum(len(p['sources']) for p in providers)),
+            milestones=industry.technology_milestones(providers))
     if page == "archive":
         if editions is None:
             editions = industry.issues(config)
@@ -437,6 +441,9 @@ def render_search(config: Config, result: dict, filename: str = "search.html") -
     return out
 
 
+MAX_VERSION_NOTES = 5
+
+
 def render_versions_html(config: Config, content: dict) -> str:
     """Present software releases and protocol documents in one project browser."""
     prepared = dict(content)
@@ -458,6 +465,11 @@ def render_versions_html(config: Config, content: dict) -> str:
         key=lambda pair: project_order.get(pair[0], len(project_order)),
     ))
     releases = software + specifications
+    # Bound the reader-facing lists without truncating the source snapshot.
+    for item in releases:
+        for field in ("notes", "highlights"):
+            if item.get(field):
+                item[field] = list(dict.fromkeys(item[field]))[:MAX_VERSION_NOTES]
     releases.sort(key=lambda row: (row["released_on"], row["project"]), reverse=True)
     prepared["releases"] = releases
     prepared["default_project"] = "qemu"
@@ -658,7 +670,7 @@ def render_search_html(config: Config, result: dict, *, static_mode: bool = Fals
                        catalogue: dict | None = None, data_asset: str | None = None) -> str:
     """Render grouped editorial and community search without network or LLM calls."""
     from urllib.parse import urlencode
-    from virt_report import editorial_search, versions
+    from virt_report import editorial_search
 
     env = _env()
     tpl = env.get_template("search.html")
@@ -687,10 +699,12 @@ def render_search_html(config: Config, result: dict, *, static_mode: bool = Fals
         if prepared.get("page", 1) < prepared.get("pages", 0) else ""
     )
     if catalogue is None and (static_mode or prepared.get("query")):
-        catalogue = editorial_search.catalogue(versions.load_content(config), config)
+        catalogue = editorial_search.catalogue(config)
+    editorial = editorial_search.find(prepared.get("query", ""), catalogue)
     return tpl.render(
         result=prepared, static_mode=static_mode, root="", site_name=config.name,
-        editorial=editorial_search.find(prepared.get("query", ""), catalogue),
+        editorial=editorial, sections=editorial_search.SECTIONS, preview_count=3,
+        has_editorial=any(editorial[key] for key in editorial_search.SECTIONS),
         editorial_catalogue=catalogue if static_mode else None,
         editorial_asset=data_asset,
         search_asset_version=SEARCH_ASSET_VERSION,
@@ -791,14 +805,9 @@ def render_conferences(config: Config, content: dict, filename: str = "conferenc
 
 
 def render_conferences_html(config: Config, content: dict) -> str:
-    from virt_report.kvm_forum import load_content
-
-    env = _env()
-    tpl = env.get_template("conferences.html")
-    editions, _ = load_content()
-    years = [item["year"] for item in editions]
-    return tpl.render(content=content, root="", site_name=config.name,
-                      forum_coverage=f"{min(years)}—{max(years)}")
+    return _env().get_template("conferences.html").render(
+        content=content, root="", site_name=config.name,
+    )
 
 
 def render_academic_conferences(
@@ -812,10 +821,40 @@ def render_academic_conferences(
     return out
 
 
+def _research_periods(analysis: dict) -> list[dict]:
+    """Group related years for display; new years stand alone by default."""
+    groups = {}
+    for period in analysis.get("periods", []):
+        for year in range(period["start"], period["end"] + 1):
+            if year in groups:
+                raise ValueError(f"研究阶段重复覆盖 {year} 年")
+            groups[year] = period
+
+    periods = {}
+    for item in sorted(analysis["years"], key=lambda row: row["year"], reverse=True):
+        year = item["year"]
+        group = groups.get(year, {})
+        key = group.get("end", year)
+        period = periods.setdefault(key, {"headline": group.get("headline"),
+                                          "trend": group.get("trend"), "years": []})
+        period["years"].append(item)
+    for period in periods.values():
+        years = period["years"]
+        newest, oldest = years[0]["year"], years[-1]["year"]
+        if newest == oldest:
+            row = years[0]
+            period.update(label=str(newest), headline=row["headline"], anchor=f"year-{newest}",
+                          trend=row.get("trend") or row.get("summary", ""))
+        else:
+            period.update(label=f"{oldest}—{newest}", anchor=f"period-{oldest}-{newest}")
+    return list(periods.values())
+
+
 def render_academic_conferences_html(config: Config, content: dict) -> str:
     env = _env()
     tpl = env.get_template("academic_conferences.html")
-    return tpl.render(content=content, root="", site_name=config.name)
+    return tpl.render(content=content, periods=_research_periods(content["analysis"]),
+                      root="", site_name=config.name)
 
 
 def render_conference_papers(
@@ -850,20 +889,13 @@ def render_topics_html(config: Config, groups: list[dict]) -> str:
     """渲染运维与性能专题聚合页。"""
     env = _env()
     tpl = env.get_template("topics.html")
-    from virt_report.conferences import load_content
-
-    research_keys = {item["key"] for item in load_content()["related_topics"]}
-    return tpl.render(groups=groups, root="", site_name=config.name,
-                      research_keys=research_keys)
+    return tpl.render(groups=groups, root="", site_name=config.name)
 
 
 def render_topic_detail_html(config: Config, topic: dict) -> str:
-    from virt_report.conferences import related_topic_content
-
     env = _env()
     tpl = env.get_template("topic_detail.html")
-    return tpl.render(topic=topic, root="../../", site_name=config.name,
-                      related=related_topic_content(topic["key"]))
+    return tpl.render(topic=topic, root="../../", site_name=config.name)
 
 
 def render_topic_detail(config: Config, topic: dict) -> Path:

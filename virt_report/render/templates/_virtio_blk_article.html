@@ -29,8 +29,8 @@
 </section>
 
 <section id="submission" class="mechanism-section">
-  <h2>合并相邻请求并异步提交块后端</h2>
-  <h3 id="request-callbacks">初始化登记处理入口，请求保存完成上下文</h3>
+  <h2>请求合并与异步提交</h2>
+  <h3 id="request-callbacks">处理函数注册与请求上下文</h3>
   <p>客户机和 QEMU 各自登记本侧的处理函数。运行时，块层分派、队列通知和异步完成分别触发这些入口；跨越客户机与宿主的部分，通过共享队列和通知连接。</p>
   <table><thead><tr><th scope="col">处理入口</th><th scope="col">登记位置</th><th scope="col">触发与关联</th></tr></thead><tbody>
     <tr><td>客户机 <code>virtio_queue_rq</code></td><td><code>virtio_mq_ops.queue_rq</code>，由设备 probe 安装到 blk-mq tag set</td><td>块层分派 request，驱动取得对应的 virtblk_req</td></tr>
@@ -135,7 +135,7 @@
     <noscript><p>以下默认流程为 virtio-blk 本地文件读取；切换其他接口、后端与操作需要启用 JavaScript。</p>{% include '_mechanism_baselines.html' %}</noscript>
     <p class="vbr-note">这是固定配置下的成功路径，不是运行中的虚拟机追踪，也不模拟真实时间、CPU 内部微操作或物理设备行为。完成发布与完成通知是不同步骤；通知的发送取决于协商能力和抑制条件。</p>
     <p class="vbr-note">中断展示固定为 x86 VMX 软件注入路径，不启用 APICv / posted interrupt。irqfd 通知、虚拟 APIC 中断挂起、VM-entry 注入与 Guest 执行处理函数是不同阶段。</p>
-    <p class="vbr-note">地址为教学示例：应用 buf 是 Guest 虚拟地址，数据描述符 0x2000 是其后备页的 Guest 物理地址，后端通过宿主虚拟地址访问同一份后备内存。WRITE 标志指设备可写 Guest 内存，不表示磁盘写入。</p>
+    <p class="vbr-note">地址为教学示例：应用 buf 是 Guest 虚拟地址，数据描述符 0x2000 是其后备页的 Guest 物理地址，后端通过宿主虚拟地址访问同一份后备内存。WRITE 标志描述设备对客户机内存的写权限，磁盘读写方向由请求类型指定。</p>
     <details class="vbr-configuration walkthrough-configuration" data-vbr-configuration hidden><summary>当前场景配置与源码版本</summary><p data-vbr-control-plane hidden></p><ul data-vbr-assumptions></ul><p data-vbr-baselines></p></details>
   </div>
 </section>
@@ -174,7 +174,7 @@ len = 设备写入的缓冲区长度，本次只有 status 的 1 字节</code></
     <thead><tr><th scope="col">配置或操作</th><th scope="col">控制范围</th><th scope="col">完成保证</th></tr></thead>
     <tbody>
       <tr><td>Guest O_DIRECT</td><td>本次 I/O 绕过 Guest 页缓存</td><td>单独使用不保证掉电持久化，也不控制宿主页缓存</td></tr>
-      <tr><td>QEMU cache.direct=on</td><td>尽量绕过宿主页缓存</td><td>设备仍可能有易失写缓存；direct 不等于同步持久化</td></tr>
+      <tr><td>QEMU cache.direct=on</td><td>尽量绕过宿主页缓存</td><td>direct 绕过宿主页缓存，设备易失缓存仍需刷新</td></tr>
       <tr><td>writeback=on 的普通 WRITE</td><td>允许下层在缓存接受数据后报告完成</td><td>应用可回收本次缓冲区，稳定存储状态尚未由该操作确认</td></tr>
       <tr><td>WRITE 完成后执行 FLUSH</td><td>确认此前已完成、属于刷新范围的写入</td><td>刷新成功后，这些数据达到下层承诺的稳定存储边界</td></tr>
       <tr><td>WRITE FUA</td><td>约束本次写的完成条件</td><td>本次数据持久化后才完成，不自动保证所有前序写入</td></tr>
@@ -189,7 +189,7 @@ len = 设备写入的缓冲区长度，本次只有 status 的 1 字节</code></
 </section>
 
 <section id="objects" class="mechanism-section">
-  <h2>用 VirtIOBlockReq 保留请求与回调关联</h2>
+  <h2>VirtIOBlockReq 与完成回调</h2>
   <p>前面的异步流程需要记住链头 0、数据缓冲区和状态字节，才能在后端返回时完成正确的请求。<code>virtqueue_pop()</code>解析并映射描述符，构造带有 <code>VirtQueueElement</code>的 <code>VirtIOBlockReq</code>。设备可读区域进入 <code>out_sg</code>，设备可写区域进入 <code>in_sg</code>。这里的 in / out 以客户机数据流向命名，阅读实现时需要同时检查操作类型和描述符权限。</p>
   <table>
     <thead><tr><th scope="col">结构或字段</th><th scope="col">本例内容</th><th scope="col">作用</th></tr></thead>
@@ -221,7 +221,7 @@ len = 设备写入的缓冲区长度，本次只有 status 的 1 字节</code></
 </section>
 
 <section id="verification" class="mechanism-section">
-  <h2>排查入口：磁盘 I/O 的分段定位</h2>
+  <h2>磁盘 I/O 的分段诊断</h2>
   <p>先从运行中的配置确认设备接口、后端、缓存和 IOThread，再选择对应演示场景。以下为管理宿主上的只读查询；<code>VM</code> 替换为实际域名，<code>vda</code> 替换为第一条命令列出的目标盘名。</p>
   <pre><code>virsh domblklist VM --details
 virsh dumpxml VM

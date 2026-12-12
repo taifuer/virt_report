@@ -62,7 +62,7 @@ def test_deltabox_is_an_atc_sandbox_paper_with_the_original_stable_id():
     for value in (paper["url"], paper["pdf_url"], paper["code_url"], "SWE-bench",
                   "1.86 ms", "9.29 ms", "最佳论文"):
         assert value in block
-    index = editorial_search.catalogue({"releases": []})
+    index = editorial_search.catalogue()
     for term in ("DeltaBox", "sandbox", "沙箱"):
         assert pid in {p["slug"] for p in editorial_search.find(term, index)["papers"]}
     for related in ("atc22-rund", "asplos20-catalyzer", pid):

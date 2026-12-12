@@ -177,6 +177,12 @@ def test_search_page_renders_results_filters_and_safe_highlights(search_db):
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
     assert "查看日报点评" in html
     assert "全部社区议题" not in html
+    assert 'href="#search-results">查看 1 条社区议题' in html
+    assert 'id="search-results"' in html
+    assert 'class="search-reset"' not in html
+    filtered = render.render_search_html(Config(), search.search(search_db, "VFIO", project="kvm"))
+    assert 'class="search-reset" href="search.html?q=VFIO">重置筛选' in filtered
+    assert 'href="#search-results"' not in filtered
     assert 'name="architecture"' in html
     assert '>其他架构</option>' in html
     assert 'name="sort"' in html
@@ -210,4 +216,4 @@ def test_search_page_renders_results_filters_and_safe_highlights(search_db):
 
     about = render.render_about_html(Config())
     assert "社区议题搜索" in about
-    assert '<time datetime="2026-08-20">2026 年 8 月 20 日</time>' in about
+    assert '<time datetime="2026-08-20">2026-08-20</time>' in about

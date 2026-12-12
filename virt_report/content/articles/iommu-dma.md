@@ -7,7 +7,7 @@
 ```baselines
 ```
 
-## 一个接收缓冲区的地址路径 {#address-path}
+## 接收缓冲区的 DMA 地址转换 {#address-path}
 
 客户机驱动把缓冲区地址 `0x00400080` 交给网卡。宿主提前映射了它所在的 4 KiB 页：
 
@@ -26,7 +26,7 @@
 
 客户机 CPU 读取这个缓冲区时，使用的是另一条路径：客户机页表把 GVA 转成 GPA，EPT/NPT 再把 GPA 转成 HPA。CPU 的 TLB 与 IOMMU 的 IOTLB 分别缓存各自的转换。客户机 CPU 的访问权限由 EPT 控制，网卡的 DMA 权限由 IOMMU 控制。两条路径最终需要指向同一后备页。有关 QEMU 建立 DMA 映射的过程，可结合 [VFIO 设备直通与 DMA](qemu-vfio-dma.html) 阅读。
 
-## 从设备上下文到页表与 IOTLB {#translation}
+## 设备上下文、页表与 IOTLB {#translation}
 
 ### 设备标识选择页表根
 
@@ -34,7 +34,7 @@
 
 本例 `03:00.0` 对应 Root Table 的第 3 项，以及该 Context Table 中设备/功能号为 0 的项。Linux 的 `iommu_context_addr()` 完成这两个索引；`domain_context_mapping_one()` 将页表根和域标识写入上下文。硬件可缓存上下文，运行时不必每次重新读取整张表。[上下文寻址](https://github.com/torvalds/linux/blob/7d0a66e4bb9081d75c82ec4957c50034cb0ea449/drivers/iommu/intel/iommu.c#L348-L386) · [上下文配置](https://github.com/torvalds/linux/blob/7d0a66e4bb9081d75c82ec4957c50034cb0ea449/drivers/iommu/intel/iommu.c#L1455-L1504)
 
-### 页表提供映射，缓存减少重复遍历
+### 页表映射与地址转换缓存
 
 多级 I/O 页表逐级缩小地址范围，叶子项给出目标物理页和访问权限。对于 4 KiB 叶子，低 12 位是页内偏移。页表级数由地址宽度与硬件配置决定，图中合并显示多级遍历。
 
@@ -142,7 +142,7 @@ Linux 6.18 的 `cache_tag_flush_range()` 区分 IOMMU IOTLB 与设备转换缓�
 
 ATS 允许支持该能力的设备取得并缓存地址转换，缓存位于设备侧，常称 ATC 或 Device-TLB；IOMMU 内部的 IOTLB 仍然存在。PASID 为请求增加地址空间标识，使同一个设备可以区分多个进程或上下文。PRI 则提供设备请求处理缺页的协议。三者解决的是缓存位置、地址空间选择和缺页处理三个不同问题。
 
-在 SVA 等配置中，这些能力可以协作，让设备访问进程虚拟地址，并与 CPU 页表更新同步。本文固定后备页、预先建立映射的路径不自动具备这些行为；启用 ATS 也不等于已经实现可恢复缺页。[Linux SVA 与 PCIe 扩展说明](https://docs.kernel.org/6.18/arch/x86/sva.html)
+在 SVA 等配置中，这些能力可以协作，让设备访问进程虚拟地址，并与 CPU 页表更新同步。固定后备页的方案在 DMA 前建立映射。ATS 提供地址转换缓存，可恢复缺页还需要设备请求页面以及操作系统处理请求。[Linux SVA 与 PCIe 扩展说明](https://docs.kernel.org/6.18/arch/x86/sva.html)
 
 ## 总结 {#summary}
 

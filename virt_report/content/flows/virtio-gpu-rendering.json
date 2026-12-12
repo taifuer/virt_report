@@ -195,7 +195,7 @@
         {"id":"host-complete","title":"完成响应交回 Guest","context":"宿主用户态 · renderer / 设备模型","boundary":"F1 的完成保证与编码内容/容量检查分别成立。","sourceIds":["renderer-fence","qemu-fence"],"flow":"sequence","entry":{"kind":"callback","label":"本批提交覆盖的工作完成"}},
         {"id":"guest-complete","title":"Guest 同步与回收","context":"Guest 内核 · 控制队列完成处理","boundary":"Guest signal dma_fence 后，等待输出资源的上层可以继续。","sourceIds":["guest-response","guest-fence"],"flow":"sequence","entry":{"kind":"notification","label":"控制队列完成事件"}},
         {"id":"guest-feedback","title":"应用取回有效编码长度","context":"Guest 用户态 · Mesa virgl video","boundary":"等待满足后读取 feedback，交回有效码流；应用封装、文件写入和网络发送是后续工作。","sourceIds":["mesa-feedback"],"flow":"sequence","entry":{"kind":"return","label":"原编码结果读取路径继续"}},
-        {"id":"protocol","title":"设备与视频命令格式","context":"协议与资源引用","boundary":"外层传输与内层视频批次分别校验，数据资源不等于命令缓冲区。","sourceIds":["outer-format","virgl-format"],"flow":"sequence"}
+        {"id":"protocol","title":"设备与视频命令格式","context":"协议与资源引用","boundary":"外层传输与内层视频批次分别校验，数据资源与命令缓冲区分别管理。","sourceIds":["outer-format","virgl-format"],"flow":"sequence"}
       ],
       "summary":"视频扩展接入后的路径：将 NV12 输入交给宿主 VA 编码器，写回 H.264 码流和 feedback，Guest 等待完成后取回有效长度。QEMU 10.2 默认未接通此扩展。",
       "assumptions":["本场景以视频扩展已接通为前提。QEMU 10.2 默认未启用 VIRGL_RENDERER_USE_VIDEO 和 get_drm_fd，不能直接用其默认 VirGL 配置执行。","renderer 构建启用 video，宿主 VA vendor 满足 1.2.0 的 Mesa Gallium 检查，双方支持所选 H.264 编码 profile、入口和 NV12 格式。","1920 × 1080、8 位 NV12 输入，编码一帧 H.264 IDR。输出缓冲区已保证足够容量；64 KiB 是本例选用的有效数据长度。","Q1 为本帧带 FENCE 的命令批次；codec/资源初始化合并呈现。多帧预测、重排序和应用文件封装不展开。"],

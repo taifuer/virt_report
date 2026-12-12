@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>KVM vCPU 运行流程 - virt-report</title>
-  <meta name="description" content="从 VM 与 vCPU 创建出发，跟踪 CPUID 和设备寄存器读取，解释内核处理、用户态交接与 ioeventfd、irqfd 的优化边界。">
+  <title>KVM vCPU 运行与跨核同步 - virt-report</title>
+  <meta name="description" content="从 QEMU 的 vCPU 线程进入 KVM_RUN，对比 CPUID 和设备寄存器读取的退出路径，分析跨核请求、ioeventfd 与 irqfd。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=1b35da490c57">
-<link rel="canonical" href="https://virt.taifua.com/mechanisms/kvm-vcpu-run.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/kvm-vcpu-run.html"><meta property="og:title" content="KVM vCPU 运行流程 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="从 VM 与 vCPU 创建出发，跟踪 CPUID 和设备寄存器读取，解释内核处理、用户态交接与 ioeventfd、irqfd 的优化边界。"></head>
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
+<link rel="canonical" href="https://virt.taifua.com/mechanisms/kvm-vcpu-run.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/kvm-vcpu-run.html"><meta property="og:title" content="KVM vCPU 运行与跨核同步 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="从 QEMU 的 vCPU 线程进入 KVM_RUN，对比 CPUID 和设备寄存器读取的退出路径，分析跨核请求、ioeventfd 与 irqfd。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -44,13 +56,13 @@
   <main id="main"><div class="wrap"><article class="mechanism-article">
   <header class="mechanism-header">
     <div class="mechanism-breadcrumb"><a href="../mechanisms.html">原理</a><span aria-hidden="true">/</span><a href="../mechanisms.html#kvm-internals">KVM 原理</a></div>
-    <h1>KVM vCPU 运行流程</h1>
+    <h1>KVM vCPU 运行与跨核同步</h1>
     <p class="mechanism-authorship">本文由 OpenAI Codex (GPT-6-Astra) 辅助编写。</p>
   </header>
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#history">从用户态设备模拟到内核通知</a></li></ol></li><li><a href="#objects">二、从 /dev/kvm 建立 VM 与 vCPU</a></li><li><a href="#principle">三、VM Entry、内核处理与用户态返回</a></li><li><a href="#paths">四、跟踪实例：CPUID 后读取一个设备寄存器</a><ol><li><a href="#paths-part-1">1. 在内核中处理 CPUID</a></li><li><a href="#paths-part-2">2. 返回 QEMU 读取设备寄存器</a></li></ol></li><li><a href="#structures">五、交接载体：kvm_run 的 I/O 字段</a></li><li><a href="#completion">六、暂停边界：完成当前 I/O 后停止执行</a><ol><li><a href="#completion-part-1">设备已经返回数据，管理线程同时请求暂停</a></li></ol></li><li><a href="#notifications">七、通知优化：ioeventfd 与 irqfd 的处理路径</a><ol><li><a href="#notifications-part-1">1. 客户机 → 后端：ioeventfd 匹配队列通知</a></li><li><a href="#notifications-part-2">2. 后端 → 客户机：irqfd 通知完成</a></li></ol></li><li><a href="#implementation">八、源码调用链：运行、分派与继续执行</a></li><li><a href="#evolution">九、设备通知与空闲退出的成本</a></li><li><a href="#summary">十、总结</a></li><li><a href="#sources">十一、参考资料</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#history">从用户态设备模拟到内核通知</a></li></ol></li><li><a href="#objects">二、vCPU 线程与 KVM_RUN</a></li><li><a href="#principle">三、VM Entry、内核处理与用户态返回</a></li><li><a href="#paths">四、CPUID 与设备寄存器访问示例</a><ol><li><a href="#paths-part-1">1. 在内核中处理 CPUID</a></li><li><a href="#paths-part-2">2. 返回 QEMU 读取设备寄存器</a></li></ol></li><li><a href="#structures">五、kvm_run 的 I/O 字段</a></li><li><a href="#completion">六、vCPU 暂停与在途 I/O</a><ol><li><a href="#completion-part-1">I/O 完成与并发暂停请求</a></li></ol></li><li><a href="#notifications">七、ioeventfd 与 irqfd 通知机制</a><ol><li><a href="#notifications-part-1">1. ioeventfd 与队列通知</a></li><li><a href="#notifications-part-2">2. irqfd 与完成中断</a></li></ol></li><li><a href="#requests">八、vCPU 请求与跨核同步</a><ol><li><a href="#kick">1. 目标 vCPU 的执行状态</a></li><li><a href="#ordering">2. 请求发布与进入检查</a></li></ol></li><li><a href="#implementation">九、vCPU 运行循环的源码实现</a></li><li><a href="#evolution">十、设备通知与空闲退出的成本</a></li><li><a href="#summary">十一、总结</a></li><li><a href="#sources">十二、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose">
 <section id="preface" class="mechanism-section">
@@ -62,17 +74,17 @@
 <p class="mechanism-baselines">源码版本：QEMU 10.2.0、Linux 6.18。</p></section>
 
 <section id="objects" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">二、</span>从 /dev/kvm 建立 VM 与 vCPU</h2>
-  <p>一个用户态虚拟机程序先打开 <code>/dev/kvm</code>，查询 API 与可用能力，再创建 VM、登记 RAM、创建 vCPU 并设置初始寄存器。KVM 用文件描述符区分操作范围：VM 级资源供多个 vCPU 共用，每个 vCPU 则保存独立的执行上下文。</p>
+  <h2><span class="mechanism-heading-number">二、</span>vCPU 线程与 KVM_RUN</h2>
+  <p>以一台已经<a href="kvm-vm-creation.html#handles">创建好 VM 和 vCPU</a> 的虚拟机为例。QEMU 为每个 vCPU 建立一个宿主线程。线程通过自己的 vCPU 文件描述符调用 <code>KVM_RUN</code>，通过共享的 <code>kvm_run</code> 读取退出原因和设备请求。多个 vCPU 使用同一套客户机内存映射，各自保存寄存器和执行位置。</p>
   <figure class="mechanism-diagram" data-diagram="kvm-internal-objects" data-mechanism-view="diagram">
   <div class="mechanism-view-heading">
-    <span data-mechanism-title>从用户态接口到客户机执行</span>
-    <button type="button" data-mechanism-expand aria-label="放大查看从用户态接口到客户机执行" hidden>放大查看</button>
+    <span data-mechanism-title>vCPU 线程与客户机执行</span>
+    <button type="button" data-mechanism-expand aria-label="放大查看vCPU 线程与客户机执行" hidden>放大查看</button>
   </div>
-  <div class="mechanism-diagram-scroll" role="region" aria-label="从用户态接口到客户机执行">
-    <img src="../assets/kvm-internal-objects.svg?v=1b35da490c57" width="599" height="686" alt="VM 描述符用于配置共享资源，vCPU 描述符用于配置并运行某个处理器。调用 KVM_RUN 的宿主线程进入内核，再进入硬件客户机环境；共享 kvm_run 负责必要的用户态交接。" loading="lazy">
+  <div class="mechanism-diagram-scroll" role="region" aria-label="vCPU 线程与客户机执行">
+    <img src="../assets/kvm-internal-objects.svg?v=d197a6661dce" width="599" height="686" alt="线程调用 KVM_RUN 进入内核，由 KVM 安排进入客户机。需要用户态处理时，QEMU 从当前 vCPU 的共享区读取退出信息。" loading="lazy">
   </div>
-  <figcaption>VM 描述符用于配置共享资源，vCPU 描述符用于配置并运行某个处理器。调用 KVM_RUN 的宿主线程进入内核，再进入硬件客户机环境；共享 kvm_run 负责必要的用户态交接。 <a href="../assets/kvm-internal-objects.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>线程调用 KVM_RUN 进入内核，由 KVM 安排进入客户机。需要用户态处理时，QEMU 从当前 vCPU 的共享区读取退出信息。 <a href="../assets/kvm-internal-objects.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
     accTitle: 通过 KVM 文件描述符建立并运行虚拟机
     accDescr: 用户态打开 dev kvm，创建 VM 描述符后登记内存并创建 vCPU。调用线程通过 vCPU 描述符执行 KVM_RUN，经过内核准备进入客户机。共享 kvm_run 在需要用户态处理时交接退出原因与结果。
@@ -99,13 +111,7 @@
     class THREAD,KERNEL,GUEST execution
 </code></pre></details>
 </figure>
-  <table><thead><tr><th scope="col">接口</th><th scope="col">负责的范围</th><th scope="col">典型操作</th></tr></thead><tbody>
-    <tr><td><code>/dev/kvm</code></td><td>宿主 KVM 能力与对象创建</td><td>查询能力，以 KVM_CREATE_VM 得到 VM 描述符</td></tr>
-    <tr><td>VM 描述符</td><td>这一台虚拟机的共享资源</td><td>登记内存槽、配置中断、创建 vCPU</td></tr>
-    <tr><td>vCPU 描述符</td><td>一个客户机处理器的执行状态</td><td>设置寄存器、映射交接区、调用 KVM_RUN</td></tr>
-  </tbody></table>
-  <p>创建 VM 得到的是待配置对象，内存槽描述 GPA 与用户态 RAM 后备范围的关系，vCPU 创建也不会自行启动客户机。准备完毕后，QEMU 的对应宿主线程调用 KVM_RUN，才开始执行这个 vCPU。线程进入内核、进入客户机、再返回用户态时，仍是同一个可被 Linux 调度的任务；它不必独占一个物理核。VM 创建接口、vCPU 对象</p>
-  <p>在 QEMU 中，这条准备路径从一个 <code>CPUState</code> 对象衔接到一个宿主线程：<code>kvm_start_vcpu_thread()</code> 创建线程，入口 <code>kvm_vcpu_thread_fn()</code> 接收同一个 CPUState。线程先执行 <code>kvm_init_vcpu()</code>，取得 vCPU 描述符并映射 <code>kvm_run</code>，再进入下面的循环。机器模型、RAM 和设备的建立过程见<a href="qemu-vm-startup.html">QEMU 虚拟机启动过程</a>；Guest 发现并启动多个 CPU、安排应用线程的过程见<a href="multi-vcpu-coordination.html">多 vCPU 协同</a>。</p>
+  <p>在 QEMU 中，<code>kvm_start_vcpu_thread()</code> 把 <code>CPUState</code> 交给线程入口 <code>kvm_vcpu_thread_fn()</code>。入口函数调用 <code>kvm_init_vcpu()</code>，取得 vCPU 描述符并映射共享区，随后进入运行循环。线程在用户态、内核态和客户机之间切换时，Linux 调度器看到的始终是同一个任务。客户机如何启动其他处理器并分配任务，见<a href="multi-vcpu-coordination.html">多 vCPU 协同</a>。</p>
   <pre><code>do {
     qemu_process_cpu_events(cpu);
 
@@ -141,7 +147,7 @@ if (r &lt;= 0)
 
 <span id="execution" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="paths" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">四、</span>跟踪实例：CPUID 后读取一个设备寄存器</h2>
+  <h2><span class="mechanism-heading-number">四、</span>CPUID 与设备寄存器访问示例</h2>
   <h3 id="paths-part-1"><span class="mechanism-heading-number">1. </span>在内核中处理 CPUID</h3>
   <p>客户机执行 CPUID 时，VMX 后端按硬件退出原因找到 <code>kvm_emulate_cpuid()</code>。该函数读取客户机 EAX、ECX，按照虚拟 CPU 配置计算结果，写回 EAX、EBX、ECX、EDX，并推进被模拟的指令。普通执行路径返回“已处理”，<code>vcpu_run()</code> 继续循环，QEMU 的那次 KVM_RUN 仍未返回。CPUID 模拟</p>
   <p>查询结果来自客户机可见的 CPU 配置。QEMU 在启动时参与设置虚拟 CPU 能力，后续常规 CPUID 查询由 KVM 使用已保存的配置处理。</p>
@@ -172,9 +178,9 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
     <button type="button" data-mechanism-expand aria-label="放大查看一次 KVM_RUN 内的处理与用户态交接" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="一次 KVM_RUN 内的处理与用户态交接">
-    <img src="../assets/kvm-run-exits.svg?v=1b35da490c57" width="905" height="932" alt="CPUID 在 KVM 中完成；需要 QEMU 的设备读取经过共享区往返，并在下一次 KVM_RUN 中完成指令。" loading="lazy">
+    <img src="../assets/kvm-run-exits.svg?v=d197a6661dce" width="905" height="932" alt="CPUID 在 KVM 中完成；需要 QEMU 的设备读取经过共享区往返，并在下一次 KVM_RUN 中完成指令。" loading="lazy">
   </div>
-  <figcaption>CPUID 在 KVM 中完成；需要 QEMU 的设备读取经过共享区往返，并在下一次 KVM_RUN 中完成指令。 <a href="../assets/kvm-run-exits.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>CPUID 在 KVM 中完成；需要 QEMU 的设备读取经过共享区往返，并在下一次 KVM_RUN 中完成指令。 <a href="../assets/kvm-run-exits.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>sequenceDiagram
     accTitle: CPUID 内核处理与 MMIO 用户态交接
     accDescr: 一次 KVM_RUN 内可处理 CPUID 并继续客户机执行。需要 QEMU 处理的 MMIO 读返回到用户态，设备结果写回共享区，再次 KVM_RUN 完成此前指令。
@@ -202,7 +208,7 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
 </section>
 
 <section id="structures" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">五、</span>交接载体：kvm_run 的 I/O 字段</h2>
+  <h2><span class="mechanism-heading-number">五、</span>kvm_run 的 I/O 字段</h2>
   <p>QEMU 通过 <code>KVM_CREATE_VCPU</code> 获得 vCPU 文件描述符，查询 <code>KVM_GET_VCPU_MMAP_SIZE</code> 后，以该描述符映射共享区。<code>CPUState.kvm_run</code> 指向起始位置的 <code>struct kvm_run</code>。共享区包含请求字段及部分附加数据，不是所有客户机寄存器和设备状态的完整副本。创建与映射</p>
   <table><thead><tr><th scope="col">字段</th><th scope="col">格式</th><th scope="col">写入方与使用方</th></tr></thead><tbody>
     <tr><td><code>exit_reason</code></td><td>32 位枚举值</td><td>KVM 写入；QEMU 在正常返回后选择对应联合体成员</td></tr>
@@ -217,7 +223,7 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
 </section>
 
 <section id="completion" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">六、</span>暂停边界：完成当前 I/O 后停止执行</h2>
+  <h2><span class="mechanism-heading-number">六、</span>vCPU 暂停与在途 I/O</h2>
   <p>前面的读取沿“返回 MMIO 请求 → QEMU 填入结果 → 再次 KVM_RUN”完成。管理线程若在这个往返中要求暂停，仍需走完当前指令的交接，随后停止执行新的客户机指令。对于 KVM_EXIT_IO、KVM_EXIT_MMIO 等接口，设备回调结束时，内核可能还保留尚未完成的指令模拟；KVM API 要求重新进入 KVM_RUN，才能把这部分客户机状态视为一致。这个顺序直接影响暂停、快照与热迁移。</p>
   <table><thead><tr><th scope="col">阶段</th><th scope="col">共享区</th><th scope="col">内核中的读取状态</th></tr></thead><tbody>
     <tr><td>请求返回</td><td>MMIO 地址、长度及读方向有效</td><td>等待用户态提供读结果，指令未完成</td></tr>
@@ -225,7 +231,7 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
     <tr><td>下一次 KVM_RUN</td><td>内核读取 data；必要时发布下一个片段</td><td>消费结果、推进片段或完成指令</td></tr>
     <tr><td>完成后继续执行或返回</td><td>随后一次返回按新的原因解释</td><td>可以进入客户机；也可以响应暂停而不执行新指令</td></tr>
   </tbody></table>
-  <h3 id="completion-part-1">设备已经返回数据，管理线程同时请求暂停</h3>
+  <h3 id="completion-part-1">I/O 完成与并发暂停请求</h3>
   <p>假设 QEMU 已把上例的 <code>78 56 34 12</code> 写入共享区，此时收到暂停请求。若直接保存 CPU 状态，内核中的 MMIO 指令仍未完成；若直接恢复正常运行，客户机又可能执行更多指令。需要的动作是：重新进入 KVM，消费这次读取结果，随后停在下一条客户机指令执行之前。</p>
   <p><code>immediate_exit = 1</code> 提供这个“完成待处理操作后立即返回”的入口。Linux 6.18 在 KVM_RUN 入口采样该字段，记录 <code>wants_to_run = false</code>；x86 路径先调用 <code>arch.complete_userspace_io</code> 指向的继续处理函数，再检查 wants_to_run。单片段读取完成后，KVM 以 <code>-EINTR</code> 返回，期间不执行新的客户机指令。多片段 I/O 若还需用户态提供数据，会先发布下一片段；调用方要继续交接，直到整个操作完成。入口采样、完成与退出的顺序</p>
   <p>这个字段在入口读取一次。单独改写它不会使一个已经在客户机中运行的 vCPU 立即退出；QEMU 结合信号 kick 让线程离开运行路径，并在必要的重新进入中完成 I/O。QEMU 的重新进入与 kick、I/O 完成约定</p>
@@ -233,7 +239,7 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
 </section>
 
 <section id="notifications" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">七、</span>通知优化：ioeventfd 与 irqfd 的处理路径</h2>
+  <h2><span class="mechanism-heading-number">七、</span>ioeventfd 与 irqfd 通知机制</h2>
   <p>上例的寄存器读取需要设备返回 4 字节结果，vCPU 必须等待这次读取完成。virtio 的队列 doorbell 写入则只表示“队列里有新请求”：描述符和缓冲区已经由客户机写入共享内存，后端可以异步处理。KVM 因而可以用事件通知替代这次通用用户态寄存器回调。</p>
   <figure class="mechanism-diagram" data-diagram="kvm-eventfd-comparison" data-mechanism-view="diagram">
   <div class="mechanism-view-heading">
@@ -241,9 +247,9 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
     <button type="button" data-mechanism-expand aria-label="放大查看提交方向：普通 MMIO 回调与 ioeventfd" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="提交方向：普通 MMIO 回调与 ioeventfd">
-    <img src="../assets/kvm-eventfd-comparison.svg?v=1b35da490c57" width="1355" height="828" alt="同一个队列 doorbell，可以经过 QEMU 通用回调，也可以由 KVM 命中 ioeventfd 后直接通知后端。虚线表示共享内存访问；eventfd 本身只携带事件计数。" loading="lazy">
+    <img src="../assets/kvm-eventfd-comparison.svg?v=d197a6661dce" width="1355" height="828" alt="同一个队列 doorbell，可以经过 QEMU 通用回调，也可以由 KVM 命中 ioeventfd 后直接通知后端。虚线表示共享内存访问；eventfd 本身只携带事件计数。" loading="lazy">
   </div>
-  <figcaption>同一个队列 doorbell，可以经过 QEMU 通用回调，也可以由 KVM 命中 ioeventfd 后直接通知后端。虚线表示共享内存访问；eventfd 本身只携带事件计数。 <a href="../assets/kvm-eventfd-comparison.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>同一个队列 doorbell，可以经过 QEMU 通用回调，也可以由 KVM 命中 ioeventfd 后直接通知后端。虚线表示共享内存访问；eventfd 本身只携带事件计数。 <a href="../assets/kvm-eventfd-comparison.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>sequenceDiagram
     accTitle: 客户机提交方向的普通 MMIO 与 ioeventfd 对比
     accDescr: 客户机先在共享内存发布队列内容。普通 MMIO 使 KVM_RUN 返回 QEMU 设备模型；匹配 ioeventfd 的 doorbell 写在 KVM 内发布事件并继续客户机。后端从共享队列取请求，eventfd 只通知，不传输数据。
@@ -271,10 +277,10 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
     Note over E,M: kickfd 只通知；描述符和实际数据留在客户机内存中
 </code></pre></details>
 </figure>
-  <h3 id="notifications-part-1"><span class="mechanism-heading-number">1. </span>客户机 → 后端：ioeventfd 匹配队列通知</h3>
+  <h3 id="notifications-part-1"><span class="mechanism-heading-number">1. </span>ioeventfd 与队列通知</h3>
   <p>QEMU 通过 <code>KVM_IOEVENTFD</code> 注册 PIO / MMIO 地址、访问长度及可选的匹配值。客户机写入 doorbell 后，KVM 在内核 I/O 总线上命中注册项，调用 <code>eventfd_signal()</code> 通知监听者，完成这次写入并继续客户机。监听者可以是 QEMU 的专用后端、内核 vhost worker 或其他后端；同一 vCPU 线程无需返回 QEMU 执行通用 MMIO 回调。地址匹配与写入处理</p>
   <p>此处省去的是特定通知导致的 <strong>KVM_RUN 用户态往返</strong>。常见 x86 路径仍需先 VM Exit 到 KVM；后端线程也仍可能被唤醒和调度。设备配置读取、不匹配的寄存器访问与异常处理继续使用各自的原路径。</p>
-  <h3 id="notifications-part-2"><span class="mechanism-heading-number">2. </span>后端 → 客户机：irqfd 通知完成</h3>
+  <h3 id="notifications-part-2"><span class="mechanism-heading-number">2. </span>irqfd 与完成中断</h3>
   <p>后端处理缓冲区并发布 used 记录后，可以触发与 <code>KVM_IRQFD</code> 绑定的 eventfd。KVM 根据已配置的 GSI / MSI 路由设置客户机待处理中断，按 vCPU 状态及中断允许条件交付。内核后端由此省去“通知 QEMU，再由 QEMU 调用中断注入接口”的接力；用户态后端触发 eventfd 本身仍可能需要系统调用。电平触发还需要处理线路撤销和 resample。IRQFD 接口</p>
   <figure class="mechanism-diagram" data-diagram="kvm-irqfd-comparison" data-mechanism-view="diagram">
   <div class="mechanism-view-heading">
@@ -282,9 +288,9 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
     <button type="button" data-mechanism-expand aria-label="放大查看完成方向：QEMU 中转与 irqfd" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="完成方向：QEMU 中转与 irqfd">
-    <img src="../assets/kvm-irqfd-comparison.svg?v=1b35da490c57" width="1132" height="688" alt="后端先发布 used，再通知客户机。irqfd 将 callfd 事件接入 KVM 中断路由，省去 QEMU 中转；callfd 与提交方向的 kickfd 是独立事件，完成数据仍在共享队列中。" loading="lazy">
+    <img src="../assets/kvm-irqfd-comparison.svg?v=d197a6661dce" width="1132" height="688" alt="后端先发布 used，再通知客户机。irqfd 将 callfd 事件接入 KVM 中断路由，省去 QEMU 中转；callfd 与提交方向的 kickfd 是独立事件，完成数据仍在共享队列中。" loading="lazy">
   </div>
-  <figcaption>后端先发布 used，再通知客户机。irqfd 将 callfd 事件接入 KVM 中断路由，省去 QEMU 中转；callfd 与提交方向的 kickfd 是独立事件，完成数据仍在共享队列中。 <a href="../assets/kvm-irqfd-comparison.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>后端先发布 used，再通知客户机。irqfd 将 callfd 事件接入 KVM 中断路由，省去 QEMU 中转；callfd 与提交方向的 kickfd 是独立事件，完成数据仍在共享队列中。 <a href="../assets/kvm-irqfd-comparison.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>sequenceDiagram
     accTitle: 后端完成方向的 QEMU 中转与 irqfd 对比
     accDescr: 后端先在共享队列中发布 used。没有 irqfd 时可通知 QEMU，再调用中断注入接口；绑定 irqfd 后触发 callfd，由 KVM 中断路由处理，不必由 QEMU 中转。callfd 与提交方向的 kickfd 是两个独立事件；客户机收到中断后从 used 消费完成信息。
@@ -315,8 +321,93 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
   <p>eventfd 中不传网包、磁盘数据或描述符链。提交方向由后端读取 avail 和描述符，完成方向由客户机读取 used；双方还须遵守队列的内存顺序。通知次数可以因批处理或通知抑制而少于请求数。队列的具体布局见<a href="network-io.html#virtqueue">virtqueue 数据结构与发包过程</a>。</p>
 </section>
 
-<section id="implementation" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">八、</span>源码调用链：运行、分派与继续执行</h2>
+<span id="design" class="mechanism-topic-alias" aria-hidden="true"></span>
+<span id="example" class="mechanism-topic-alias" aria-hidden="true"></span>
+<span id="evaluation" class="mechanism-topic-alias" aria-hidden="true"></span>
+<section id="requests" class="mechanism-section">
+  <h2><span class="mechanism-heading-number">八、</span>vCPU 请求与跨核同步</h2>
+  <p>考虑两个 vCPU 共享一段客户机内存。宿主收紧某页的写权限时，另一个物理核可能还缓存着允许写入的旧映射。KVM 要让使用旧映射的执行区间结束，并在下次进入客户机前刷新地址转换缓存。</p>
+  <p>每个 vCPU 有一张请求位图。发送方更新页表后发布 <code>KVM_REQ_TLB_FLUSH</code>。同一位可合并多次刷新请求。<code>kvm_make_request()</code> 设置请求位；需要远端尽快处理时，调用方还要通知目标 CPU。请求接口与屏障</p>
+  <figure class="mechanism-diagram" data-diagram="kvm-request-tlb-sequence" data-mechanism-view="diagram">
+  <div class="mechanism-view-heading">
+    <span data-mechanism-title>页表更新、退出确认与 TLB 刷新</span>
+    <button type="button" data-mechanism-expand aria-label="放大查看页表更新、退出确认与 TLB 刷新" hidden>放大查看</button>
+  </div>
+  <div class="mechanism-diagram-scroll" role="region" aria-label="页表更新、退出确认与 TLB 刷新">
+    <img src="../assets/kvm-request-tlb-sequence.svg?v=d197a6661dce" width="513" height="1006" alt="选择需要请求机制的远端刷新分支。IPI 确认发生在宿主中断处理阶段；目标稍后在执行循环内消费刷新请求，两者是不同的完成点。" loading="lazy">
+  </div>
+  <figcaption>选择需要请求机制的远端刷新分支。IPI 确认发生在宿主中断处理阶段；目标稍后在执行循环内消费刷新请求，两者是不同的完成点。 <a href="../assets/kvm-request-tlb-sequence.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>sequenceDiagram
+    accTitle: KVM 远端 TLB 刷新的请求交接
+    accDescr: 发送方发布页表修改和刷新请求，并等待目标 CPU 的 IPI 确认。目标退出客户机后确认 IPI，随后才在进入循环中处理刷新请求，完成刷新后再次进入客户机。
+    participant S as 发送方 CPU
+    participant V as 目标 vCPU / 宿主 CPU
+    Note over V: 正在执行客户机&lt;br/&gt;可能缓存旧转换
+    S-&gt;&gt;S: 在相应同步下修改页表项
+    S-&gt;&gt;S: 发布 KVM_REQ_TLB_FLUSH 位
+    S-&gt;&gt;V: 需要通用请求时发送 IPI&lt;br/&gt;WAIT · NO_WAKEUP
+    V-&gt;&gt;V: 离开客户机，mode → OUTSIDE
+    V-&gt;&gt;V: 允许并处理宿主中断
+    V--&gt;&gt;S: IPI 回调确认
+    Note over S,V: 退出确认已到达；请求处理尚可留待随后执行
+    V-&gt;&gt;V: vcpu_enter_guest 检查并清除刷新位
+    V-&gt;&gt;V: kvm_vcpu_flush_tlb_all
+    V-&gt;&gt;V: 完成进入检查，重新运行客户机
+    Note over V: 访问按新权限处理
+</code></pre></details>
+</figure>
+  <h3 id="kick"><span class="mechanism-heading-number">1. </span>目标 vCPU 的执行状态</h3>
+<table><thead><tr><th>目标状态</th><th>通常采取的动作</th><th>后续保证</th></tr></thead><tbody>
+    <tr><td>等待中的线程</td><td>允许唤醒时解除等待，使线程可运行</td><td>获得 CPU 后再检查工作；唤醒本身不完成工作</td></tr>
+    <tr><td><code>IN_GUEST_MODE</code></td><td>原子尝试改为 EXITING，并按需发送 IPI</td><td>促使离开客户机；该模式也覆盖进入前的受保护窗口</td></tr>
+    <tr><td><code>OUTSIDE_GUEST_MODE</code></td><td>通常无需额外 IPI</td><td>待办请求仍在，进入前检查会阻止遗漏</td></tr>
+    <tr><td><code>EXITING_GUEST_MODE</code></td><td>普通异步通知可合并；WAIT 请求按更严格条件处理</td><td>vCPU 正在退出，完成时才到达同步点</td></tr>
+  </tbody></table>
+  <p><code>KVM_REQUEST_NO_WAKEUP</code> 允许保留睡眠 vCPU 的请求，避免为只需进入前完成的工作专门唤醒它。通用 <code>KVM_REQ_TLB_FLUSH</code> 同时带有 <code>WAIT</code> 与 <code>NO_WAKEUP</code>，正在休眠的目标可以继续休眠；之后进入客户机前必须消费刷新请求。</p>
+  <p>批量请求会把需要通知的物理 CPU 收集到 cpumask，一并发送。单目标普通 kick 则可使用 reschedule IPI。CPU 调度迁移也会使目标先离开客户机，因此读取到先前的物理 CPU 并不自动意味着同步丢失；仍需结合执行模式和进入检查理解源码保证。批量请求、单目标 kick</p>
+  <h3 id="ordering"><span class="mechanism-heading-number">2. </span>请求发布与进入检查</h3>
+  <figure class="mechanism-diagram" data-diagram="kvm-request-entry-race" data-mechanism-view="diagram">
+  <div class="mechanism-view-heading">
+    <span data-mechanism-title>请求发布与客户机进入之间的配对检查</span>
+    <button type="button" data-mechanism-expand aria-label="放大查看请求发布与客户机进入之间的配对检查" hidden>放大查看</button>
+  </div>
+  <div class="mechanism-diagram-scroll" role="region" aria-label="请求发布与客户机进入之间的配对检查">
+    <img src="../assets/kvm-request-entry-race.svg?v=d197a6661dce" width="637" height="708" alt="两侧均先写自己负责的状态，再以相应屏障约束对另一状态的读取。目标取消进入，或发送方促使目标退出。" loading="lazy">
+  </div>
+  <figcaption>两侧均先写自己负责的状态，再以相应屏障约束对另一状态的读取。目标取消进入，或发送方促使目标退出。 <a href="../assets/kvm-request-entry-race.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
+    accTitle: KVM 请求发布与客户机进入的双向检查
+    accDescr: 发送方先设置 requests 再检查 mode，目标先设置 mode 再检查 requests。两侧的配对屏障保证不会同时读到旧值，从而由取消进入或 IPI 退出推动请求处理。
+    subgraph S[&#34;发送方 CPU&#34;]
+        S1[&#34;更新关联状态&lt;br/&gt;发布 requests 位&#34;]
+        S2[&#34;屏障 + 原子模式检查&lt;br/&gt;IN → EXITING&#34;]
+        S3[&#34;需要时发送 IPI&#34;]
+        S1 --&gt; S2 --&gt; S3
+    end
+    subgraph V[&#34;目标 vCPU&#34;]
+        V1[&#34;关闭本地中断&lt;br/&gt;发布 IN_GUEST_MODE&#34;]
+        V2[&#34;配对全屏障&lt;br/&gt;检查 requests / 退出条件&#34;]
+        V3{&#34;是否存在退出条件？&#34;}
+        V1 --&gt; V2 --&gt; V3
+    end
+    S1 -.-&gt;|目标检查待办| V2
+    V1 -.-&gt;|发送方检查模式| S2
+    S3 --&gt; R[&#34;目标退出或取消进入&lt;br/&gt;回到请求处理路径&#34;]
+    V3 --&gt;|有| R
+    V3 --&gt;|无| G[&#34;硬件进入客户机&#34;]
+    G -.-&gt;|随后 IPI 到来时退出| R
+    classDef actor fill:#e4f1ec,stroke:#438575,color:#173e34
+    classDef barrier fill:#f4f3eb,stroke:#aaa98c,color:#3c4542
+    classDef result fill:#eef3f2,stroke:#738b87,color:#263c38
+    class S1,V1 actor
+    class S2,V2 barrier
+    class S3,V3,G,R result
+</code></pre></details>
+</figure>
+  <p>发送端发布请求后检查目标模式，目标进入客户机前公布模式、检查请求。配对的内存屏障保证至少一方能看见另一方的更新。目标已在运行时，IPI 可以促使它退出；目标正在准备进入时，可以在最后一次检查中发现请求并取消进入。</p>
+  <p><code>KVM_REQUEST_WAIT</code> 要求发送方等待必要的 IPI 确认。IPI 确认标志着旧执行区间已结束，目标随后在运行循环里消费刷新请求。排查延迟时，可以分别跟踪发送方等待确认的时间和目标重新进入客户机的时间。远端刷新路径</p>
+</section><section id="implementation" class="mechanism-section">
+  <h2><span class="mechanism-heading-number">九、</span>vCPU 运行循环的源码实现</h2>
   <table><thead><tr><th scope="col">执行层</th><th scope="col">入口与关键操作</th></tr></thead><tbody>
     <tr><td>QEMU 外层循环</td><td><code>kvm_cpu_exec()</code> 调用 KVM_RUN，按 IO / MMIO 等原因分派，处理完成后继续循环。</td></tr>
     <tr><td>KVM 入口与收尾</td><td><code>kvm_arch_vcpu_ioctl_run()</code> 先调用 complete_userspace_io，再检查是否继续执行，进入 vcpu_run。</td></tr>
@@ -330,7 +421,7 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
 <span id="resources" class="mechanism-topic-alias" aria-hidden="true"></span>
 <span id="coordination" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="evolution" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">九、</span>设备通知与空闲退出的成本</h2>
+  <h2><span class="mechanism-heading-number">十、</span>设备通知与空闲退出的成本</h2>
   <p>用户态设备模拟便于实现多种设备，但高频寄存器访问会反复经过 KVM_RUN 返回、地址空间分派和重新进入。virtio 将大量工作描述放进共享队列，把寄存器访问集中到配置与通知；队列记录和实际数据留在客户机内存中。这降低了每个请求必须经过用户态寄存器处理的需求。</p>
   <p>2009 年，Linux 引入 ioeventfd 和 irqfd。ioeventfd 的原始设计抓住了两类访问的区别：设备寄存器读取需要同步返回数据，而队列 doorbell 写入只负责通知后端有新工作，可以在发布事件后继续执行客户机。这为通知路径提供了比完整设备模拟更短的交接方式。</p>
   <p>ioeventfd / irqfd 缩短通知交接，<a href="qemu-vhost-net.html">vhost 与 vhost-user</a>再调整由谁执行队列的数据处理。两项优化可以组合，但收益来源不同：前者减少控制通知往返，后者改变数据面的执行上下文。配置变更、异常处理及不匹配访问仍需完整设备语义。</p>
@@ -343,14 +434,14 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
   </tbody></table>
 </section>
 <section id="summary" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">十、</span>总结</h2>
+  <h2><span class="mechanism-heading-number">十一、</span>总结</h2>
   <p>一次 <code>KVM_RUN</code> 可以容纳多次硬件退出。CPUID 由 KVM 写回结果；示例中的 MMIO 读要等 QEMU 的设备回调填好数据，并在<strong>下一次</strong>进入 KVM 时才完成原指令。设备回调的耗时会直接落在这次客户机读取上。</p>
   <p>实际排查时，在宿主机用 <code>perf list 'kvm:*'</code> 确认事件，按同一 vCPU 线程和时间窗对照：<code>kvm_exit</code> 记录硬件退出，<code>kvm_userspace_exit</code> 记录返回用户态。要看 QEMU 收到哪种退出，可另启 QEMU 自己的 <code>kvm_run_exit</code> trace。</p>
 </section>
 
 <span id="reading" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="sources" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">十一、</span>参考资料</h2>
+  <h2><span class="mechanism-heading-number">十二、</span>参考资料</h2>
   <ul>
     <li><a href="https://github.com/torvalds/linux/blob/7d0a66e4bb9081d75c82ec4957c50034cb0ea449/Documentation/virt/kvm/api.rst#L6521-L6707">Linux KVM API：kvm_run、I/O 数据与完成条件</a></li>
     <li><a href="https://github.com/torvalds/linux/blob/7d0a66e4bb9081d75c82ec4957c50034cb0ea449/arch/x86/kvm/x86.c">Linux KVM x86：vCPU 运行循环与指令模拟收尾</a></li>
@@ -361,17 +452,16 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
   </ul>
 </section></div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#kvm-internals">KVM 原理</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-24">2026-11-24</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=1b35da490c57" defer></script>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
 </body>
 </html>

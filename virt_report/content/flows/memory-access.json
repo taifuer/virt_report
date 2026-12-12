@@ -1226,7 +1226,7 @@
           "sourceIds": [
             "guest-fault"
           ],
-          "boundary": "Guest #PF handler 在客户机上下文执行，不等于 KVM 的 EPT 缺页。",
+          "boundary": "Guest #PF handler 在客户机上下文执行，EPT 缺页则由 KVM 处理。",
           "entry": {
             "kind": "notification",
             "label": "处理器把 #PF 交付给 Guest 自己的异常入口"
@@ -1809,7 +1809,7 @@
           "title": "等待宿主换入",
           "actor": "宿主内存管理",
           "description": "KVM 去掉 FOLL_NOWAIT 后再次取页，宿主读取交换后备并等待页面可用。",
-          "detail": "同一 vCPU 线程仍处于 KVM_RUN 的宿主内核调用中，等待期间可以被调度出去；这种等待不等于返回 QEMU 用户态。其他 vCPU 的运行取决于其自身状态。",
+          "detail": "同一 vCPU 线程仍处于 KVM_RUN 的宿主内核调用中，等待期间可以被调度出去；唤醒后继续在内核中执行。其他 vCPU 的运行取决于其自身状态。",
           "active": [
             "host-mm",
             "storage"
@@ -3184,7 +3184,7 @@
         {
           "id": "translate", "title": "GPA 转换为宿主 MMIO HPA", "actor": "CPU · Guest 页表与 EPT",
           "description": "Guest 页表将 GVA 映射到 GPA 0xf0001000；EPT 再得到 HPA 0xd0001000。",
-          "detail": "HPA 指向宿主物理地址空间中的设备窗口，并非宿主 RAM 页。已配置的转换由硬件使用，不逐次调用 QEMU、查询 HVA 或经过设备 DMA 的 IOMMU。",
+          "detail": "HPA 指向宿主物理地址空间中的设备窗口。已配置的转换由硬件使用，不逐次调用 QEMU、查询 HVA 或经过设备 DMA 的 IOMMU。",
           "active": ["guest", "mmu"], "links": ["translate"],
           "changes": {"gpa": "0xf0001000", "hpa": "0xd0001000", "instruction": "地址转换完成"},
           "nodeStates": {"guest": "Guest BAR0 GPA = 0xf0001000", "mmu": "EPT 输出 HPA = 0xd0001000"},

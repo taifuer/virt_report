@@ -1,0 +1,37 @@
+{% set layers = ['云平台与调度', '虚拟化层', '网络与存储', '硬件卸载', 'GPU 虚拟化'] %}
+{% set tech = milestones.keys() %}
+<section id="cloud-comparison" aria-labelledby="cloud-title">
+  <h2 id="cloud-title">主流云厂商虚拟化技术</h2>
+    {% for columns in [layers, tech] %}
+    {% set matrix = loop.last %}
+    {% if matrix %}<h3>分产品技术矩阵</h3>
+    <p class="cloud-dates-note">年份标注技术的公开里程碑，包括项目发布、规范发布或进入 Linux 主线。点击年份查看出处。</p>{% endif %}
+    <div class="cloud-grid {{ 'technology' if matrix else 'architecture' }}">
+      <table role="table">
+        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">厂商与产品</th>{% for column in columns %}<th scope="col" role="columnheader">{{ column }}
+          {%- if matrix %}
+            {% set milestone = milestones[column] %}
+            <a class="cloud-year" href="{{ milestone.url }}" target="_blank" rel="noopener noreferrer" title="{{ milestone.event }}" aria-label="{{ column }}，{{ milestone.year }} 年：{{ milestone.event }}">{{ milestone.year }}</a>
+          {% endif %}
+        </th>{% endfor %}</tr></thead>
+        <tbody role="rowgroup">
+          {% for vendor in providers %}
+          <tr role="row">
+            <th scope="row" role="rowheader">{{ vendor.name }}<small>{{ vendor.product }}</small></th>
+            {% for column in columns %}
+            <td role="cell" data-label="{{ column }}">
+              {%- if matrix -%}
+                {%- set item = vendor.technologies.get(column) -%}
+                {%- if item %}{{ item.scope }}{% for ref in item.refs %}{{ cite(vendor.sources[ref]) }}{% endfor %}{% endif -%}
+              {%- else -%}
+                {%- for ref, fact in vendor.cells[loop.index0].items() %}<span class="cloud-fact">{{ fact }}&#8288;{{ cite(vendor.sources[ref]) }}</span>{% endfor -%}
+              {%- endif -%}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+</section>

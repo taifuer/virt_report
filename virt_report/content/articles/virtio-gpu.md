@@ -23,7 +23,7 @@ KVM 负责运行客户机 CPU 和递送虚拟设备事件。QEMU 负责虚拟设
 图形和视频使用不同的宿主 API；两者可以共享 virtio-gpu 的命令传输与资源引用。视频分支以 VirGL video 已正确初始化为前提。
 ```
 
-## 共享基础：资源、队列与命令交接 {#resources}
+## 设备资源、队列与命令 {#resources}
 
 ### backing、resource 与 scanout
 
@@ -60,7 +60,7 @@ QEMU 收到 controlq 通知后，`virtio_gpu_handle_ctrl_cb()` 调度 bottom hal
 
 相同的 controlq 可以服务于二维、VirGL 等后端，实际分派函数由所选后端决定。下面先使用普通二维后端，把资源编号、像素位置和显示区域对应到具体数值；随后再引入三维命令及渲染上下文。
 
-## 二维显示：建立画面与更新矩形 {#update-flow}
+## 二维显示与矩形区域更新 {#update-flow}
 
 下面以一幅 1024 × 768 的画面为例，使用资源 7、输出 0，像素格式为 `VIRTIO_GPU_FORMAT_B8G8R8X8_UNORM`，每像素 4 字节。其中 X 字节不表示透明度。画面每行占 4096 字节，总计 3 MiB。客户机 backing 可以由不连续的内存段组成，设备按内存列表的顺序把它们视为一段逻辑字节序列。
 
@@ -72,7 +72,7 @@ QEMU 收到 controlq 通知后，`virtio_gpu_handle_ctrl_cb()` 调度 bottom hal
 
 本例接着传输完整的 1024 × 768 画面，再通过 `SET_SCANOUT` 把输出 0 关联到资源 7 的完整区域，最后发送 `RESOURCE_FLUSH`。先填好图像再接入显示可以避免展示未准备好的内容。资源和输出建立后，后续更新不必重复 CREATE、ATTACH 和 SET_SCANOUT。[创建资源](https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/hw/display/virtio-gpu.c#L242)、[关联 backing](https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/hw/display/virtio-gpu.c#L909)。
 
-### 更新一个 128 × 64 的矩形
+### 128 × 64 矩形区域更新
 
 现在客户机只修改 `(x=128, y=96)` 开始的矩形。写入 backing 后，设备端 pixman 图像仍保留旧像素。客户机提交 `TRANSFER_TO_HOST_2D`，带上资源编号、矩形和 backing 中的起始偏移：
 
@@ -107,7 +107,7 @@ QEMU 对这个窄于整幅画面的矩形逐行复制。第 `h` 行的源偏移�
 
 三维加速把绘制操作交给宿主图形栈执行。资源与队列仍然保留，客户机开始提交顶点、着色器和绘制命令，接下来沿这条路径分析图像的生成与显示。
 
-## 三维渲染：从 OpenGL 调用到宿主执行 {#render}
+## 三维渲染与宿主执行 {#render}
 
 ### 外层设备命令与内层绘制命令 {#transport-part-1}
 
@@ -129,7 +129,7 @@ controlq 描述符链
 
 `virtio_gpu_ctrl_hdr` 为 24 字节，加上 `size` 和 padding，外层提交结构为 32 字节。VirGL 内层包头为一个 32 位字：低 8 位表示命令，接下来的 8 位表示对象类型，高 16 位表示后续参数的 dword 数。外层长度按字节计，内层长度按 32 位字计；解析器需要分别检查边界。[外层结构](https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/include/standard-headers/linux/virtio_gpu.h)、[VirGL 命令格式](https://gitlab.freedesktop.org/virgl/virglrenderer/-/blob/500b41d5c8638f9b80dd558f4044f3301c7457a4/src/virgl_protocol.h)
 
-### 命令引用对象，数据保存在资源中 {#transport-part-2}
+### 命令引用与资源存储 {#transport-part-2}
 
 一个绘制命令需要顶点和纹理，一个视频命令需要码流、帧参数和图像平面。这些数据通常存放在资源中，命令携带资源编号、偏移、范围或对象句柄。驱动负责在使用前使资源内容可见，并保持资源存活，直到相关工作完成。
 
@@ -143,7 +143,7 @@ controlq 描述符链
 | 宿主 GL texture、VA surface | 宿主渲染库与驱动 | 保存实际渲染图像或编解码表面 |
 | `fence_id` | 命令及其响应 | 将客户机等待者与设备完成事件关联起来 |
 
-这些编号属于不同的对象空间。Guest 用户指针不会直接成为宿主指针，GEM handle 也不等于物理显存地址。资源共享可以减少某些数据搬运，但编号转换、生命周期管理和同步仍需保留。
+这些编号属于不同的对象空间。客户机用户指针由客户机进程解释，GEM handle 在对应的 DRM 文件中标识缓冲区对象。资源共享可以减少某些数据搬运，但编号转换、生命周期管理和同步仍需保留。
 
 ### 建立上下文和绘制资源 {#render-part-1}
 
@@ -267,7 +267,7 @@ Guest 的 `virgl_video_get_feedback()` 等待对应工作，再读取反馈。VA
 
 一般的视频编码还可能使用多参考帧、重排序及缓冲策略，输入一帧和立即得到一帧输出不能作为通用假设。这里选择 IDR 单帧，目的是把资源与完成关系对应起来；完整视频序列继续由 codec 会话维护跨帧状态。
 
-## 同步与回收：按完成边界管理资源 {#completion}
+## 资源同步与回收 {#completion}
 
 前面的例子都经历了命令提交、设备处理和结果消费。二维复制通常在 QEMU 软件路径中完成，三维渲染和视频处理还要等待宿主执行。每一层的完成信号覆盖不同范围，资源复用应以访问它的工作及依赖为准。
 
@@ -314,7 +314,7 @@ Venus 为 Vulkan 定义另一套序列化协议，使用不同的 capset 和上�
 
 总体上，资源编号和内存映射确定数据存在哪里，命令决定如何处理，fence 与响应约定何时可以继续使用结果。画面未更新时可以先查资源与 scanout 关系，内容错误时检查传输范围和格式，延迟过高时再分别观察队列等待、执行、复制及显示消费。各后端的配置边界见 [QEMU 10.2 设备文档](https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/docs/system/devices/virtio/virtio-gpu.rst#L18)。
 
-## 源码、规范与进一步阅读 {#sources}
+## 参考资料 {#sources}
 
 阅读源码时，可以按执行边界逐段跟踪。controlq 入队、宿主 GPU 提交和完成回调各有独立的完成时点。
 

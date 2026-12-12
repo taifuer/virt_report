@@ -187,7 +187,7 @@ def test_gpu_page_has_source_backed_demo_and_explicit_protocol_boundaries():
     assert 'id="execution-demo-data"' in page
     assert "AMDGPU" in page and "GVT-g" in page
     assert "SR-IOV" in page and "virtio-gpu" in page
-    assert "提交、数据与完成的边界" in page
+    assert "命令提交、数据传输与完成通知" in page
     assert 'href="interrupt-virtualization.html"' in page
     assert 'href="qemu-vfio-dma.html"' in page
     assert "GPU 硬件执行则标注对应命令包" in page and "显示器" in page

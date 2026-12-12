@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>QEMU/KVM 中断虚拟化：基本原理与演进 - virt-report</title>
+  <title>x86 中断虚拟化：从设备通知到 vCPU 执行 - virt-report</title>
   <meta name="description" content="从中断线、MSI-X 到内核 irqchip 和硬件递送，沿一次网卡收包讲清设备通知、vCPU 接受中断与驱动处理。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=d01839f94aa8">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d01839f94aa8">
-<link rel="stylesheet" href="../assets/execution-demo.css?v=d01839f94aa8"><link rel="stylesheet" href="../assets/walkthrough.css?v=d01839f94aa8"><link rel="canonical" href="https://virt.taifua.com/mechanisms/interrupt-virtualization.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/interrupt-virtualization.html"><meta property="og:title" content="QEMU/KVM 中断虚拟化：基本原理与演进 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="从中断线、MSI-X 到内核 irqchip 和硬件递送，沿一次网卡收包讲清设备通知、vCPU 接受中断与驱动处理。"></head>
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=85032fbbe38f">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=85032fbbe38f">
+<link rel="stylesheet" href="../assets/execution-demo.css?v=85032fbbe38f"><link rel="stylesheet" href="../assets/walkthrough.css?v=85032fbbe38f"><link rel="canonical" href="https://virt.taifua.com/mechanisms/interrupt-virtualization.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/interrupt-virtualization.html"><meta property="og:title" content="x86 中断虚拟化：从设备通知到 vCPU 执行 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="从中断线、MSI-X 到内核 irqchip 和硬件递送，沿一次网卡收包讲清设备通知、vCPU 接受中断与驱动处理。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -44,21 +56,21 @@
   <main id="main"><div class="wrap"><article class="mechanism-article">
   <header class="mechanism-header">
     <div class="mechanism-breadcrumb"><a href="../mechanisms.html">原理</a><span aria-hidden="true">/</span><a href="../mechanisms.html#interrupt-virtualization">中断虚拟化</a></div>
-    <h1>QEMU/KVM 中断虚拟化：基本原理与演进</h1>
+    <h1>x86 中断虚拟化：从设备通知到 vCPU 执行</h1>
     <p class="mechanism-authorship">本文由 OpenAI Codex (GPT-6-Astra) 辅助编写。</p>
   </header>
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#evolution">从中断线到硬件递送</a></li></ol></li><li><a href="#controllers">二、配置设备中断：队列、向量与目标 vCPU</a><ol><li><a href="#example">1. 网卡收包用到的两条路径</a></li><li><a href="#structures">2. 队列与中断路由中的编号</a></li></ol></li><li><a href="#notification">三、设备侧：发布接收结果，发出 MSI-X</a><ol><li><a href="#msix">MSI-X 表项与屏蔽</a></li></ol></li><li><a href="#delivery">四、CPU 侧：从待处理向量到驱动收包</a></li><li><a href="#acceleration">五、后端通知与硬件中断递送</a><ol><li><a href="#irqfd">1. 后端通知：eventfd 与 irqfd</a></li><li><a href="#posting">2. CPU 辅助与直通设备的中断重映射</a></li><li><a href="#comparison">3. 同一客户机向量的五条路径</a></li></ol></li><li><a href="#walkthrough">六、中断路由与交付演示</a></li><li><a href="#evaluation">七、中断延迟的分段观察</a><ol><li><a href="#implementation">源码中的交接位置</a></li></ol></li><li><a href="#summary">八、总结</a></li><li><a href="#sources">九、参考资料</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#evolution">从中断线到硬件递送</a></li></ol></li><li><a href="#controllers">二、x86 中断控制器与设备路由</a><ol><li><a href="#example">1. 虚拟网卡的收包与通知</a></li><li><a href="#structures">2. 队列与中断路由中的编号</a></li></ol></li><li><a href="#notification">三、虚拟设备的完成通知与 MSI-X</a><ol><li><a href="#msix">MSI-X 表项与屏蔽</a></li></ol></li><li><a href="#delivery">四、KVM 中断注入与客户机响应</a></li><li><a href="#acceleration">五、设备后端与 irqfd</a><ol><li><a href="#irqfd">vhost 的完成通知与 GSI 路由</a></li></ol></li><li><a href="#posting">六、硬件辅助递送与直通设备中断重映射</a><ol><li><a href="#lapic-posting">1. 虚拟 LAPIC 与 Posted Interrupt</a></li><li><a href="#device-posting">2. VFIO 直通设备的两种递送方式</a></li><li><a href="#comparison">3. 同一客户机向量的五条路径</a></li></ol></li><li><a href="#walkthrough">七、中断路由与交付演示</a></li><li><a href="#evaluation">八、中断延迟的分段观察</a><ol><li><a href="#implementation">源码中的交接位置</a></li></ol></li><li><a href="#summary">九、总结</a></li><li><a href="#sources">十、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose">
 <span id="preface-part-1" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="preface" class="mechanism-section">
   <h2><span class="mechanism-heading-number">一、</span>序言</h2>
-  <p>中断让设备在有工作时通知 CPU。网卡把收到的帧写入内存，再发出通知；驱动可以在两次收包之间让出 CPU。虚拟机也需要这项能力：客户机为自己的设备分配中断并选择目标 CPU，宿主把事件送到相应的 vCPU，即使它此时正排队等待运行。本文以 x86 的 QEMU/KVM 为例。</p>
+  <p>网卡接收到一个报文，将数据写入内存，然后通知处理器。虚拟机中的驱动也依赖这套约定，但它配置的是客户机中断向量，接收通知的 vCPU 可能正在另一个核上运行，也可能还在等待调度。中断虚拟化负责保存这次通知，在正确的 vCPU 上、在客户机允许接收中断时，将控制权交给驱动。</p>
   <h3 id="evolution">从中断线到硬件递送</h3>
-  <p>这里有两条历史线索。客户机看到的接口从共享中断线扩展到带地址和向量的消息；宿主的变化则是把控制器、通知和递送逐步交给内核与硬件。今天一块 virtio 网卡可以同时使用 MSI-X、irqfd 和 APICv，三者分别管消息格式、通知入口和 CPU 递送。</p>
+  <p>设备接口从共享中断线演进到 MSI-X 消息，宿主则把中断控制器和投递工作逐步移入内核与硬件。以 virtio-net 为例，MSI-X 决定向谁发送哪个向量，irqfd 连接后端与 KVM，APICv 加速虚拟中断控制器。三者可以在同一台虚拟机上协作。</p>
   <table><thead><tr><th scope="col">时间或阶段</th><th scope="col">变化及其原因</th></tr></thead><tbody>
     <tr><td>PC 与 PCI 设备接口</td><td>传统 PIC 汇集有限的中断线；多处理器系统用 I/O APIC 把引脚路由到各 CPU 的 Local APIC。PCI INTx 可共享中断线，驱动需要辨认中断源。MSI 用内存写事务发消息，MSI-X 允许独立配置和屏蔽多个表项，多队列设备可以把工作分给不同 CPU。</td></tr>
     <tr><td>2007—2008 · 内核 LAPIC</td><td>2007 年的 KVM 补丁把高频访问的 Local APIC 移入内核；2008 年 Linux 2.6.25 的发布树中已有这套实现。控制器访问可以在 KVM 内处理，宿主内核中的设备后端也有了直接提交通知的入口。</td></tr>
@@ -71,9 +83,10 @@
 <span id="path-part-2" class="mechanism-topic-alias" aria-hidden="true"></span>
 <span id="controllers-part-1" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="controllers" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">二、</span>配置设备中断：队列、向量与目标 vCPU</h2>
+  <h2><span class="mechanism-heading-number">二、</span>x86 中断控制器与设备路由</h2>
+  <p>在物理机上，传统 PCI 设备可以拉起中断线，由 I/O APIC 将引脚事件路由至目标 CPU 的本地中断控制器（LAPIC）。使用 MSI-X 时，驱动在设备表项中写入消息地址与数据，设备通过一次写事务发出通知。内核可为不同收包队列分配不同向量，把处理工作分摊给多个 CPU。</p>
   <span id="preface-part-2" class="mechanism-topic-alias" aria-hidden="true"></span>
-<h3 id="example"><span class="mechanism-heading-number">1. </span>网卡收包用到的两条路径</h3>
+<h3 id="example"><span class="mechanism-heading-number">1. </span>虚拟网卡的收包与通知</h3>
   <p>设客户机在 virtio-net 接收队列 0 中放好缓冲区，并将该队列关联到 MSI-X 表项 2。客户机 PCI 子系统配置表项，使它向 APIC ID 1 的 vCPU 发送向量 <code>0x51</code>。收到一个帧时，数据路径负责把帧和完成记录写进客户机 RAM；中断路径负责叫醒能够处理它的 CPU。一个中断可覆盖多个帧。</p>
   <figure class="mechanism-diagram" data-diagram="interrupt-delivery-overview" data-mechanism-view="diagram">
   <div class="mechanism-view-heading">
@@ -81,9 +94,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看同一帧的缓冲区与中断去向" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="同一帧的缓冲区与中断去向">
-    <img src="../assets/interrupt-delivery-overview.svg?v=d01839f94aa8" width="617" height="1028" alt="报文留在接收缓冲区；CPU 取得中断向量后，由驱动读取队列，找到已完成的缓冲区。" loading="lazy">
+    <img src="../assets/interrupt-delivery-overview.svg?v=85032fbbe38f" width="617" height="1028" alt="报文留在接收缓冲区；CPU 取得中断向量后，由驱动读取队列，找到已完成的缓冲区。" loading="lazy">
   </div>
-  <figcaption>报文留在接收缓冲区；CPU 取得中断向量后，由驱动读取队列，找到已完成的缓冲区。 <a href="../assets/interrupt-delivery-overview.svg?v=d01839f94aa8" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>报文留在接收缓冲区；CPU 取得中断向量后，由驱动读取队列，找到已完成的缓冲区。 <a href="../assets/interrupt-delivery-overview.svg?v=85032fbbe38f" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
     accTitle: 从设备完成到客户机驱动处理
     accDescr: 完成记录先于通知发布，通知按路由进入虚拟 LAPIC 并等待客户机接受。vCPU 阻塞时需要先唤醒宿主线程；客户机驱动最终读取 used 队列确定完成项。
@@ -108,9 +121,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看引脚中断与消息中断的控制器路径" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="引脚中断与消息中断的控制器路径">
-    <img src="../assets/interrupt-controller-paths.svg?v=d01839f94aa8" width="1432" height="214" alt="INTx 经 I/O APIC 的引脚路由；MSI-X 消息编码目的地和向量。" loading="lazy">
+    <img src="../assets/interrupt-controller-paths.svg?v=85032fbbe38f" width="1432" height="214" alt="INTx 经 I/O APIC 的引脚路由；MSI-X 消息编码目的地和向量。" loading="lazy">
   </div>
-  <figcaption>INTx 经 I/O APIC 的引脚路由；MSI-X 消息编码目的地和向量。 <a href="../assets/interrupt-controller-paths.svg?v=d01839f94aa8" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>INTx 经 I/O APIC 的引脚路由；MSI-X 消息编码目的地和向量。 <a href="../assets/interrupt-controller-paths.svg?v=85032fbbe38f" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart LR
   accTitle: 设备、平台与 CPU 中的中断路径
   accDescr: 按物理组件分组。设备的 INTx 引脚经平台 I/O APIC 路由，MSI-X 消息直接指向目标 LAPIC；CPU 接受中断后按 IDT 进入操作系统处理入口。图中省略总线和可能存在的中断重映射。
@@ -142,7 +155,7 @@
 </section>
 
 <section id="notification" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">三、</span>设备侧：发布接收结果，发出 MSI-X</h2>
+  <h2><span class="mechanism-heading-number">三、</span>虚拟设备的完成通知与 MSI-X</h2>
   <p>假设这次写入 1500 字节帧与 12 字节网络头，共 1512 字节。队列长度为 8，链头为 3，先前的 <code>used.idx = 7</code>。QEMU 填好缓冲区和完成项，通过写屏障保证两者可见，再把 used.idx 推进到 8。此时轮询队列的驱动已经能取到帧。</p>
   <pre><code>used.ring[7] = { id: 3, len: 1512 }
 used.idx     = 8</code></pre>
@@ -155,7 +168,7 @@ used.idx     = 8</code></pre>
 <span id="path" class="mechanism-topic-alias" aria-hidden="true"></span>
 <span id="path-guest-accept" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="delivery" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">四、</span>CPU 侧：从待处理向量到驱动收包</h2>
+  <h2><span class="mechanism-heading-number">四、</span>KVM 中断注入与客户机响应</h2>
   <p>以 Intel VMX、内核 LAPIC、软件注入为例。KVM 解码 MSI 消息，选中 APIC ID 1，在中断请求寄存器设置 <code>IRR[0x51]</code>。若 vCPU 正在休眠，宿主需要唤醒承载它的线程；若已可运行，还要等宿主调度。客户机清除了 IF、处于 STI/MOV SS 的 interrupt shadow，或当前 APIC 优先级较高时，向量留在待处理状态。</p>
   <p>当 vCPU 可以接受该中断，KVM 将向量从 IRR 转入服务寄存器 <code>ISR[0x51]</code>，安排在 VM Entry 时注入。处理器成功进入客户机后，经 IDT 的 0x51 入口进入 Linux 中断分派。对本例的边沿中断，<code>apic_ack_edge()</code> 可以在执行设备回调前发出 EOI，清理 LAPIC 的服务状态。</p>
   <figure class="mechanism-diagram" data-diagram="interrupt-software-delivery" data-mechanism-view="diagram">
@@ -164,9 +177,9 @@ used.idx     = 8</code></pre>
     <button type="button" data-mechanism-expand aria-label="放大查看一次 MSI-X 从 QEMU 到客户机 NAPI" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="一次 MSI-X 从 QEMU 到客户机 NAPI">
-    <img src="../assets/interrupt-software-delivery.svg?v=d01839f94aa8" width="683" height="621" alt="KVM 准备注入、CPU 进入客户机处理入口和驱动取走缓冲区，是三个不同的时点。" loading="lazy">
+    <img src="../assets/interrupt-software-delivery.svg?v=85032fbbe38f" width="683" height="621" alt="KVM 准备注入、CPU 进入客户机处理入口和驱动取走缓冲区，是三个不同的时点。" loading="lazy">
   </div>
-  <figcaption>KVM 准备注入、CPU 进入客户机处理入口和驱动取走缓冲区，是三个不同的时点。 <a href="../assets/interrupt-software-delivery.svg?v=d01839f94aa8" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>KVM 准备注入、CPU 进入客户机处理入口和驱动取走缓冲区，是三个不同的时点。 <a href="../assets/interrupt-software-delivery.svg?v=85032fbbe38f" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>sequenceDiagram
     accTitle: QEMU virtio-net 经 KVM 软件注入向量 0x51
     accDescr: QEMU 先写报文和 used 记录，再提交 MSI 消息。KVM 按 APIC ID 找到 vCPU 1，设置 IRR 并请求事件处理；条件满足后经 VM Entry 注入，客户机按 IDT 进入处理程序。驱动消费和 EOI 分别推进队列与 APIC 状态。
@@ -188,15 +201,19 @@ used.idx     = 8</code></pre>
 </section>
 
 <section id="acceleration" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">五、</span>后端通知与硬件中断递送</h2>
+  <h2><span class="mechanism-heading-number">五、</span>设备后端与 irqfd</h2>
   <span id="acceleration-part-1" class="mechanism-topic-alias" aria-hidden="true"></span>
-<h3 id="irqfd"><span class="mechanism-heading-number">1. </span>后端通知：eventfd 与 irqfd</h3>
+<h3 id="irqfd">vhost 的完成通知与 GSI 路由</h3>
   <p>把收包交给 vhost-net 后，报文和 used 项由内核后端填写。为省去“后端叫醒 QEMU，再由 QEMU 注入”的往返，QEMU 用 <code>KVM_SET_GSI_ROUTING</code> 将 GSI 37 对应到表项 2 的 MSI 地址与 data，再用 <code>KVM_IRQFD</code> 绑定 eventfd 与该 GSI。后端触发 eventfd，KVM 就可以按路由找到目标。客户机重配表项时，宿主需要同步更新路由和绑定。<a href="qemu-vhost-net.html#notification">vhost 的完成通知</a>使用的就是这条通路。</p>
   <p>独立的 vhost-user 后端通过 <code>VHOST_USER_SET_VRING_CALL</code> 取得 callfd，写入后触发相同的内核路由。反方向上的 ioeventfd 把客户机写设备门铃的动作交给后端。两个 fd 传递的都是通知；描述符和报文保留在共享内存。</p>
-  <span id="acceleration-part-2" class="mechanism-topic-alias" aria-hidden="true"></span>
+</section>
+<span id="acceleration-part-2" class="mechanism-topic-alias" aria-hidden="true"></span>
 <span id="acceleration-part-3" class="mechanism-topic-alias" aria-hidden="true"></span>
-<h3 id="posting"><span class="mechanism-heading-number">2. </span>CPU 辅助与直通设备的中断重映射</h3>
+<section id="posting" class="mechanism-section">
+  <h2><span class="mechanism-heading-number">六、</span>硬件辅助递送与直通设备中断重映射</h2>
+  <h3 id="lapic-posting"><span class="mechanism-heading-number">1. </span>虚拟 LAPIC 与 Posted Interrupt</h3>
   <p>在支持 APICv 的 Intel CPU 上，KVM 可以把向量置入目标 vCPU 的 posted-interrupt descriptor（PID）中的 PIR 位图。目标 vCPU 正在运行时，处理器可以将待处理向量同步到虚拟 LAPIC 并向客户机递送。AMD 的 AVIC 也加速虚拟 APIC 操作，使用 AMD 自己的控制结构。</p>
+  <h3 id="device-posting"><span class="mechanism-heading-number">2. </span>VFIO 直通设备的两种递送方式</h3>
   <p>换成 VFIO 分配的物理设备后，普通转发与设备 posting 都使用 MSI-X。IOMMU 读取中断重映射表项（IRTE），校验请求来源。普通表项将消息投给宿主 CPU，例如向量 0xB1 进入 VFIO 处理程序，再经 eventfd/irqfd 转交。posted 表项则直接指向目标 PID，由 IOMMU 设置客户机向量 0x51 对应的 PIR 位，按需向 PID.NDST 指定的物理 CPU 发送 PID.NV（如 POSTED_INTR_VECTOR）。宿主通知向量和客户机 IDT 向量各自独立。</p>
   <figure class="mechanism-diagram" data-diagram="interrupt-acceleration-layers" data-mechanism-view="diagram">
   <div class="mechanism-view-heading">
@@ -204,13 +221,13 @@ used.idx     = 8</code></pre>
     <button type="button" data-mechanism-expand aria-label="放大查看软件通知与设备中断的交汇点" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="软件通知与设备中断的交汇点">
-    <img src="../assets/interrupt-acceleration-layers.svg?v=d01839f94aa8" width="546" height="729" alt="普通转发经过宿主 IRQ；设备 posting 由 IOMMU 直接写 PIR。两条 posted 路径的上游不同，共用 CPU 侧的虚拟中断递送。" loading="lazy">
+    <img src="../assets/interrupt-acceleration-layers.svg?v=85032fbbe38f" width="546" height="729" alt="普通转发经过宿主 IRQ；设备 posting 由 IOMMU 直接写 PIR。两条 posted 路径的上游不同，共用 CPU 侧的虚拟中断递送。" loading="lazy">
   </div>
-  <figcaption>普通转发经过宿主 IRQ；设备 posting 由 IOMMU 直接写 PIR。两条 posted 路径的上游不同，共用 CPU 侧的虚拟中断递送。 <a href="../assets/interrupt-acceleration-layers.svg?v=d01839f94aa8" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>普通转发经过宿主 IRQ；设备 posting 由 IOMMU 直接写 PIR。两条 posted 路径的上游不同，共用 CPU 侧的虚拟中断递送。 <a href="../assets/interrupt-acceleration-layers.svg?v=85032fbbe38f" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>%%{init: {&#34;flowchart&#34;: {&#34;rankSpacing&#34;: 24, &#34;nodeSpacing&#34;: 32, &#34;padding&#34;: 10}}}%%
 flowchart TB
   accTitle: irqfd、APICv 与直通设备 interrupt posting 的不同位置
-  accDescr: 直通设备两条路径都发送 MSI-X。普通 IRTE 经宿主 VFIO 和 irqfd 进入 KVM，posted IRTE 由 IOMMU 直接写 PID.PIR。软件后端同样可经 irqfd 进入 KVM，再使用软件注入或由 KVM 写 PIR。路由由平台能力和配置决定，vCPU 暂时未运行不等于自动切回普通 IRTE。
+  accDescr: 直通设备两条路径都发送 MSI-X。普通 IRTE 经宿主 VFIO 和 irqfd 进入 KVM，posted IRTE 由 IOMMU 直接写 PID.PIR。软件后端同样可经 irqfd 进入 KVM，再使用软件注入或由 KVM 写 PIR。路由由平台能力和配置决定，vCPU 暂时未运行时仍可保留 posted IRTE。
   BACK[&#34;独立软件后端&lt;br/&gt;如 vhost-net / vhost-user&#34;] --&gt; EVENT[&#34;eventfd → KVM irqfd&lt;br/&gt;按配置路由投递&#34;]
   EVENT --&gt; SW[&#34;KVM 软件 LAPIC&lt;br/&gt;IRR → VM-entry 注入&#34;]
   EVENT --&gt;|CPU 侧 posted 可用时&lt;br/&gt;KVM 写 PIR| PI[&#34;Posted Interrupt Descriptor&lt;br/&gt;PID.PIR 与通知状态&#34;]
@@ -237,7 +254,7 @@ flowchart TB
 </section>
 
 <section id="walkthrough" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">六、</span>中断路由与交付演示</h2>
+  <h2><span class="mechanism-heading-number">七、</span>中断路由与交付演示</h2>
   <p>在软件注入场景中观察 used.idx、PBA、IRR 和驱动消费位置分别在哪一步改变。切换到直通设备，对照同一向量 0x51 是经 VFIO 转发，还是由 IOMMU 写入 PIR。</p>
 <div class="execution-lab walkthrough-lab execution-lab--embedded" data-execution-lab="interrupt-delivery" data-walkthrough-lab aria-label="中断传递">
   <script type="application/json" id="execution-demo-data"></script>
@@ -293,14 +310,14 @@ flowchart TB
         <div data-execution-structures class="execution-structures" hidden></div>
         <div data-execution-sequence hidden></div>
         <div data-execution-sources class="execution-source-path" hidden></div>
-        <p class="execution-key">实线：数据 · 虚线：通知 · 点线：控制切换 · 双色映射：地址转换。高亮表示本步操作后的状态，动画不表示真实耗时。</p>
+        <p class="execution-key">实线：数据 · 虚线：通知 · 点线：控制切换 · 双色映射：地址转换。高亮表示本步操作后的状态。</p>
       </div>
     </div>
     <details class="walkthrough-configuration"><summary>当前场景配置与源码版本</summary><ul data-execution-assumptions></ul><p class="mechanism-baselines">源码版本：QEMU 10.2.0、Linux 6.18。</p></details>
     <p class="sr-only" role="status" aria-live="polite" data-execution-status></p>
   </div>
   <div class="execution-fallback" data-execution-fallback>
-    <p>以下列出各场景的处理路径。启用 JavaScript 后可逐步观察结构与状态变化；演示顺序不表示独立执行上下文必须互相等待。</p>
+    <p>以下列出各场景的处理路径。启用 JavaScript 后可逐步观察结构与状态变化；不同执行上下文可并行推进。</p>
     <details open>
       <summary>MSI-X 软件注入</summary>
       <p>QEMU 设备完成一次收包后，通过 MSI-X 消息进入 KVM，再由软件路径安排客户机中断。</p>
@@ -425,7 +442,7 @@ Linux 6.18：EOI 清除最高 ISR 并更新优先级 · Linux 6.18：Guest 边�
     <details>
       <summary>MSI-X · VT-d posted</summary>
       <p>设备仍发送 MSI-X → VT-d posted IRTE → vCPU 的 PID → CPU → Guest。硬件直接登记 Guest 向量，省去逐次宿主 IRQ / VFIO / irqfd 转发，并未换掉 MSI-X。</p>
-      <ul><li>物理 PCIe 设备通过 VFIO 直通，DMA 已写入本次完成数据；从设备准备发送 MSI-X 开始。这里没有 virtio used ring。</li><li>示例 Requester ID 为 03:00.0（0x0300），IRTE 索引为 0x20、subhandle 为 0；均为说明字段关系的示例值。实际索引和向量由系统分配。</li><li>VT-d 中断重映射已启用，IRTE 为 Present，按设备拓扑设置 Source-ID 校验；示例为无别名的普通 PCIe 端点，来源必须匹配 0x0300。</li><li>Guest 的目标 APIC ID 为 1，中断向量为 0x51；Guest IF = 1、无 interrupt shadow，APIC 优先级允许交付。Guest APIC ID 与宿主 APIC ID 属于不同编号空间。</li><li>IRTE 可以命中 IOMMU 缓存；图中展示 IRTE 的逻辑查找，实际读取可命中缓存。</li><li>VT-d 支持 posted interrupt，内核启用中断重映射与设备 posting，Intel APICv / virtual-interrupt delivery 已启用。VFIO irq-bypass 绑定成功，Guest 使用内核 LAPIC。同一网卡、NVMe 或 GPU 均可能满足这些条件；不是设备类型或应用逐次 I/O 决定路径。</li><li>KVM 路由为可 posting 的单一 vCPU 普通中断；多播、广播及 NMI 等不适用本例。绑定时把 Guest 向量和该 vCPU 的 PID 地址写入 posted IRTE。</li><li>目标 vCPU 1 正在宿主 APIC ID 2 对应的 CPU 上以 VMX non-root 模式运行；不考虑嵌套虚拟化和迁核。PID 为 64 字节对齐的宿主内存结构，并非 Guest RAM。</li><li>初始 PIR[0x51] = 0、ON = 0、SN = 0；NV 使用 Linux POSTED_INTR_VECTOR，NDST 指向宿主 APIC ID 2，且没有其他并发 posted 通知。</li><li>不适合设备 posting 的路由可回退到普通 remapped IRTE 与宿主软件转发。vCPU 被抢占、阻塞或迁核则是运行状态变化：KVM 维护 PID 的目标、抑制与唤醒设置，保留 pending；并不因 vCPU 暂时未运行就自动切回普通 IRTE，也不保证所有状态下都无 VM-exit。</li><li>为单独观察交付，本例的 EOI-exit bitmap 不要求向量 0x51 退出；Guest 的 APIC EOI 虚拟化按该配置处理。</li></ul>
+      <ul><li>物理 PCIe 设备通过 VFIO 直通，DMA 已写入本次完成数据；从设备准备发送 MSI-X 开始。这里没有 virtio used ring。</li><li>示例 Requester ID 为 03:00.0（0x0300），IRTE 索引为 0x20、subhandle 为 0；均为说明字段关系的示例值。实际索引和向量由系统分配。</li><li>VT-d 中断重映射已启用，IRTE 为 Present，按设备拓扑设置 Source-ID 校验；示例为无别名的普通 PCIe 端点，来源必须匹配 0x0300。</li><li>Guest 的目标 APIC ID 为 1，中断向量为 0x51；Guest IF = 1、无 interrupt shadow，APIC 优先级允许交付。Guest APIC ID 与宿主 APIC ID 属于不同编号空间。</li><li>IRTE 可以命中 IOMMU 缓存；图中展示 IRTE 的逻辑查找，实际读取可命中缓存。</li><li>VT-d 支持 posted interrupt，内核启用中断重映射与设备 posting，Intel APICv / virtual-interrupt delivery 已启用。VFIO irq-bypass 绑定成功，Guest 使用内核 LAPIC。同一网卡、NVMe 或 GPU 均可能满足这些条件；不是设备类型或应用逐次 I/O 决定路径。</li><li>KVM 路由为可 posting 的单一 vCPU 普通中断；多播、广播及 NMI 等不适用本例。绑定时把 Guest 向量和该 vCPU 的 PID 地址写入 posted IRTE。</li><li>目标 vCPU 1 正在宿主 APIC ID 2 对应的 CPU 上以 VMX non-root 模式运行；不考虑嵌套虚拟化和迁核。PID 由宿主分配，按 64 字节对齐。</li><li>初始 PIR[0x51] = 0、ON = 0、SN = 0；NV 使用 Linux POSTED_INTR_VECTOR，NDST 指向宿主 APIC ID 2，且没有其他并发 posted 通知。</li><li>不适合设备 posting 的路由可回退到普通 remapped IRTE 与宿主软件转发。vCPU 被抢占、阻塞或迁核则是运行状态变化：KVM 维护 PID 的目标、抑制与唤醒设置，保留 pending；并不因 vCPU 暂时未运行就自动切回普通 IRTE，也不保证所有状态下都无 VM-exit。</li><li>为单独观察交付，本例的 EOI-exit bitmap 不要求向量 0x51 退出；Guest 的 APIC EOI 虚拟化按该配置处理。</li></ul>
       <ol><li><strong>初始状态</strong> · 设备与 posted 路由<p>直通设备完成数据已就绪，仍准备发送 MSI-X。posted IRTE 已绑定 vCPU 1 的 PID，目标 vCPU 正在运行。 VT-d、CPU 与 KVM/VFIO 配置支持 posting，路由可投递给单一 vCPU。KVM 在路由绑定阶段提供 Guest 向量 0x51 与 PID 地址，不是设备每次完成时再选择加速方式。PID.NV 只负责提示宿主处理器。</p>
 Linux 6.18：将 Guest 向量与 vCPU PID 绑定给 IRTE · Linux 6.18：设备 posting 的单目标路由限制与回退 · Linux 6.18：切换 IRTE 的 remapped / posted 模式</li><li><strong>设备发送 MSI-X</strong> · 物理 PCIe 设备<p>设备仍然发出 remappable MSI，消息携带 IRTE 索引，PCIe 事务标识来源 03:00.0。 设备发送消息的形式与普通 remapped 路径相同。IOMMU 按软件预先配置的 posted IRTE 处理，不按本次 I/O 临时选择；不是设备改用另一种通知协议，也不是设备直接填写 vCPU 的 PIR。</p>
 Linux 6.18：remappable MSI 的表项索引与 subhandle · Linux 6.18：IRTE 的 PCIe 来源校验</li><li><strong>查找 posted IRTE</strong> · VT-d 中断重映射硬件<p>IOMMU 检查索引、Present 与 Source-ID 校验，通过后读取 posted 格式中的 Guest 向量 0x51 和 PID 地址。 posted IRTE 中的向量用于 Guest 中断；通知所需的宿主目标与通知向量存放在 PID.NDST / NV。来源不匹配或表项无效时走重映射故障处理，不继续 posted。</p>
@@ -440,7 +457,7 @@ Intel SDM：APIC virtual interrupt delivery 与 posted-interrupt processing · L
 </div></section>
 
 <section id="evaluation" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">七、</span>中断延迟的分段观察</h2>
+  <h2><span class="mechanism-heading-number">八、</span>中断延迟的分段观察</h2>
   <p>在客户机查看网卡的 PCI 地址、MSI-X 配置和各 CPU 的 IRQ 计数：</p>
   <pre><code># 在客户机执行，只查询状态；将地址换成网卡的实际 BDF
 lspci -nn
@@ -465,13 +482,13 @@ cat /proc/interrupts</code></pre>
 </section>
 
 <section id="summary" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">八、</span>总结</h2>
+  <h2><span class="mechanism-heading-number">九、</span>总结</h2>
   <p>一次收包有四个可分别观察的时点：后端发布数据、设备发出通知、vCPU 接受向量、驱动取走缓冲区。MSI-X 决定向谁发消息，irqfd 决定后端怎样把事件交给 KVM，APICv 与 VT-d posting 改变向量的登记与递送方式。开启硬件加速后，通知合并、vCPU 等待调度和驱动批处理仍会影响应用看到的收包延迟。</p>
 </section>
 
 <span id="reading" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="sources" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">九、</span>参考资料</h2>
+  <h2><span class="mechanism-heading-number">十、</span>参考资料</h2>
   <ul>
     <li><a href="https://docs.kernel.org/PCI/msi-howto.html">Linux PCI MSI 指南：设备如何发送中断消息</a></li>
     <li><a href="https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html">Intel 软件开发者手册：本地 APIC 与 posted interrupt</a></li>
@@ -487,19 +504,18 @@ cat /proc/interrupts</code></pre>
   </ul>
 </section></div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#interrupt-virtualization">中断虚拟化</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-24">2026-11-24</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=d01839f94aa8" defer></script>
-<template id="mechanism-lab-assets"><script data-lab-name="lab-interrupt-virtualization-0c02e93468246040.js" src="../assets/lab-interrupt-virtualization-0c02e93468246040.js"></script><script data-lab-name="walkthrough-fullscreen.js" src="../assets/walkthrough-fullscreen.js?v=d01839f94aa8"></script><script data-lab-name="walkthrough-routing.js" src="../assets/walkthrough-routing.js?v=d01839f94aa8"></script><script data-lab-name="walkthrough-components.js" src="../assets/walkthrough-components.js?v=d01839f94aa8"></script><script data-lab-name="walkthrough-events.js" src="../assets/walkthrough-events.js?v=d01839f94aa8"></script><script data-lab-name="execution-model.js" src="../assets/execution-model.js?v=d01839f94aa8"></script><script data-lab-name="execution-demo.js" src="../assets/execution-demo.js?v=d01839f94aa8"></script></template>
-<script src="../assets/mechanism-labs.js?v=d01839f94aa8" data-lab-loader data-asset-root="../assets/" data-asset-version="d01839f94aa8" defer></script>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=85032fbbe38f" defer></script>
+<template id="mechanism-lab-assets"><script data-lab-name="lab-interrupt-virtualization-7c1bf93b15a4a6c8.js" src="../assets/lab-interrupt-virtualization-7c1bf93b15a4a6c8.js"></script><script data-lab-name="walkthrough-fullscreen.js" src="../assets/walkthrough-fullscreen.js?v=85032fbbe38f"></script><script data-lab-name="walkthrough-routing.js" src="../assets/walkthrough-routing.js?v=85032fbbe38f"></script><script data-lab-name="walkthrough-components.js" src="../assets/walkthrough-components.js?v=85032fbbe38f"></script><script data-lab-name="walkthrough-events.js" src="../assets/walkthrough-events.js?v=85032fbbe38f"></script><script data-lab-name="execution-model.js" src="../assets/execution-model.js?v=85032fbbe38f"></script><script data-lab-name="execution-demo.js" src="../assets/execution-demo.js?v=85032fbbe38f"></script></template>
+<script src="../assets/mechanism-labs.js?v=85032fbbe38f" data-lab-loader data-asset-root="../assets/" data-asset-version="85032fbbe38f" defer></script>
 </body>
 </html>

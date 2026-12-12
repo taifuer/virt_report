@@ -7,16 +7,16 @@
   <title>Linux 进程：执行与调度 - virt-report</title>
   <meta name="description" content="从进程与线程的资源共享、创建和退出，到系统调用、阻塞唤醒与 CPU 调度。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=1b35da490c57">
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
 <link rel="canonical" href="https://virt.taifua.com/mechanisms/linux-execution-scheduling.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/linux-execution-scheduling.html"><meta property="og:title" content="Linux 进程：执行与调度 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="从进程与线程的资源共享、创建和退出，到系统调用、阻塞唤醒与 CPU 调度。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -50,7 +62,7 @@
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a></li><li><a href="#history">二、从时间片调度到 CFS 与 EEVDF</a></li><li><a href="#objects">三、进程、线程与共享资源</a></li><li><a href="#lifecycle">四、创建、执行新程序与退出</a><ol><li><a href="#lifecycle-part-1">信号的生成、挂起与处理</a></li></ol></li><li><a href="#states">五、任务状态与运行队列</a></li><li><a href="#path">六、阻塞、唤醒与上下文切换</a><ol><li><a href="#path-part-1">1. 从用户指令进入内核</a></li><li><a href="#path-part-2">2. 切换时的寄存器与内核栈</a></li><li><a href="#path-part-3">3. 用户锁与 futex 等待</a></li></ol></li><li><a href="#policy">七、公平调度与资源约束</a><ol><li><a href="#policy-part-1">1. 按权重计算虚拟运行时间</a></li><li><a href="#policy-part-2">2. 资格与虚拟截止时间</a></li></ol></li><li><a href="#placement">八、选择任务、选择 CPU 与限制资源</a></li><li><a href="#observe">九、只读观察与虚拟化对照</a></li><li><a href="#summary">十、总结</a></li><li><a href="#sources">十一、源码与参考资料</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a></li><li><a href="#history">二、从时间片调度到 CFS 与 EEVDF</a></li><li><a href="#objects">三、进程、线程与共享资源</a></li><li><a href="#lifecycle">四、进程创建、执行与退出</a><ol><li><a href="#lifecycle-part-1">信号的生成、挂起与处理</a></li></ol></li><li><a href="#states">五、任务状态与运行队列</a></li><li><a href="#path">六、阻塞、唤醒与上下文切换</a><ol><li><a href="#path-part-1">1. 从用户指令进入内核</a></li><li><a href="#path-part-2">2. 切换时的寄存器与内核栈</a></li><li><a href="#path-part-3">3. 用户锁与 futex 等待</a></li></ol></li><li><a href="#policy">七、公平调度与资源约束</a><ol><li><a href="#policy-part-1">1. 按权重计算虚拟运行时间</a></li><li><a href="#policy-part-2">2. 资格与虚拟截止时间</a></li></ol></li><li><a href="#placement">八、任务选择与 CPU 分配</a></li><li><a href="#observe">九、只读观察：调度指标与虚拟机调度</a></li><li><a href="#summary">十、总结</a></li><li><a href="#sources">十一、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose"><section id="preface" class="mechanism-section">
   <h2><span class="mechanism-heading-number">一、</span>序言</h2>
@@ -73,9 +85,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看三个时期，三种选择依据" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="三个时期，三种选择依据">
-    <img src="../assets/linux-scheduler-evolution.svg?v=1b35da490c57" width="837" height="260" alt="比较的是普通调度主线：O(1) 的优先级数组、CFS 的公平进度，以及 EEVDF 的资格与截止时间；不包含实时调度类。" loading="lazy">
+    <img src="../assets/linux-scheduler-evolution.svg?v=d197a6661dce" width="837" height="260" alt="比较的是普通调度主线：O(1) 的优先级数组、CFS 的公平进度，以及 EEVDF 的资格与截止时间；不包含实时调度类。" loading="lazy">
   </div>
-  <figcaption>比较的是普通调度主线：O(1) 的优先级数组、CFS 的公平进度，以及 EEVDF 的资格与截止时间；不包含实时调度类。 <a href="../assets/linux-scheduler-evolution.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>比较的是普通调度主线：O(1) 的优先级数组、CFS 的公平进度，以及 EEVDF 的资格与截止时间；不包含实时调度类。 <a href="../assets/linux-scheduler-evolution.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart LR
     accTitle: O1、CFS 和 EEVDF 的选择依据
     accDescr: O1 通过优先级数组和位图选择任务，CFS 按权重记账并偏向虚拟运行时间较小的实体，EEVDF 先判断服务资格再比较虚拟截止时间。三者是普通调度主线的历史演变，不包含所有调度类。
@@ -110,7 +122,7 @@
   <p>例如父进程先打开文件，再执行普通 <code>fork()</code>：父子拥有不同的 fd 表，但对应表项仍可引用同一个 <code>struct file</code>，从而共享文件偏移。父进程关闭自己的 fd，不会删除子进程表中的表项。共享 fd 表、共享打开的文件、共享文件内容，是三种不同的关系。</p>
 </section>
 <section id="lifecycle" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">四、</span>创建、执行新程序与退出</h2>
+  <h2><span class="mechanism-heading-number">四、</span>进程创建、执行与退出</h2>
   <p>以 shell 启动一个命令为例，进程创建负责产生新的执行实体，程序加载负责替换它执行的映像，等待接口负责收取退出结果。</p>
   <ol>
     <li><strong>创建：</strong><code>fork()</code> 进入内核后，经创建路径分配任务结构、内核栈和标识，按规则复制或共享资源。普通私有内存主要通过写时复制共享原有物理页，页表和任务元数据仍有建立成本。多线程进程 fork 后，子进程只包含发起调用的那个线程。</li>
@@ -128,7 +140,7 @@
   <h2><span class="mechanism-heading-number">五、</span>任务状态与运行队列</h2>
   <table><thead><tr><th>观察对象</th><th>含义</th><th>调度状态</th></tr></thead><tbody>
     <tr><td>正在执行</td><td>已获得某个逻辑 CPU，正在执行指令</td><td>进入内核后不一定更换任务</td></tr>
-    <tr><td>可运行</td><td>具备运行条件，但可能仍在等待 CPU</td><td><code>TASK_RUNNING</code> 同时涵盖就绪和正在执行，R 不等于此刻独占一个核</td></tr>
+    <tr><td>可运行</td><td>具备运行条件，但可能仍在等待 CPU</td><td><code>TASK_RUNNING</code> 同时涵盖就绪和正在执行，状态为 R 的任务也可能在队列中等待</td></tr>
     <tr><td>睡眠／等待</td><td>等待数据、锁、定时器等条件，不继续参与正常的 CPU 竞争</td><td>唤醒是重新具备运行资格，不是立即开始运行</td></tr>
   </tbody></table>
   <p>每个 CPU 都有自己的运行队列 <code>rq</code>，不同调度类维护各自的实体和选择规则。CPU affinity、cpuset、负载均衡和资源配额共同约束任务的运行位置与时机。线程迁移还可能改变缓存和 NUMA 局部性。</p>
@@ -145,9 +157,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看等待、唤醒与重新运行" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="等待、唤醒与重新运行">
-    <img src="../assets/linux-task-wakeup.svg?v=1b35da490c57" width="1278" height="80" alt="图示需要等待的读取；完成时只使任务重新可运行，不保证立即获得 CPU。" loading="lazy">
+    <img src="../assets/linux-task-wakeup.svg?v=d197a6661dce" width="1278" height="80" alt="图示需要等待的读取；完成时只使任务重新可运行，不保证立即获得 CPU。" loading="lazy">
   </div>
-  <figcaption>图示需要等待的读取；完成时只使任务重新可运行，不保证立即获得 CPU。 <a href="../assets/linux-task-wakeup.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>图示需要等待的读取；完成时只使任务重新可运行，不保证立即获得 CPU。 <a href="../assets/linux-task-wakeup.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart LR
     accTitle: 阻塞任务从等待到重新执行
     accDescr: 任务登记等待条件并睡眠，CPU 可执行其他任务。完成路径唤醒等待任务，只使其重新可运行；调度器选中后才恢复执行。
@@ -168,7 +180,7 @@
   <p>等待队列循环在 <code>prepare_to_wait_event()</code> 后检查条件，结束时用 <code>finish_wait()</code> 清理等待项并恢复运行状态。完成侧须先更新条件再唤醒；等待侧可能在调用调度器前就发现条件成立。</p>
   <h3 id="path-part-2"><span class="mechanism-heading-number">2. </span>切换时的寄存器与内核栈</h3>
   <p>A 的内核调用栈保留了等待此次读取的执行位置。context_switch() 协调地址空间切换，再由架构相关的 <code>switch_to()</code> 切换所需寄存器和内核栈。B 从自己的执行位置继续。A 被再次选中时，先恢复内核中的等待路径，处理 I/O 结果后返回用户态。</p>
-  <p>同一进程的线程可以共享 <code>mm_struct</code>，但不能共享各自的内核栈和调度状态；跨进程切换则还需切换内存上下文。地址空间切换不等于把内存内容复制一遍，TLB 是否失效、保留哪些带标记条目，由架构与内核的转换缓存管理决定。</p>
+  <p>同一进程的线程可以共享 <code>mm_struct</code>，但不能共享各自的内核栈和调度状态；跨进程切换则还需切换内存上下文。地址空间切换会更换地址转换上下文，TLB 是否失效、保留哪些带标记条目，由架构与内核的转换缓存管理决定。</p>
   <h3 id="path-part-3"><span class="mechanism-heading-number">3. </span>用户锁与 futex 等待</h3>
   <p>普通用户态互斥锁在无竞争时可以用原子操作完成加锁和解锁。需要睡眠时，线程库才使用 futex 等内核机制。以 <code>FUTEX_WAIT</code> 为例，内核在受保护的入队路径中检查用户地址的值是否仍等于预期值；值已经改变时返回 <code>EAGAIN</code>，避免把一次已经发生的状态变化漏掉。</p>
   <p>释放方先按同步协议更新锁状态，再在需要时调用 <code>FUTEX_WAKE</code>。唤醒让等待者重新竞争 CPU 和锁，获得 CPU 后仍须检查条件。内存访问的 acquire/release 顺序由锁算法保证，futex 提供等待与唤醒；源码见 futex_wait_setup() 的值检查和队列协调。</p>
@@ -178,7 +190,7 @@
   <h3 id="policy-part-1"><span class="mechanism-heading-number">1. </span>按权重计算虚拟运行时间</h3>
   <p>CFS 按权重分配 CPU 时间。忽略整数换算细节，<code>Δvruntime = Δ实际运行时间 × 基准权重 / 任务权重</code>。权重越大，同样运行 1 ms 增加的虚拟时间越少。若 A、B 在同一 CPU 和任务组内持续竞争，权重比为 2∶1，公平目标就是长期约 2∶1 的 CPU 服务。这个换算仍用于 EEVDF，见 calc_delta_fair()。</p>
   <h3 id="policy-part-2"><span class="mechanism-heading-number">2. </span>资格与虚拟截止时间</h3>
-  <p>Linux 6.18 用运行队列的加权平均虚拟时间 V 估算公平进度。实体 i 的服务差额可写作 <code>lagᵢ = 权重ᵢ × (V − vruntimeᵢ)</code>：非负表示没有超额占用，才有资格参与这一轮选择。随后比较合格实体的虚拟截止时间。截止时间在建立或更新该次服务请求时，按起始虚拟时间加上权重归一化的请求长度计算，并非每次检查都向后推。</p>
+  <p>Linux 6.18 用运行队列的加权平均虚拟时间 V 估算公平进度。实体 i 的服务差额可写作 <code>lagᵢ = 权重ᵢ × (V − vruntimeᵢ)</code>：非负表示没有超额占用，才有资格参与这一轮选择。随后比较合格实体的虚拟截止时间。截止时间在建立或更新该次服务请求时，按起始虚拟时间加上权重归一化的请求长度计算。</p>
   <p>看一个等权重、同一队列的简化推演，虚拟时间用 ms 表示；暂不考虑组层级、睡眠、整数舍入和当前实体的时间片保护：</p>
   <table><thead><tr><th>观察点</th><th>公平账本</th><th>选择结果</th></tr></thead><tbody>
     <tr><td>A、B 都从虚拟时间 0 开始；本次请求长度分别为 4 与 1</td><td>V = 0，两者都合格；虚拟截止时间分别为 4 与 1</td><td>B 的截止时间更早，优先获得服务</td></tr>
@@ -193,9 +205,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看先过资格门槛，再比较截止时间" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="先过资格门槛，再比较截止时间">
-    <img src="../assets/linux-eevdf-choice.svg?v=1b35da490c57" width="488" height="522" alt="取上表 B 运行了 1 ms 后的状态：本轮 A 合格，B 不合格。虚拟截止时间只在合格候选者之间比较，短请求不能无限插队。" loading="lazy">
+    <img src="../assets/linux-eevdf-choice.svg?v=d197a6661dce" width="488" height="522" alt="取上表 B 运行了 1 ms 后的状态：本轮 A 合格，B 不合格。虚拟截止时间只在合格候选者之间比较，短请求不能无限插队。" loading="lazy">
   </div>
-  <figcaption>取上表 B 运行了 1 ms 后的状态：本轮 A 合格，B 不合格。虚拟截止时间只在合格候选者之间比较，短请求不能无限插队。 <a href="../assets/linux-eevdf-choice.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>取上表 B 运行了 1 ms 后的状态：本轮 A 合格，B 不合格。虚拟截止时间只在合格候选者之间比较，短请求不能无限插队。 <a href="../assets/linux-eevdf-choice.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
     accTitle: EEVDF 把资格与截止时间选择分成两步
     accDescr: 在简化同权重例子中，A 的虚拟运行时间为零，B 为一，平均进度为零点五。A 欠服务而合格，B 已超额而暂不合格，不能只凭 B 请求较短一直选择 B。候选实体先通过资格判断，再比较截止时间。
@@ -210,15 +222,15 @@
   <p>B 仍是可运行任务。它因已获得超额服务而暂时失去本轮资格；队列的虚拟时间推进后，调度器会重新判断其资格。</p>
 </section>
 <section id="placement" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">八、</span>选择任务、选择 CPU 与限制资源</h2>
+  <h2><span class="mechanism-heading-number">八、</span>任务选择与 CPU 分配</h2>
   <p>“哪个任务先运行”和“把任务放到哪个 CPU”是相互影响但不同的决策。唤醒时要考虑允许的 CPU 集合、空闲情况和缓存亲和性；周期性或空闲时的负载均衡又会在调度域之间迁移任务。迁移可能缓解排队，也可能让热缓存失效或增加远端 NUMA 访存。</p>
-  <p>对普通公平调度任务，cgroup v2 的 <code>cpu.weight</code> 表示竞争时的相对份额，<code>cpu.max</code> 则限制一个周期内可使用的运行预算。权重低不等于 CPU 空闲时也不能运行；预算耗尽的组即使仍有可运行任务，也可能被限流到下一周期。二者与 CPU affinity 一起决定了任务实际可以获得的服务。</p>
+  <p>对普通公平调度任务，cgroup v2 的 <code>cpu.weight</code> 表示竞争时的相对份额，<code>cpu.max</code> 则限制一个周期内可使用的运行预算。CPU 空闲时低权重组也能运行；预算耗尽的组即使仍有可运行任务，也可能被限流到下一周期。二者与 CPU affinity 一起决定了任务实际可以获得的服务。</p>
   <p>例如 <code>cpu.max = 200000 100000</code> 表示每 100 ms 周期最多使用 200 ms 的 CPU 时间，约为两个 CPU 的持续计算额度。若 4 个线程被允许并行运行在 4 个 CPU 上，在忽略调度细节的算术模型中，约 50 ms 就能用完这份预算；其余时间可能被限流。额度控制与把线程绑定到两个固定 CPU 的效果不同，父级 cgroup 的限制也继续生效。</p>
   <p>CPU 选择还使用任务负载与利用率估计。近期较忙的任务、刚唤醒的任务和长时间睡眠的任务，具有不同的估计状态；调度域、CPU capacity、缓存共享和 NUMA 拓扑共同影响放置。任务从一个 CPU 迁到另一个 CPU 后，数据页可以仍留在原节点，后续访存的代价要结合内存位置判断。</p>
   <p>在线程等待链上，可把总延迟拆成等待事件的时间、事件完成后等待调度的时间，以及恢复运行后的处理时间。提升调度优先级只可能影响其中部分环节，不能缩短磁盘介质延迟，也不能替一个被持锁线程阻塞的任务完成工作。机制依据见 调度域与 cgroup v2 CPU 控制器。</p>
 </section>
 <section id="observe" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">九、</span>只读观察与虚拟化对照</h2>
+  <h2><span class="mechanism-heading-number">九、</span>只读观察：调度指标与虚拟机调度</h2>
   <p>可在自己的实验机用 <code>ps -eLo pid,tid,psr,stat,comm</code> 区分进程和线程，用 <code>/proc/PID/task/TID/status</code> 查看任务状态与切换计数。PSR 显示线程最近运行的 CPU，后续调度可将它迁到别处；采样也可能错过短暂的运行和等待。读取这些信息不需要改变调度策略，权限仍取决于系统配置。</p>
   <table><thead><tr><th>观察入口</th><th>可以回答的问题</th><th>统计边界</th></tr></thead><tbody>
     <tr><td><code>/proc/PID/task/TID/status</code></td><td>线程标识、状态、允许的 CPU，以及自愿／非自愿切换计数</td><td>切换次数不包含每次等待持续了多久</td></tr>
@@ -237,7 +249,7 @@
 </section>
 
 <section id="sources" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">十一、</span>源码与参考资料</h2>
+  <h2><span class="mechanism-heading-number">十一、</span>参考资料</h2>
   <ul>
     <li><a href="https://man7.org/linux/man-pages/man2/clone.2.html">Linux clone(2)：进程和线程共享哪些资源</a></li>
     <li><a href="https://man7.org/linux/man-pages/man2/execve.2.html">Linux execve(2)：用新程序替换进程映像</a></li>
@@ -253,17 +265,16 @@
   </ul>
 </section></div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#linux-foundations">Linux 内核</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-12">2026-11-12</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=1b35da490c57" defer></script>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
 </body>
 </html>

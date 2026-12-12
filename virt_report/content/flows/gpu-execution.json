@@ -1040,7 +1040,7 @@
             "cs-vm",
             "cs-submit"
           ],
-          "boundary": "CS ioctl 提交成功不等于物理 SDMA 已完成；DRM 调度回调属于后续执行上下文。"
+          "boundary": "CS ioctl 成功表示作业已提交；DRM 调度回调属于后续执行上下文。"
         },
         {
           "id": "guest-dispatch",
@@ -1237,7 +1237,7 @@
           "title": "调度并写入 ring",
           "actor": "Guest 内核 · DRM 调度回调",
           "description": "依赖满足后，驱动把 IB 执行命令及 fence/TRAP 序列写入 SDMA ring。",
-          "detail": "amdgpu_ib_schedule 组织 VM 刷新、IB 和 fence。软件写入 fence 命令不等于 GPU 已把完成序号写回。 本例 ring 与 IB1 位于 Guest RAM 的 GTT 后备页；CPU 写命令内存与随后写 doorbell 是两个动作。",
+          "detail": "amdgpu_ib_schedule 组织 VM 刷新、IB 和 fence。GPU 执行 fence 命令后才会写回完成序号。 本例 ring 与 IB1 位于 Guest RAM 的 GTT 后备页；CPU 写命令内存与随后写 doorbell 是两个动作。",
           "active": [
             "driver",
             "ring"
@@ -1430,7 +1430,7 @@
           "title": "KVM 记录待处理中断",
           "actor": "Host VFIO → KVM",
           "description": "物理 MSI 触发的 eventfd 唤起 KVM irqfd，按缓存路由将向量递送目标 vLAPIC。",
-          "detail": "这一步建立 pending，不等于 Guest 已执行中断处理。IOMMU 的 DMA 映射和 KVM 的虚拟中断递送是不同职责；QEMU 无需为本次通知逐条转发。",
+          "detail": "中断进入 pending 状态，等待客户机响应。IOMMU 的 DMA 映射和 KVM 的虚拟中断递送是不同职责；QEMU 无需为本次通知逐条转发。",
           "active": [
             "vfio",
             "kvm"
@@ -1515,7 +1515,7 @@
           "title": "等待完成并使用结果",
           "actor": "Guest 内核 → 用户态",
           "description": "wait 返回成功且 status=0，应用在相应的映射同步约定下使用复制结果。",
-          "detail": "wait 的 ioctl 返回 0 仅表示调用成功，还必须看 out.status：本例为 0，表示不再忙；超时路径不在本次演示中。GPU 作业完成不等于显示器已呈现。",
+          "detail": "wait 的 ioctl 返回 0 仅表示调用成功，还必须看 out.status：本例为 0，表示不再忙；超时路径不在本次演示中。作业完成和显示器的扫描输出由不同事件标记。",
           "active": [
             "driver",
             "app"
@@ -1931,7 +1931,7 @@
             "cs-vm",
             "cs-submit"
           ],
-          "boundary": "CS ioctl 提交成功不等于物理 SDMA 已完成；DRM 调度回调属于后续执行上下文。"
+          "boundary": "CS ioctl 成功表示作业已提交；DRM 调度回调属于后续执行上下文。"
         },
         {
           "id": "guest-dispatch",
@@ -2128,7 +2128,7 @@
           "title": "调度并写入 ring",
           "actor": "Guest 内核 · DRM 调度回调",
           "description": "依赖满足后，驱动把 IB 执行命令及 fence/TRAP 序列写入 SDMA ring。",
-          "detail": "amdgpu_ib_schedule 组织 VM 刷新、IB 和 fence。软件写入 fence 命令不等于 GPU 已把完成序号写回。 本例 ring 与 IB1 位于 Guest RAM 的 GTT 后备页；CPU 写命令内存与随后写 doorbell 是两个动作。",
+          "detail": "amdgpu_ib_schedule 组织 VM 刷新、IB 和 fence。GPU 执行 fence 命令后才会写回完成序号。 本例 ring 与 IB1 位于 Guest RAM 的 GTT 后备页；CPU 写命令内存与随后写 doorbell 是两个动作。",
           "active": [
             "driver",
             "ring"
@@ -2321,7 +2321,7 @@
           "title": "KVM 记录待处理中断",
           "actor": "Host VFIO → KVM",
           "description": "物理 MSI 触发的 eventfd 唤起 KVM irqfd，按缓存路由将向量递送目标 vLAPIC。",
-          "detail": "这一步建立 pending，不等于 Guest 已执行中断处理。IOMMU 的 DMA 映射和 KVM 的虚拟中断递送是不同职责；QEMU 无需为本次通知逐条转发。",
+          "detail": "中断进入 pending 状态，等待客户机响应。IOMMU 的 DMA 映射和 KVM 的虚拟中断递送是不同职责；QEMU 无需为本次通知逐条转发。",
           "active": [
             "vfio",
             "kvm"
@@ -2406,7 +2406,7 @@
           "title": "等待完成并使用结果",
           "actor": "Guest 内核 → 用户态",
           "description": "wait 返回成功且 status=0，应用在相应的映射同步约定下使用复制结果。",
-          "detail": "wait 的 ioctl 返回 0 仅表示调用成功，还必须看 out.status：本例为 0，表示不再忙；超时路径不在本次演示中。GPU 作业完成不等于显示器已呈现。",
+          "detail": "wait 的 ioctl 返回 0 仅表示调用成功，还必须看 out.status：本例为 0，表示不再忙；超时路径不在本次演示中。作业完成和显示器的扫描输出由不同事件标记。",
           "active": [
             "driver",
             "app"
@@ -2786,7 +2786,7 @@
             "guest-exec",
             "guest-elsp"
           ],
-          "boundary": "Guest 的提交 ioctl 和实际端口写可能由不同调度上下文推进；提交成功不等于物理 GPU 完成。"
+          "boundary": "Guest 的提交 ioctl 和实际端口写可能由不同调度上下文推进；物理 GPU 完成时间由 fence 标记。"
         },
         {
           "id": "kvm-trap",
@@ -3768,7 +3768,7 @@
             "cs-vm",
             "cs-submit"
           ],
-          "boundary": "CS ioctl 提交成功不等于物理 SDMA 已完成；DRM 调度回调属于后续执行上下文。"
+          "boundary": "CS ioctl 成功表示作业已提交；DRM 调度回调属于后续执行上下文。"
         },
         {
           "id": "guest-dispatch",
@@ -3967,7 +3967,7 @@
           "title": "调度并写入 ring",
           "actor": "Guest 内核 · DRM 调度回调",
           "description": "依赖满足后，驱动把 IB 执行命令及 fence/TRAP 序列写入 SDMA ring。",
-          "detail": "amdgpu_ib_schedule 组织 VM 刷新、IB 和 fence。软件写入 fence 命令不等于 GPU 已把完成序号写回。 本例 ring 与 IB1 位于 Guest RAM 的 GTT 后备页；CPU 写命令内存与随后写 doorbell 是两个动作。",
+          "detail": "amdgpu_ib_schedule 组织 VM 刷新、IB 和 fence。GPU 执行 fence 命令后才会写回完成序号。 本例 ring 与 IB1 位于 Guest RAM 的 GTT 后备页；CPU 写命令内存与随后写 doorbell 是两个动作。",
           "active": [
             "driver",
             "ring"
@@ -4160,7 +4160,7 @@
           "title": "KVM 记录待处理中断",
           "actor": "Host VFIO → KVM",
           "description": "VF MSI/MSI-X 触发的 eventfd 唤起 KVM irqfd，按缓存路由将向量递送目标 vLAPIC。",
-          "detail": "这一步建立 pending，不等于 Guest 已执行中断处理。IOMMU 的 DMA 映射和 KVM 的虚拟中断递送是不同职责；QEMU 无需为本次通知逐条转发。",
+          "detail": "中断进入 pending 状态，等待客户机响应。IOMMU 的 DMA 映射和 KVM 的虚拟中断递送是不同职责；QEMU 无需为本次通知逐条转发。",
           "active": [
             "vfio",
             "kvm"
@@ -4245,7 +4245,7 @@
           "title": "等待完成并使用结果",
           "actor": "Guest 内核 → 用户态",
           "description": "wait 返回成功且 status=0，应用在相应的映射同步约定下使用复制结果。",
-          "detail": "wait 的 ioctl 返回 0 仅表示调用成功，还必须看 out.status：本例为 0，表示不再忙；超时路径不在本次演示中。GPU 作业完成不等于显示器已呈现。",
+          "detail": "wait 的 ioctl 返回 0 仅表示调用成功，还必须看 out.status：本例为 0，表示不再忙；超时路径不在本次演示中。作业完成和显示器的扫描输出由不同事件标记。",
           "active": [
             "driver",
             "app"

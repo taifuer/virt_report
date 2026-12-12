@@ -1,15 +1,18 @@
-"""Offline search for articles, walkthroughs, reviewed papers and release notes."""
+"""Search articles, talks, industry reports and papers without network access."""
 from __future__ import annotations
 
 from functools import lru_cache
 
-from virt_report import conferences, industry, kvm_forum, mechanisms, search, versions
+from virt_report import conferences, industry, kvm_forum, mechanisms, search
 from virt_report.config import Config
+
+
+SECTIONS = {"articles": "原理讲解", "forum": "KVM Forum 演讲解读", "industry": "业界周报", "papers": "相关论文"}
 
 
 @lru_cache(maxsize=1)
 def _editorial_documents() -> list[dict]:
-    """Cache committed content only; runtime release snapshots remain refreshable."""
+    """Cache published reference material separately from weekly industry issues."""
     from virt_report.execution_demos import get_demo
 
     documents = []
@@ -58,10 +61,9 @@ def _editorial_documents() -> list[dict]:
     return documents
 
 
-def catalogue(version_content: dict | None = None, config: Config | None = None) -> dict:
-    """Use the same release snapshot as the timeline, without network access."""
+def catalogue(config: Config | None = None) -> dict:
+    """Include current industry issues alongside the cached editorial pages."""
     config = config or Config()
-    content = version_content if version_content is not None else versions.load_content(config)
     documents = list(_editorial_documents())
     for issue in industry.issues(config):
         for point in issue["points"]:
@@ -73,38 +75,13 @@ def catalogue(version_content: dict | None = None, config: Config | None = None)
                                    *(p["text"] for p in point["paragraphs"][1:])]),
                 meta=f'{industry.TITLE} · {point["date"]}',
             ))
-    for release in content["releases"]:
-        if release["kind"] != "feature":
-            continue
-        project, version = release["project"], release["version"]
-        documents.append({
-            "slug": f"release-{project}-{version}", "kind": "versions",
-            "title": f'{release["project_label"]} {"Linux " if project == "kvm" else ""}{version}',
-            "summary": "；".join(release.get("notes", [])) or "正式功能版本；发布来源见版本详情。",
-            "href": f"versions.html?project={project}&view=detailed#release-{project}-{version}",
-            "headings": [content["topics"][key]["label"] for key in release.get("topics", [])],
-            "heading_label": "匹配主题", "meta": release["released_on"],
-            "keywords": f'{project} {version} {release["released_on"]}',
-        })
-    for spec in content.get("specifications", []):
-        version, stage = spec["version"], spec["stage"]
-        documents.append({
-            "slug": f"release-virtio-{version}-{stage.lower()}", "kind": "versions",
-            "title": f"Virtio {version} {stage}",
-            "summary": "；".join(spec.get("notes", [])) or spec["status"],
-            "href": f"versions.html?project=virtio&view=detailed#release-virtio-{version}-{stage.lower()}",
-            "headings": [], "heading_label": "匹配主题",
-            "meta": f'{spec["released_on"]} · {spec["status"]}',
-            "keywords": f'virtio 协议 规范 {version} {stage} {spec["status"]}',
-        })
     return {"documents": documents, "aliases": search._QUERY_ALIASES}
 
 
 def find(query: str, index: dict | None = None) -> dict:
     """Match all terms, with the same aliases and weights as the static browser."""
     query = search._clean(query)
-    result = {"query": query, "articles": [], "demos": [], "papers": [], "versions": [], "forum": [],
-              "industry": [], "error": ""}
+    result = {"query": query, "demos": [], "error": "", **{key: [] for key in SECTIONS}}
     if not query:
         return result
     if len(query) < 2 or len(query) > 100:
@@ -116,6 +93,8 @@ def find(query: str, index: dict | None = None) -> dict:
     terms = [term for group in groups for term in group]
     matches = []
     for document in index["documents"]:
+        if document["kind"] not in SECTIONS:
+            continue
         fields = [(document["title"].lower(), 8),
                   (document["summary"].lower(), 4),
                   (" ".join(document["headings"]).lower(), 2),

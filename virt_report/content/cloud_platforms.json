@@ -1,0 +1,656 @@
+[
+  {
+    "name": "阿里云",
+    "product": "ECS",
+    "sources": {
+      "ALI1": {
+        "title": "A Detailed Explanation about Alibaba Cloud CIPU",
+        "url": "https://www.alibabacloud.com/blog/a-detailed-explanation-about-alibaba-cloud-cipu_599183"
+      },
+      "ALI2": {
+        "title": "How do I resolve downtime issues with migrated instances?",
+        "url": "https://www.alibabacloud.com/help/en/ecs/how-do-i-resolve-downtime-issues-with-migrated-instances"
+      },
+      "ALI3": {
+        "title": "阿里云神龙架构的软硬融合与三代技术演进",
+        "url": "https://developer.aliyun.com/article/767355"
+      },
+      "ALI4": {
+        "title": "Here, There and Everywhere: The Past, the Present and the Future of Local Storage in Cloud",
+        "url": "https://www.usenix.org/system/files/fast26-yang.pdf"
+      },
+      "ALI5": {
+        "title": "GPU 虚拟化型实例的特点及规格",
+        "url": "https://help.aliyun.com/zh/egs/vgpu-accelerated-instance-families"
+      }
+    },
+    "cells": [
+      {
+        "ALI1": "飞天 Apsara"
+      },
+      {
+        "ALI2": "ecs.g5 使用 KVM，ecs.g7 采用神龙架构，早期 t1、s1 使用 Xen。"
+      },
+      {
+        "ALI1": "CIPU 提供 virtio-net、virtio-blk 与 NVMe 接口。",
+        "ALI4": "本地盘从 SPDK 的 vhost-user 后端演进到 SR-IOV NVMe VF。"
+      },
+      {
+        "ALI3": "神龙早期采用 MOC 卸载卡。",
+        "ALI4": "RISTRETTO 本地盘由 ASIC 处理队列，Arm SoC 执行存储逻辑。"
+      },
+      {
+        "ALI5": "sgn7i-vws 提供 A10 的 1/12、1/6 和 1/3 分片。"
+      }
+    ],
+    "technologies": {
+      "KVM": {
+        "scope": "ecs.g5",
+        "refs": [
+          "ALI2"
+        ]
+      },
+      "virtio": {
+        "scope": "net / blk",
+        "refs": [
+          "ALI1"
+        ]
+      },
+      "vhost-user": {
+        "scope": "ESPRESSO",
+        "refs": [
+          "ALI4"
+        ]
+      },
+      "SPDK": {
+        "scope": "本地盘",
+        "refs": [
+          "ALI4"
+        ]
+      },
+      "SR-IOV": {
+        "scope": "本地盘 NVMe VF",
+        "refs": [
+          "ALI4"
+        ]
+      }
+    }
+  },
+  {
+    "name": "腾讯云",
+    "product": "CVM · CBS",
+    "sources": {
+      "TC1": {
+        "title": "腾讯云云服务器 CVM 技术架构（官方课程）",
+        "url": "https://cloud.tencent.com/edu/learning/course-1053-950"
+      },
+      "TC2": {
+        "title": "Windows 实例关机操作指引",
+        "url": "https://cloud.tencent.com/document/product/213/2917"
+      },
+      "TC3": {
+        "title": "腾讯云全新云硬盘！百微秒时延、超百万 IOPS 是如何炼成的？",
+        "url": "https://cloud.tencent.com/developer/article/1688911"
+      },
+      "TC4": {
+        "title": "行稳致远：腾讯自研 DPU 商用情况与技术演进",
+        "url": "https://cloud.tencent.com/developer/article/2106619"
+      },
+      "TC5": {
+        "title": "CVM 第九代旗舰实例",
+        "url": "https://cloud.tencent.com/act/pro/cvm_gen9"
+      },
+      "TC6": {
+        "title": "GPU 云服务器",
+        "url": "https://www.tencentcloud.com/zh/products/gpu"
+      }
+    },
+    "cells": [
+      {
+        "TC1": "Vstation"
+      },
+      {
+        "TC1": "CVM 采用 KVM。",
+        "TC2": "Windows 实例关机时，libvirt 通过 QMP 通知 QEMU 发送 ACPI 事件。"
+      },
+      {
+        "TC3": "CBS 3.0 通过 SPDK vhost 处理虚拟磁盘请求，后端支持 RDMA。"
+      },
+      {
+        "TC4": "水杉、银杉 DPU 承载 virtio 硬件后端。",
+        "TC5": "第九代 CVM 配备玄灵智能网卡。"
+      },
+      {
+        "TC6": "GPU 实例提供整卡直通和 vGPU 分片。"
+      }
+    ],
+    "technologies": {
+      "KVM": {
+        "scope": "CVM",
+        "refs": [
+          "TC1"
+        ]
+      },
+      "QEMU": {
+        "scope": "CVM",
+        "refs": [
+          "TC2",
+          "TC4"
+        ]
+      },
+      "libvirt": {
+        "scope": "Windows CVM",
+        "refs": [
+          "TC2"
+        ]
+      },
+      "virtio": {
+        "scope": "软/硬件后端",
+        "refs": [
+          "TC4"
+        ]
+      },
+      "SPDK": {
+        "scope": "CBS 3.0 / SPDK vhost",
+        "refs": [
+          "TC3"
+        ]
+      }
+    }
+  },
+  {
+    "name": "火山引擎",
+    "product": "ECS · 边缘云",
+    "sources": {
+      "VOL1": {
+        "title": "突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘",
+        "url": "https://developer.volcengine.com/articles/7133167631380512782"
+      },
+      "VOL2": {
+        "title": "性能媲美裸金属，边缘场景高性能虚拟机技术揭秘",
+        "url": "https://developer.volcengine.com/articles/7455586747624521738"
+      },
+      "VOL3": {
+        "title": "全面揭秘！火山引擎边缘 IaaS 混合部署架构实践",
+        "url": "https://developer.volcengine.com/articles/7250889470759665721"
+      },
+      "VOL4": {
+        "title": "NVIDIA 驱动安装指引",
+        "url": "https://docs.volcengine.com/docs/gpu/nvidia-driver-installation-guide?lang=zh"
+      }
+    },
+    "cells": [
+      {
+        "VOL3": "边缘 IaaS 采用 Kubernetes 与 veEN。"
+      },
+      {
+        "VOL1": "ECS 网络接入 QEMU。",
+        "VOL2": "边缘虚拟机采用 QEMU 和 KVM。"
+      },
+      {
+        "VOL1": "BVS 通过 DPDK vhost-user 或 vDPA 服务虚拟网卡，VCI、HPC 等场景支持 SR-IOV。"
+      },
+      {
+        "VOL1": "BVS Offload 将网络转发卸载至自研 DPU。"
+      },
+      {
+        "VOL4": "GPU 云服务器支持整卡直通。"
+      }
+    ],
+    "technologies": {
+      "KVM": {
+        "scope": "边缘 VM",
+        "refs": [
+          "VOL2"
+        ]
+      },
+      "QEMU": {
+        "scope": "ECS / 边缘",
+        "refs": [
+          "VOL1",
+          "VOL2"
+        ]
+      },
+      "virtio": {
+        "scope": "ECS 网络路径",
+        "refs": [
+          "VOL1"
+        ]
+      },
+      "vhost-user": {
+        "scope": "ECS 网络",
+        "refs": [
+          "VOL1"
+        ]
+      },
+      "DPDK": {
+        "scope": "BVS 网络",
+        "refs": [
+          "VOL1"
+        ]
+      },
+      "SR-IOV": {
+        "scope": "VCI / HPC",
+        "refs": [
+          "VOL1"
+        ]
+      },
+      "vDPA": {
+        "scope": "ECS 网络",
+        "refs": [
+          "VOL1"
+        ]
+      }
+    }
+  },
+  {
+    "name": "华为云",
+    "product": "ECS · 擎天",
+    "sources": {
+      "HW1": {
+        "title": "基础设施安全",
+        "url": "https://www.huaweicloud.com/intl/zh-cn/securecenter/compliance/compliance-center/security/infrastructure.html"
+      },
+      "HW2": {
+        "title": "QingTian System Security Technical White Paper",
+        "url": "https://support.huaweicloud.com/intl/en-us/twp-ecs/twp-ecs-pdf.pdf"
+      },
+      "HW3": {
+        "title": "Manually Changing a Xen ECS to a KVM ECS (Linux)",
+        "url": "https://support.huaweicloud.com/intl/en-us/usermanual-ecs/ecs_03_0163.html"
+      },
+      "HW4": {
+        "title": "GPU 加速型",
+        "url": "https://support.huaweicloud.com/productdesc-ecs/ecs_01_0045.html"
+      }
+    },
+    "cells": [
+      {
+        "HW1": "级联层采用 OpenStack。"
+      },
+      {
+        "HW3": "ECS 按规格区分 Xen、KVM 和擎天。",
+        "HW2": "擎天使用 QingTian Hypervisor。"
+      },
+      {
+        "HW2": "网卡与磁盘采用 virtio-PCI 接口，虚拟机通过 SR-IOV 获得 VF。"
+      },
+      {
+        "HW2": "擎天卡承担管理、网络、存储与加密任务。"
+      },
+      {
+        "HW4": "G6v 在 KVM 上提供 T4 的 1/8、1/4 和 1/2 分片。"
+      }
+    ],
+    "technologies": {
+      "KVM": {
+        "scope": "KVM 实例",
+        "refs": [
+          "HW3",
+          "HW4"
+        ]
+      },
+      "virtio": {
+        "scope": "擎天 virtio-PCI",
+        "refs": [
+          "HW2"
+        ]
+      },
+      "SR-IOV": {
+        "scope": "擎天 VF",
+        "refs": [
+          "HW2"
+        ]
+      }
+    }
+  },
+  {
+    "name": "百度智能云",
+    "product": "BCC · ERI",
+    "sources": {
+      "BD1": {
+        "title": "Detecting Image Using Image Detection Tool",
+        "url": "https://intl.cloud.baidu.com/en/doc/BCC/s/Ojwvyngak-intl-en"
+      },
+      "BD2": {
+        "title": "打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践",
+        "url": "https://cloud.baidu.com/article/320314"
+      },
+      "BD3": {
+        "title": "GPU 渲染型",
+        "url": "https://intl.cloud.baidu.com/zh/doc/GPU/s/7kps0icpo-intl"
+      }
+    },
+    "cells": [
+      {},
+      {
+        "BD1": "BCC 采用 KVM，镜像需包含 virtio 驱动。"
+      },
+      {
+        "BD2": "第五代本地盘通过 SR-IOV 划分；ERI 弹性 RDMA 网卡由 DPU 的 VF 提供。"
+      },
+      {
+        "BD2": "太行 DPU 卸载部分云主机管理与 I/O 处理。"
+      },
+      {
+        "BD3": "vGN3-Q 提供 T4 vGPU，支持 1/8、1/4 和 1/2 分片。"
+      }
+    ],
+    "technologies": {
+      "KVM": {
+        "scope": "BCC",
+        "refs": [
+          "BD1"
+        ]
+      },
+      "virtio": {
+        "scope": "BCC 驱动",
+        "refs": [
+          "BD1"
+        ]
+      },
+      "SR-IOV": {
+        "scope": "第五代本地盘；ERI VF",
+        "refs": [
+          "BD2"
+        ]
+      }
+    }
+  },
+  {
+    "name": "Google Cloud",
+    "product": "Compute Engine",
+    "sources": {
+      "GCP1": {
+        "title": "Google infrastructure security design overview",
+        "url": "https://docs.cloud.google.com/docs/security/infrastructure/design"
+      },
+      "GCP2": {
+        "title": "Virtual machines and bare metal instances",
+        "url": "https://docs.cloud.google.com/docs/compute-area/instances"
+      },
+      "GCP3": {
+        "title": "7 ways we harden our KVM hypervisor at Google Cloud",
+        "url": "https://cloud.google.com/blog/products/gcp/7-ways-we-harden-our-kvm-hypervisor-at-google-cloud-security-in-plaintext"
+      },
+      "GCP4": {
+        "title": "Titanium underpins Google’s workload-optimized infrastructure",
+        "url": "https://cloud.google.com/blog/products/compute/titanium-underpins-googles-workload-optimized-infrastructure"
+      },
+      "GCP5": {
+        "title": "About GPU instances",
+        "url": "https://docs.cloud.google.com/compute/docs/gpus/about-gpus"
+      }
+    },
+    "cells": [
+      {
+        "GCP1": "Borg 编排承载虚机的基础设施服务。"
+      },
+      {
+        "GCP2": "Compute Engine 采用 KVM。",
+        "GCP3": "2017 年披露了自研用户态 VMM。"
+      },
+      {
+        "GCP2": "网络接口包括 VirtIO 和 gVNIC，磁盘使用 SCSI 或 NVMe，具体组合随实例系列变化。"
+      },
+      {
+        "GCP4": "Titanium 由主机侧 IPU 与主机外卸载服务协同处理网络和存储。"
+      },
+      {
+        "GCP5": "G4 提供 GPU 分片，G2 工作站使用整卡。"
+      }
+    ],
+    "technologies": {
+      "KVM": {
+        "scope": "GCE",
+        "refs": [
+          "GCP2"
+        ]
+      },
+      "virtio": {
+        "scope": "第一/二代网络",
+        "refs": [
+          "GCP2"
+        ]
+      }
+    }
+  },
+  {
+    "name": "Microsoft Azure",
+    "product": "Azure VM",
+    "sources": {
+      "AZ1": {
+        "title": "Isolation in the Azure public cloud",
+        "url": "https://learn.microsoft.com/en-us/azure/security/fundamentals/isolation-choices"
+      },
+      "AZ2": {
+        "title": "How Accelerated Networking works in Linux and FreeBSD VMs",
+        "url": "https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-how-it-works"
+      },
+      "AZ3": {
+        "title": "Microsoft Azure Boost",
+        "url": "https://learn.microsoft.com/en-us/azure/azure-boost/overview"
+      },
+      "AZ4": {
+        "title": "Accelerate graphics-heavy workloads using NVads A10 v5 Azure",
+        "url": "https://azure.microsoft.com/en-us/blog/accelerate-graphicsheavy-workloads-using-nvads-a10-v5-azure/"
+      },
+      "AZ5": {
+        "title": "NVadsA10_v5 size series",
+        "url": "https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/gpu-accelerated/nvadsa10v5-series"
+      },
+      "AZ6": {
+        "title": "Scale your AI transformation with a powerful, secure, and adaptive cloud infrastructure",
+        "url": "https://azure.microsoft.com/en-us/blog/scale-your-ai-transformation-with-a-powerful-secure-and-adaptive-cloud-infrastructure/"
+      }
+    },
+    "cells": [
+      {
+        "AZ1": "Fabric Controller 分配宿主资源。"
+      },
+      {
+        "AZ1": "Azure 虚拟机基于 Hyper-V。"
+      },
+      {
+        "AZ2": "合成网卡通过 VMBus 和 NetVSC 通信，加速网络另提供 SR-IOV VF。"
+      },
+      {
+        "AZ3": "Azure Boost 卸载网络与存储，向虚机提供 MANA 网卡和 NVMe 接口。",
+        "AZ6": "微软于 2024 年发布 Boost DPU。"
+      },
+      {
+        "AZ4": "NVadsA10_v5 采用 GPU-P 与 SR-IOV。",
+        "AZ5": "最小规格为 1/6 张 A10、4 GiB 显存。"
+      }
+    ],
+    "technologies": {
+      "SR-IOV": {
+        "scope": "加速网络 / A10 vGPU",
+        "refs": [
+          "AZ2",
+          "AZ4"
+        ]
+      },
+      "Hyper-V": {
+        "scope": "Azure VM",
+        "refs": [
+          "AZ1"
+        ]
+      }
+    }
+  },
+  {
+    "name": "AWS",
+    "product": "Amazon EC2",
+    "sources": {
+      "AWS1": {
+        "title": "The Nitro System journey",
+        "url": "https://docs.aws.amazon.com/whitepapers/latest/security-design-of-aws-nitro-system/the-nitro-system-journey.html"
+      },
+      "AWS2": {
+        "title": "The components of the Nitro System",
+        "url": "https://docs.aws.amazon.com/whitepapers/latest/security-design-of-aws-nitro-system/the-components-of-the-nitro-system.html"
+      },
+      "AWS3": {
+        "title": "Enhanced networking on Amazon EC2 instances",
+        "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/enhanced-networking.html"
+      },
+      "AWS4": {
+        "title": "Amazon EC2 G6 Instances",
+        "url": "https://aws.amazon.com/ec2/instance-types/g6/"
+      }
+    },
+    "cells": [
+      {
+        "AWS2": "EC2 控制服务通过 Nitro Controller 管理主机。"
+      },
+      {
+        "AWS1": "Nitro Hypervisor 基于 KVM 精简实现。",
+        "AWS3": "部分早期实例使用 Xen。"
+      },
+      {
+        "AWS2": "Nitro 通过 SR-IOV 提供 ENA 网卡和 NVMe 存储接口。"
+      },
+      {
+        "AWS2": "Nitro Cards 接管网络与存储 I/O。"
+      },
+      {
+        "AWS4": "G6 使用整卡直通；G6f 提供 L4 分片，最小为 1/8 张卡。"
+      }
+    ],
+    "technologies": {
+      "KVM": {
+        "scope": "Nitro 的 KVM 衍生实现",
+        "refs": [
+          "AWS1"
+        ]
+      },
+      "SR-IOV": {
+        "scope": "Nitro VF / ENA",
+        "refs": [
+          "AWS2",
+          "AWS3"
+        ]
+      }
+    }
+  },
+  {
+    "name": "Oracle Cloud",
+    "product": "OCI Compute",
+    "sources": {
+      "OCI1": {
+        "title": "Firecracker microVMs on OCI",
+        "url": "https://blogs.oracle.com/cloud-infrastructure/firecracker-oci-vm-vs-bm"
+      },
+      "OCI2": {
+        "title": "Working with Instances",
+        "url": "https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/instances.htm"
+      },
+      "OCI3": {
+        "title": "First Principles: Oracle Acceleron Converged NIC for Next-Gen AI workloads",
+        "url": "https://blogs.oracle.com/cloud-infrastructure/first-principles-oracle-acceleron-nic-for-ai"
+      },
+      "OCI4": {
+        "title": "Understanding VM Replication",
+        "url": "https://docs.oracle.com/en-us/iaas/Content/cloud-migration/cloud-migration-understand-vm-replication.htm"
+      },
+      "OCI5": {
+        "title": "Deploy NVIDIA RTX Virtual Workstation on Oracle Cloud Infrastructure",
+        "url": "https://docs.oracle.com/en/learn/deploy-nvidia-rtx-oci/"
+      }
+    },
+    "cells": [
+      {},
+      {
+        "OCI1": "OCI 虚拟机采用 KVM。"
+      },
+      {
+        "OCI4": "半虚拟化模式使用 virtio 驱动。",
+        "OCI2": "SR-IOV 网络使用 VFIO；AcceleratedPV 由 SmartNIC 卸载，受实例规格与镜像限制。"
+      },
+      {
+        "OCI3": "Acceleron CNIC 将主机网卡与云控制计算单元集成。"
+      },
+      {
+        "OCI5": "A10 虚拟机使用 GPU 直通。"
+      }
+    ],
+    "technologies": {
+      "KVM": {
+        "scope": "OCI VM",
+        "refs": [
+          "OCI1"
+        ]
+      },
+      "virtio": {
+        "scope": "PV 驱动",
+        "refs": [
+          "OCI4"
+        ]
+      },
+      "VFIO": {
+        "scope": "SR-IOV 网络",
+        "refs": [
+          "OCI2"
+        ]
+      },
+      "SR-IOV": {
+        "scope": "SR-IOV 网络",
+        "refs": [
+          "OCI2"
+        ]
+      }
+    }
+  },
+  {
+    "name": "IBM Cloud",
+    "product": "VPC x86 · Gen 3 GPU",
+    "sources": {
+      "IBM1": {
+        "title": "Data encryption for IBM Cloud VPC: Secure storage solutions",
+        "url": "https://cloud.ibm.com/docs/vpc?interface=ui&locale=en&topic=vpc-vpc-encryption-about"
+      },
+      "IBM2": {
+        "title": "Accelerated (GPU) instance profiles - Gen 3",
+        "url": "https://cloud.ibm.com/docs/vpc?topic=vpc-accelerated-profile-family"
+      }
+    },
+    "cells": [
+      {},
+      {
+        "IBM1": "VPC x86 虚拟机使用 KVM 和 QEMU。"
+      },
+      {
+        "IBM2": "Gen 3 GPU 实例使用 virtio 网卡和块设备。H100、H200 集群通过 SR-IOV 分配 ConnectX-7 VF。"
+      },
+      {},
+      {}
+    ],
+    "technologies": {
+      "KVM": {
+        "scope": "VPC",
+        "refs": [
+          "IBM1"
+        ]
+      },
+      "QEMU": {
+        "scope": "VPC",
+        "refs": [
+          "IBM1"
+        ]
+      },
+      "virtio": {
+        "scope": "GPU VM 网络/块设备",
+        "refs": [
+          "IBM2"
+        ]
+      },
+      "SR-IOV": {
+        "scope": "H100/H200 集群网络",
+        "refs": [
+          "IBM2"
+        ]
+      }
+    }
+  }
+]

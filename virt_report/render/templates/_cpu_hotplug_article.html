@@ -12,7 +12,7 @@
   {% include '_mechanism_baselines.html' %}
 </section>
 <section id="states" class="mechanism-section">
-  <h2>最大数量、设备存在与客户机在线</h2>
+  <h2>vCPU 容量、设备与在线状态</h2>
   <table><thead><tr><th>状态</th><th>含义</th><th>检查方式</th></tr></thead><tbody>
     <tr><td>最大拓扑</td><td>启动时预留可容纳的 socket、core、thread 位置和数量上限</td><td>QEMU 的 smp/maxcpus 与 query-hotpluggable-cpus</td></tr>
     <tr><td>QEMU 已创建设备</td><td>某个位置已经关联 CPU 对象及运行资源</td><td>query-hotpluggable-cpus 中有 qom-path；query-cpus-fast 返回实例</td></tr>
@@ -23,7 +23,7 @@
   <p>Linux 的 <code>possible</code> 集合用于描述内核预先支持的 CPU 范围，通常在启动阶段确定。它还受客户机自身配置影响，不应机械地认为它一定与 QEMU 的 maxcpus 相等。最大拓扑限定客户机可用的 vCPU 槽位；物理核分配与绑核由宿主另行安排。</p>
 </section>
 <section id="example" class="mechanism-section">
-  <h2>从 2 个 vCPU 扩到 3 个</h2>
+  <h2>vCPU 热添加示例</h2>
   <p>下面列出示例虚拟机启动配置中与拓扑相关的部分。CPU 模型应已在本机验证可用；其余磁盘、内存、固件和 QMP 配置沿现有虚拟机设置。</p>
   <pre><code>-machine pc-q35-10.2,accel=kvm
 -cpu Haswell-v4
@@ -45,7 +45,7 @@ lscpu -e=CPU,ONLINE</code></pre>
   <p>CPU 的 QMP 设备 ID、cpu-index、APIC ID、客户机逻辑 CPU 编号，以及宿主线程 ID 属于不同标识空间。尤其 <code>query-cpus-fast</code> 返回项顶层的 <code>thread-id</code> 是宿主线程 ID，而 <code>props.thread-id</code> 是虚拟拓扑中的线程位置；排查时应通过拓扑和查询结果关联，不能直接认为数字相等。</p>
 </section>
 <section id="handoff" class="mechanism-section">
-  <h2>ACPI 通知与客户机上线、下线</h2>
+  <h2>ACPI 通知与 CPU 上下线</h2>
   {{ diagram('cpu-hotplug-acpi-handoff', '创建、上线与异步移除', 'QEMU 创建 CPU 后发出 ACPI 通知，客户机再完成发现和上线；删除请求需要客户机迁走工作并回应 eject，QEMU 才拆除设备并报告完成。') }}
   <p>机器模型维护可用 CPU 位置，ACPI 热插拔控制器保存每个位置的 CPU 指针、插入和移除标志。<code>acpi_cpu_plug_cb()</code> 将新 CPU 关联到位置，设置插入标记并发出 ACPI 事件。客户机处理 SCI 后执行固件提供的方法，确认 CPU 存在，进入自身 CPU 注册和上线流程。</p>
   <p>移除时，管理程序发送 <code>device_del</code>，QEMU 设置移除标记并通知客户机。Linux 的 CPU hotplug 状态机按顺序执行下线回调，把任务、中断和定时器移到其他可用 CPU，并处理每 CPU 资源。客户机随后通过 ACPI eject 交还设备，QEMU 才能清理该 CPU 对象。<a href="{{ qemu }}hw/acpi/cpu.c#L250-L293">CPU 插入与移除通知</a></p>
@@ -67,7 +67,7 @@ lscpu -e=CPU,ONLINE</code></pre>
   <p>在线扩容减少了重启，但不会自动增加应用并行度或宿主可用算力。新增 vCPU 还需要合适的宿主亲和性、NUMA 放置与客户机线程分配。缩容可降低争抢，也可能让剩余 CPU 的排队和尾延迟上升。应同时观察业务吞吐、尾延迟、客户机 online 状态和宿主调度等待。</p>
 </section>
 <section id="implementation" class="mechanism-section">
-  <h2>源码：拓扑位置、通知和拆除</h2>
+  <h2>拓扑与热插拔的源码实现</h2>
   <table><thead><tr><th>入口或结构</th><th>阅读重点</th></tr></thead><tbody>
     <tr><td><a href="{{ qemu }}hw/i386/x86.c#L101-L150">x86_possible_cpu_arch_ids()</a></td><td>按 maxcpus 建立位置列表，把 APIC ID 与拓扑属性联系起来</td></tr>
     <tr><td><a href="{{ qemu }}hw/i386/x86-common.c#L257-L430">x86_cpu_pre_plug()</a></td><td>检查型号、拓扑和可用位置，阻止重复占用或不匹配的 CPU</td></tr>

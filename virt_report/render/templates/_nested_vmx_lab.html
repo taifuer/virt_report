@@ -31,11 +31,6 @@
     <p class="nested-vmx-transfer" data-nested-vmx-transfer hidden></p>
     <p class="nested-vmx-mode" data-nested-vmx-hardware hidden></p>
   </div>
-  <div class="nested-vmx-structures" aria-label="VMCS01、VMCS12 和 VMCS02 状态">
-    <section data-nested-vmx-vmcs="01"><h4>VMCS01</h4><p>运行 L1 · 真实宿主 L0</p><strong data-nested-vmx-vmcs01>当前使用</strong></section>
-    <section data-nested-vmx-vmcs="12"><h4>VMCS12</h4><p>L1 的 L2 状态与控制</p><dl><div><dt>I/O 位</dt><dd data-nested-vmx-bit>1 · 拦截</dd></div><div><dt>guest_rip</dt><dd data-nested-vmx-rip12>0x1000</dd></div><div><dt>本次退出</dt><dd data-nested-vmx-exit12>尚无</dd></div></dl></section>
-    <section data-nested-vmx-vmcs="02"><h4>VMCS02</h4><p>运行 L2 · 真实宿主 L0</p><strong data-nested-vmx-vmcs02>尚未准备</strong><dl><div><dt>L2 当前 RIP</dt><dd data-nested-vmx-rip02>尚未装入</dd></div><div><dt>I/O 控制</dt><dd>端口访问真实退出</dd></div></dl></section>
-  </div>
   <div class="nested-vmx-counters" aria-label="本次指令的处理结果">
     <div><span>转发给 L1</span><strong data-nested-vmx-reflections>0 次</strong></div>
     <div><span>ioeventfd 通知</span><strong data-nested-vmx-signals>0 次</strong></div>
@@ -46,6 +41,13 @@
     <code data-nested-vmx-command></code>
     <p data-nested-vmx-explanation></p>
   </div>
+  <details class="lab-reference"><summary>VMCS01、VMCS12 和 VMCS02 寄存器状态</summary>
+  <div class="nested-vmx-structures" aria-label="VMCS01、VMCS12 和 VMCS02 状态">
+    <section data-nested-vmx-vmcs="01"><h4>VMCS01</h4><p>运行 L1 · 真实宿主 L0</p><strong data-nested-vmx-vmcs01>当前使用</strong></section>
+    <section data-nested-vmx-vmcs="12"><h4>VMCS12</h4><p>L1 的 L2 状态与控制</p><dl><div><dt>I/O 位</dt><dd data-nested-vmx-bit>1 · 拦截</dd></div><div><dt>guest_rip</dt><dd data-nested-vmx-rip12>0x1000</dd></div><div><dt>本次退出</dt><dd data-nested-vmx-exit12>尚无</dd></div></dl></section>
+    <section data-nested-vmx-vmcs="02"><h4>VMCS02</h4><p>运行 L2 · 真实宿主 L0</p><strong data-nested-vmx-vmcs02>尚未准备</strong><dl><div><dt>L2 当前 RIP</dt><dd data-nested-vmx-rip02>尚未装入</dd></div><div><dt>I/O 控制</dt><dd>端口访问真实退出</dd></div></dl></section>
+  </div>
+  </details>
   <p class="nested-vmx-note">L1 场景采用直接处理通知的简化 Hypervisor；ioeventfd 场景已注册匹配本次端口、长度和值的 PIO 通知。只演示一条成功完成的指令，不包含初始化时的 VMX 指令、并发中断和进入失败。</p>
   <div data-nested-vmx-fallback>
     <ol><li>L1 执行 VMLAUNCH，L0 检查 VMCS12 并构造 VMCS02，进入 L2。</li><li>L2 执行 OUT，物理 CPU 退出到 L0。</li><li>L1 拦截时，L0 保存退出记录并恢复 L1；L1 处理后更新 RIP，再以 VMRESUME 进入 L2。</li><li>L1 放行时，L0 经匹配 ioeventfd 或外层 QEMU 完成访问，继续 L2；不会给 L1 合成这次 I/O 退出。</li></ol>

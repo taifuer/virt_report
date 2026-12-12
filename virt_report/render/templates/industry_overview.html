@@ -1,19 +1,10 @@
 {% extends "industry.html" %}
+{% block nav_industry %}{% endblock %}
+{% block nav_overview %}on{% endblock %}
 {% block title %}虚拟化业界概览 - {{ site_name }}{% endblock %}
-{% block description %}按{{ layers|map(attribute="name")|join("、") }}五层介绍服务器虚拟化领域的厂商、开源社区及核心技术。{% endblock %}
-{% macro technology(row) -%}
-  {%- if row.url -%}
-    {%- set before, term, after = row.technology.partition(row.term) -%}
-    {{ before }}<a href="{{ row.url }}" target="_blank" rel="noopener noreferrer" title="在新标签页打开技术资料">{{ term }}</a>{{ after }}
-  {%- else -%}{{ row.technology }}{%- endif -%}
-{%- endmacro %}
-{% macro provider_links(provider) -%}
-  {%- set several = provider.pages|length > 1 -%}
-  {% if several %}{{ provider.name }}（{% endif %}
-  {%- for product, url in provider.pages.items() -%}
-    {% if not loop.first %}、{% endif %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ provider.name }}：{{ product }} 官方介绍" title="{{ product }} 官方介绍">{{ product if several else provider.name }}</a>
-  {%- endfor -%}
-  {% if several %}）{% endif %}
+{% block description %}对比主流云厂商的虚拟化技术，按{{ layers|map(attribute="name")|join("、") }}五层介绍服务器虚拟化领域的厂商、开源社区及核心技术。{% endblock %}
+{% macro cite(source) -%}
+<a class="cloud-ref" href="{{ source.url }}" target="_blank" rel="noopener noreferrer" title="{{ source.title }}" aria-label="来源 {{ source.number }}：{{ source.title }}">[{{ source.number }}]</a>
 {%- endmacro %}
 {% block content %}
 <article class="industry-brief industry-overview">
@@ -23,8 +14,12 @@
       <a href="index.html">最新一期</a>
     </div>
     <p>服务器虚拟化让多台虚拟机共享一台物理服务器的处理器、内存和 I/O 设备。</p>
-    <p>虚拟化业界自下而上可分为五层：{{ layers|map(attribute="name")|join("、") }}。</p>
   </header>
+  {% include "_cloud_platforms.html" %}
+  <div class="industry-layers">
+    <h2>服务器虚拟化技术栈</h2>
+    <p>虚拟化业界自下而上可分为五层：{{ layers|map(attribute="name")|join("、") }}。</p>
+  </div>
   <nav class="industry-layer-nav" aria-label="虚拟化业界分层图，自下而上">
     {# A taller cap leaves room for the product label at the triangle's centroid. #}
     {% set step, cap, center = 40, 60, 160 %}
@@ -47,20 +42,25 @@
     <p>{{ layer.description }}</p>
     <table class="industry-stack" role="table" aria-labelledby="{{ layer.id }}">
       <thead role="rowgroup"><tr role="row">
-        {% for column in (layer.item_label, "类别", layer.provider_label, "核心技术与功能") %}<th scope="col" role="columnheader">{{ column }}</th>{% endfor %}
+        {% for column in ("类别", layer.provider_label, layer.item_label, "核心技术与功能") %}<th scope="col" role="columnheader">{{ column }}</th>{% endfor %}
       </tr></thead>
+      {% for category, rows in layer.groups.items() %}
       <tbody role="rowgroup">
-        {% for row in layer.rows %}<tr role="row">
-          <th scope="row" role="rowheader">{{ row.item }}</th>
-          <td role="cell">{{ row.category }}</td>
-          <td class="industry-providers" role="cell"><span class="industry-meta-separator" aria-hidden="true"> · </span>
+        {% for row in rows %}<tr role="row">
+          {% if loop.first %}<th class="industry-group" scope="rowgroup" rowspan="{{ rows|length }}">{{ category }}</th>{% endif %}
+          <td class="industry-providers" role="cell">{{ row.providers | map(attribute="name") | join("、") }}</td>
+          <th scope="row" role="rowheader"><span>
             {%- for provider in row.providers -%}
-              {% if not loop.first %}、{% endif %}{{ provider_links(provider) }}
+              {%- if not loop.first %}、{% endif -%}
+              {%- for product, url in provider.pages.items() -%}
+                {% if not loop.first %}、{% endif %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ provider.name }}：{{ product }} 官方介绍" title="{{ product }} 官方介绍">{{ product }}</a>
+              {%- endfor -%}
             {%- endfor -%}
-          </td>
-          <td role="cell">{{ technology(row) }}</td>
+          </span>{% if row.generations %}<small>{{ row.generations }}</small>{% endif %}</th>
+          <td role="cell">{{ row.technology }}{% if row.reference %}&#8288;{{ cite(row.reference) }}{% endif %}</td>
         </tr>{% endfor %}
       </tbody>
+      {% endfor %}
     </table>
   </section>
   {% endfor %}

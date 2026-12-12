@@ -9,7 +9,7 @@
   <p>发送由客户机应用调用 <code>sendto()</code>，UDP/IP 协议栈封装网络帧，再由 virtio-net 驱动交给后端。接收由驱动预置可写 RX 缓冲区；外部报文到达后，经设备、驱动和协议栈进入已绑定的 socket，应用用 <code>recvfrom()</code> 取走数据或等待后续报文。</p>
   <p>QEMU、内核 vhost-net、DPDK vhost-user 与硬件 vDPA 使用相同的客户机设备接口，但数据处理位置和缓冲区交接方式不同。本页分别观察应用调用、Guest 队列、完成中断与宿主处理；每一层都有自己的完成条件。</p>
   <p>示例发送 ASCII 字符串 <code>virt-report-demo01</code>，共 18 B。加上 8 B UDP 头、20 B IPv4 头和 14 B Ethernet 头，得到 60 B 帧 P1；virtio-net 另外使用 12 B 网络头，设备 RX 的实际写入量为 72 B。接收应用提供 128 B 缓冲区，成功时 <code>recvfrom()</code> 返回 18。</p>
-  <p>队列按 8 个槽位展示，使用直接描述符。发送选取头部不能直接压入 skb 的分支，<code>desc[0] → desc[2]</code> 分别指向 12 B 网络头和 60 B 帧；接收采用 <code>add_recvbuf_small()</code>，<code>desc[2]</code> 提供 <code>12 + GOOD_PACKET_LEN = 1530 B</code> 可写空间。本次实际写入仍为 72 B。页片段还会分配 headroom 和 skb 元数据，分配大小不等于描述符向设备暴露的长度。</p>
+  <p>队列按 8 个槽位展示，使用直接描述符。发送选取头部不能直接压入 skb 的分支，<code>desc[0] → desc[2]</code> 分别指向 12 B 网络头和 60 B 帧；接收采用 <code>add_recvbuf_small()</code>，<code>desc[2]</code> 提供 <code>12 + GOOD_PACKET_LEN = 1530 B</code> 可写空间。本次实际写入仍为 72 B。页片段还会分配 headroom 和 skb 元数据，设备可写范围由描述符长度限定。</p>
   <p>演示采用 x86 + KVM、QEMU 10.2.0、Linux 6.18；DPDK 路径采用 24.11。设备为 modern virtio-net，使用 split ring 和一个队列对：队列 0 接收，队列 1 发送。路由、邻居、设备协商与内存映射已经就绪；使用普通 UDP 复制路径，关闭分段、校验和卸载、合并 RX 缓冲区、UDP cork 和零拷贝发送。报文不带 IP 选项或 VLAN，也无需分片。</p>
   {% include '_mechanism_baselines.html' %}
   <p>先选择后端及 TX / RX，再沿一条成功路径观察处理者与字段变化。TX 从应用发送开始；RX 展示驱动预置空间、外部到包、socket 排队、应用随后读取。关键结构分别展示描述符表、内存缓冲区、available ring 和 used ring；点击描述符地址可对照相应缓冲区。填写环项与发布索引分成不同步骤，源码路径按执行上下文列出关键函数。</p>
@@ -18,7 +18,7 @@
 </section>
 
 <section id="interfaces" class="mechanism-section">
-  <h2>接口选择：e1000 寄存器与 virtio 队列</h2>
+  <h2>e1000 与 virtio 的设备接口</h2>
   <p>网络发送包含三类交互：客户机在内存中准备报文和队列元数据，通过设备接口提交工作，再从完成记录中判断哪些缓冲区可以回收。报文内容、提交通知和完成通知承担不同职责，追踪时应分别观察。</p>
   <h3>e1000：实现硬件定义的接口</h3>
   <p>e1000 驱动在客户机内存中分配 TX 描述符环。描述符记录缓冲区地址、长度以及命令和状态位；<code>EOP</code>标记一个报文的结束，<code>RS</code>请求状态回写。设备寄存器 <code>TDBAL/TDBAH</code>保存环地址，<code>TDLEN</code>保存长度，<code>TDH</code>和 <code>TDT</code>表示消费位置与驱动提交的尾位置。</p>
@@ -40,7 +40,7 @@
 </section>
 
 <section id="virtqueue" class="mechanism-section">
-  <h2>发送与接收共用的队列约定</h2>
+  <h2>收发队列的共同约定</h2>
   <p>split virtqueue 用描述符保存缓冲区地址与访问方向，available 发布链头，used 归还已处理的链。TX 提交已填好的设备可读数据；RX 预先提交设备可写空间。驱动和设备分别维护自己的消费进度，通过共享索引发布状态。</p>
   <h3 id="virtqueue-private-state">共享队列与两侧私有对象</h3>
   <p>Guest 的 <code>struct vring_virtqueue</code> 与 QEMU 的 <code>VirtQueue</code> 位于各自的软件地址空间。驱动通过 <code>split.avail_idx_shadow</code> 累积提交位置，通过 <code>last_used_idx</code> 跟踪回收位置；QEMU 通过 <code>last_avail_idx</code> 跟踪消费位置。共享的 <code>avail.idx</code> 和 <code>used.idx</code> 发布进度，两侧私有索引分别记录自己已经处理到的位置。</p>
@@ -50,7 +50,7 @@
 </section>
 
 <section id="flow" class="mechanism-section">
-  <h2>从驱动提交到后端发送</h2>
+  <h2>报文提交与后端发送</h2>
   <p>先沿 QEMU + TAP 路径对照 e1000 和 virtio-net。两种网卡连接相同后端，驱动提交与设备消费使用各自的寄存器或队列约定。</p>
   <h3>e1000 的发送路径</h3>
   <ol>
@@ -104,13 +104,13 @@
 <section id="napi" class="mechanism-section">
   <h2>NAPI 的中断与批量轮询切换</h2>
   <p>如果每个报文都引发一次中断，流量增大后，CPU 会频繁进入通知处理路径，却没有足够时间真正处理报文。NAPI 用一次调度承接一批完成：回调安排 poll 并抑制重复通知，poll 逐步取走 used 中已经完成的接收缓冲区。常规处理发生在客户机网络软中断上下文，也存在 threaded NAPI 和 busy polling 等模式。</p>
-  <p>设一轮 poll 的预算为 4，这是便于观察的教学值。如果 used 中已有 7 帧，第一轮取 4 帧并返回预算值，NAPI 继续保持待处理状态；下一轮取剩余 3 帧，观察到队列已空后才尝试完成本轮调度。预算限制一次轮询的接收工作量，防止一个繁忙队列长期占用执行机会；它不等于硬件队列大小，也不保证每帧各占一个描述符。</p>
+  <p>设一轮 poll 的预算为 4，这是便于观察的教学值。如果 used 中已有 7 帧，第一轮取 4 帧并返回预算值，NAPI 继续保持待处理状态；下一轮取剩余 3 帧，观察到队列已空后才尝试完成本轮调度。预算限制一次轮询的接收工作量，防止一个繁忙队列长期占用执行机会；队列深度限制可用描述符数量，一帧可以跨多个描述符。</p>
   <p>恰好取走 4 帧时，即使队列此刻为空，也不能同时用“返回 4”向 NAPI 表示已经完成。Linux virtio-net 在 <code>received &lt; budget</code> 时调用完成辅助函数，等于预算则交给后续轮询确认。<code>budget = 0</code> 是专用于处理 TX 完成等工作的特殊输入；普通 RX 消费和 NAPI 完成须满足各自条件。<a href="{{ linux }}drivers/net/virtio_net.c#L3114-L3154">virtnet_poll</a>、<a href="https://docs.kernel.org/6.18/networking/napi.html">Linux 6.18 NAPI API</a></p>
   <p>GRO 在客户机网络栈中把适合合并的报文组织为更大的处理单元，降低上层逐包开销。设备仍逐项发布 RX 完成，NAPI 消费这些完成后再向上层交付。接收帧、used 项、NAPI poll、通知与应用读取分别记录这条路径上不同阶段的工作量。</p>
 </section>
 
 <section id="notification" class="mechanism-section">
-  <h2>通知边界：kick、完成记录与中断</h2>
+  <h2>队列通知与完成中断</h2>
   <h3>发布队列与发送 kick</h3>
   <p>驱动先发布可用缓冲区，后端才能安全地消费。通知只提示设备检查队列；多个请求可以共享一次 kick，设备正在处理队列时也可以抑制新的 kick。队列发布需要正确的内存屏障，通知抑制还需要防止“设备准备休眠时恰好新增请求”的竞态。仅删除通知操作，会让后端失去唤醒机会。</p>
   <p>设 <code>avail.idx = last_avail_idx = 7</code>，设备暂时关闭 kick，准备结束本轮处理。如果它检查空队列之后直接恢复通知并等待，驱动可能已在这两步之间发布第 8 项，却因为当时通知关闭而省略 kick。队列中有请求，事件循环却没有新通知可等。</p>
@@ -120,7 +120,7 @@
 
 <section id="races" class="mechanism-section">
   <h2>通知恢复与接收缓冲区补充</h2>
-  <h3>队列刚空时，可能又来了新报文</h3>
+  <h3>队列清空与报文到达的竞态</h3>
   <p>驱动最后一次检查 used 时没有数据；紧接着设备写入新完成，却看到驱动仍在抑制通知。如果驱动随后直接退出 poll 等下一次中断，这个完成可能无人处理。正确交接需要协调 NAPI 状态、重新启用队列回调，并再次检查完成进度；发现窗口内到达的新工作，就重新安排处理。Linux 将这些步骤封装在 <code>virtqueue_napi_complete()</code> 等辅助函数中。</p>
   <p>这里通过 virtqueue 协议请求设备暂缓完成通知。通知可能已经在路上，多个队列也可能共享中断，因此驱动恢复回调后继续检查 used 进度。通知决定何时检查，used 记录决定本轮有哪些缓冲区可取回。</p>
   <h3>接收空间耗尽后的背压与补充</h3>
@@ -129,7 +129,7 @@
 </section>
 
 <section id="implementation" class="mechanism-section">
-  <h2>源码路径：从网卡接口到 TAP</h2>
+  <h2>网卡接口与 TAP 的源码路径</h2>
   <p>两条调用链在 QEMU 网络后端处汇合。阅读时可以分别标记“寄存器或队列状态”“客户机缓冲区访问”“后端发送”三个部分：</p>
   <pre><code>e1000
   e1000_mmio_write(TDT)
@@ -197,7 +197,7 @@ TAP 后端
 </section>
 
 <section id="verification" class="mechanism-section">
-  <h2>排查入口：沿收发方向逐段确认</h2>
+  <h2>报文收发的分段诊断</h2>
   <p>先用运行中 XML 确认网卡型号和后端。下面命令在管理宿主执行，<code>VM</code> 替换为实际域名；QEMU / vhost-net 的 TAP 路径可把 <code>vnet0</code> 替换为接口列表中的目标名。</p>
   <pre><code>virsh dumpxml VM
 virsh domiflist VM

@@ -7,16 +7,16 @@
   <title>QEMU 对象模型与设备初始化 - virt-report</title>
   <meta name="description" content="从 virtio-net-pci 的创建过程出发，分析 QOM 类型、对象组合、属性配置与设备生命周期。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=1b35da490c57">
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
 <link rel="canonical" href="https://virt.taifua.com/mechanisms/qemu-qom-device.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/qemu-qom-device.html"><meta property="og:title" content="QEMU 对象模型与设备初始化 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="从 virtio-net-pci 的创建过程出发，分析 QOM 类型、对象组合、属性配置与设备生命周期。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -50,7 +62,7 @@
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#evolution">从 qdev 到 QOM</a></li></ol></li><li><a href="#composition">二、virtio-net-pci 的继承、组合与总线</a></li><li><a href="#properties">三、设置属性：从 vectors=5 到实例字段</a></li><li><a href="#realize">四、realize 与两层设备实现的连接</a></li><li><a href="#structures">五、TypeInfo、类方法与实例内存</a></li><li><a href="#type-init">六、注册类型并继承初始化方法</a></li><li><a href="#cleanup">七、失败回滚与对象释放</a></li><li><a href="#summary">八、总结</a></li><li><a href="#sources">九、参考资料</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#evolution">从 qdev 到 QOM</a></li></ol></li><li><a href="#composition">二、virtio-net-pci 的继承、组合与总线</a></li><li><a href="#properties">三、设备属性与实例字段</a></li><li><a href="#realize">四、设备实例化与 realize 回调</a></li><li><a href="#structures">五、TypeInfo、类方法与实例内存</a></li><li><a href="#type-init">六、类型注册与初始化方法继承</a></li><li><a href="#cleanup">七、失败回滚与对象释放</a></li><li><a href="#summary">八、总结</a></li><li><a href="#sources">九、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose">
 <section id="preface" class="mechanism-section">
@@ -77,9 +89,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看virtio-net-pci 的类型、对象与总线关系" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="virtio-net-pci 的类型、对象与总线关系">
-    <img src="../assets/qom-types-objects.svg?v=1b35da490c57" width="1141" height="642" alt="类型继承决定方法和内存布局；child 属性建立对象所有权；parent_bus 决定设备接入哪条总线。图中 virtio-backend 是独立对象，不是外层 PCI 对象的父类。" loading="lazy">
+    <img src="../assets/qom-types-objects.svg?v=d197a6661dce" width="1141" height="642" alt="类型继承决定方法和内存布局；child 属性建立对象所有权；parent_bus 决定设备接入哪条总线。图中 virtio-backend 是独立对象，不是外层 PCI 对象的父类。" loading="lazy">
   </div>
-  <figcaption>类型继承决定方法和内存布局；child 属性建立对象所有权；parent_bus 决定设备接入哪条总线。图中 virtio-backend 是独立对象，不是外层 PCI 对象的父类。 <a href="../assets/qom-types-objects.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>类型继承决定方法和内存布局；child 属性建立对象所有权；parent_bus 决定设备接入哪条总线。图中 virtio-backend 是独立对象，不是外层 PCI 对象的父类。 <a href="../assets/qom-types-objects.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
     accTitle: QOM 类型继承、对象组合与总线连接
     accDescr: TypeInfo 注册为 TypeImpl，后者关联一份按需初始化的类对象。virtio-net-pci 实例继承 PCI 传输层并组合一个 virtio-net-device 子对象；外层接 PCI 总线，内部设备接 virtio 总线。组合树所有权与总线拓扑互相区分。
@@ -119,7 +131,7 @@ virsh -c qemu:///system qemu-monitor-command demo --hmp 'info qtree'</code></pre
 </section>
 
 <section id="properties" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">三、</span>设置属性：从 vectors=5 到实例字段</h2>
+  <h2><span class="mechanism-heading-number">三、</span>设备属性与实例字段</h2>
   <p>属性包含名称、类型、读写回调和相关数据。qdev 的字段属性进一步记录结构偏移与类型处理函数，设置属性时先检查是否允许修改，再解析输入，最后写入对应实例字段。因此命令行字符串、QMP 输入和 C 调用可以进入同一套属性处理逻辑。</p>
   <p>给第一块网卡配置 <code>virtio-net-pci,id=net0,vectors=5</code>，<code>vectors</code> 这个 32 位无符号字段属性就会写入 net0 的 <code>VirtIOPCIProxy.nvectors</code>。第二块网卡 net1 的同名字段不随之变化。属性赋值保存数值；后续 realize 才据此建立传输层资源。其默认值是“未指定”，网卡 realize 会按队列对数量计算默认向量数，显式设置的 5 则保留下来。属性与默认值处理</p>
   <p>外层对象还把内部网络设备的属性建立为别名，使用户能在同一个设备配置中设置网络功能。别名最终访问原对象的属性，不会创建第二份网络状态。<code>bootindex</code> 也显式指向内部设备的同名属性。别名建立</p>
@@ -127,7 +139,7 @@ virsh -c qemu:///system qemu-monitor-command demo --hmp 'info qtree'</code></pre
 </section>
 
 <section id="realize" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">四、</span>realize 与两层设备实现的连接</h2>
+  <h2><span class="mechanism-heading-number">四、</span>设备实例化与 realize 回调</h2>
   <p><code>qdev_new()</code> 仅调用 QOM 创建对象，初始 <code>realized=false</code>。这一阶段建立局部状态、子对象与属性，不依赖用户已经填完全部配置。能够失败的资源连接、参数校验和设备启用集中在 realize 阶段，通过 <code>Error **</code> 返回错误。对象已分配与设备已经接入虚拟机是两个时点。</p>
   <figure class="mechanism-diagram" data-diagram="qom-device-lifecycle" data-mechanism-view="diagram">
   <div class="mechanism-view-heading">
@@ -135,9 +147,9 @@ virsh -c qemu:///system qemu-monitor-command demo --hmp 'info qtree'</code></pre
     <button type="button" data-mechanism-expand aria-label="放大查看qdev 的配置、实现与清理路径" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="qdev 的配置、实现与清理路径">
-    <img src="../assets/qom-device-lifecycle.svg?v=1b35da490c57" width="782" height="1308" alt="instance_init 由基类到派生类执行；realize 读取已经设置的属性。回调自身失败由该实现清理局部资源，回调成功后的框架失败才进入相应 unrealize 回滚；最终释放还要等待引用计数归零。" loading="lazy">
+    <img src="../assets/qom-device-lifecycle.svg?v=d197a6661dce" width="782" height="1308" alt="instance_init 由基类到派生类执行；realize 读取已经设置的属性。回调自身失败由该实现清理局部资源，回调成功后的框架失败才进入相应 unrealize 回滚；最终释放还要等待引用计数归零。" loading="lazy">
   </div>
-  <figcaption>instance_init 由基类到派生类执行；realize 读取已经设置的属性。回调自身失败由该实现清理局部资源，回调成功后的框架失败才进入相应 unrealize 回滚；最终释放还要等待引用计数归零。 <a href="../assets/qom-device-lifecycle.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>instance_init 由基类到派生类执行；realize 读取已经设置的属性。回调自身失败由该实现清理局部资源，回调成功后的框架失败才进入相应 unrealize 回滚；最终释放还要等待引用计数归零。 <a href="../assets/qom-device-lifecycle.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
     accTitle: qdev 从对象创建到设备释放的生命周期
     accDescr: 新对象先执行父类到子类的实例初始化，再设置属性、关联父总线并进入 realize。回调自身失败需局部清理，框架后续阶段失败则回滚已成功的实现。正常设备通过 unrealize 和 unparent 停用、脱离总线，最后引用归零才执行 finalize。
@@ -197,7 +209,7 @@ virsh -c qemu:///system qemu-monitor-command demo --hmp 'info qtree'</code></pre
 </section>
 
 <section id="type-init" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">六、</span>注册类型并继承初始化方法</h2>
+  <h2><span class="mechanism-heading-number">六、</span>类型注册与初始化方法继承</h2>
   <p><code>type_register_static()</code> 把描述加入类型表，此时不必分配每种类型的类对象。首次需要类时，<code>type_initialize()</code> 分配本类型的类结构，确保父类已经初始化，再把父类结构复制到子类前部，最后执行本类型的 <code>class_init</code>。函数指针由此继承；子类可以覆盖其中一部分。类型注册、类初始化</p>
   <p>前面 net0 的 realize 调用链依赖这些预先建立的函数指针。<code>virtio_pci_class_init()</code> 用 <code>device_class_set_parent_realize()</code> 保存原来的设备 realize，再安装自己的包装函数；运行到 net0 的 realize 时，包装函数设置 PCIe 能力并显式调用保存的父方法，随后才到网卡功能层。继承提供默认方法，覆盖与显式调用决定实际执行顺序。virtio PCI 的父方法调用</p>
   <p>实例初始化的规则不同：<code>object_init_with_type()</code> 自动按父类到子类的顺序调用各级 <code>instance_init</code>，之后再执行同方向的 <code>instance_post_init</code>。新实例的状态内存先清零，属性默认值在初始化过程中建立；qdev 的 post-init 阶段还会应用机器兼容属性和全局属性。实例回调顺序、对象初始化、兼容属性</p>
@@ -215,7 +227,7 @@ virsh -c qemu:///system qemu-monitor-command demo --hmp 'info qtree'</code></pre
     <tr><td>最后一次 <code>object_unref()</code></td><td>清理实例属性，按子类到父类执行 <code>instance_finalize</code>；独立分配的对象再调用 <code>free</code> 释放存储</td></tr>
   </tbody></table>
   <p>引用计数负责生命周期，不会自动回收任意强引用环，也不会同步设备的普通状态访问。嵌入对象的存储跟随外层结构，不能保留一个指向其内部的引用却任由外层存储先释放。设备框架在拆除总线、清理 child 与 link 时必须共同维持这些约束。子对象引用交接、最终清理、child 释放</p>
-  <p>成功运行过的设备在 unrealize 时标记 <code>pending_deleted_event</code>，<code>device_finalize()</code> 再发出 <code>DEVICE_DELETED</code>。管理端发出删除命令、客户机接受拔除、设备停用和对象最终消失可能相隔一段时间；PCIe 的客户机协作过程见<a href="qemu-pcie-hotplug.html">PCIe 设备热插拔</a>。停用、删除事件</p>
+  <p>成功运行过的设备在 unrealize 时标记 <code>pending_deleted_event</code>，<code>device_finalize()</code> 再发出 <code>DEVICE_DELETED</code>。管理端发出删除命令、客户机接受拔除、设备停用和对象最终消失可能相隔一段时间；PCIe 的客户机协作过程见<a href="hotplug.html#removal">PCIe 设备热插拔</a>。停用、删除事件</p>
 </section>
 
 <section id="summary" class="mechanism-section">
@@ -238,17 +250,16 @@ virsh -c qemu:///system qemu-monitor-command demo --hmp 'info qtree'</code></pre
   </ul>
 </section></div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#qemu-internals">QEMU 原理</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-24">2026-11-24</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=1b35da490c57" defer></script>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
 </body>
 </html>

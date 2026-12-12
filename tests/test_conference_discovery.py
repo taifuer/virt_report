@@ -105,11 +105,12 @@ def test_socc_final_program_keeps_paper_anchors_not_badges_or_sponsored_talks():
     ]
 
 
-def test_about_atc_entry_points_to_current_organizer():
-    page = render.render_about_html(Config())
-    assert 'href="https://atc.sigops.org/2026/"' in page
-    assert "2026 年起由 ACM SIGOPS 举办" in page
-    assert "系统研究历史档案" not in page
+def test_atc_organizer_is_maintained_in_the_publication_directory():
+    page = render.render_conferences_html(Config(), conferences.load_content())
+    url = 'href="https://atc.sigops.org/2026/"'
+    assert url in page
+    assert "2025 年及以前为 USENIX ATC，2026 年由 ACM SIGOPS 举办" in page
+    assert url not in render.render_about_html(Config())
 
 
 def test_official_checks_are_incremental_and_keep_last_success(tmp_path, monkeypatch):
@@ -207,9 +208,9 @@ def test_related_research_is_small_and_links_to_real_versions():
              "scope": "curated", "sort": "priority", "page": 1,
              "pages": 1, "per_page": 10}
     html = render.render_topic_detail_html(Config(), topic)
-    assert 'id="related-research"' in html
-    assert '../../conference-papers.html#paper-osdi26-m3u' in html
-    assert "不表示论文已经进入上游或对应版本" in html
+    assert 'id="related-research"' not in html
+    assert 'conference-papers.html#paper-' not in html
+    assert "不表示论文已经进入上游或对应版本" not in html
 
 
 @pytest.mark.parametrize("path", ["/topics/migration", "/topics/migration/",
@@ -229,7 +230,7 @@ def test_forum_reviews_keep_title_only_historical_analysis_separate():
     page = render.render_kvm_forum_html(Config(), editions, analysis)
     assert page.index('id="year-2026"') < page.index('id="year-2025"')
     assert "议程预览" not in page
-    assert "解读依据各届原始讲稿" in page
+    assert 'class="forum-method"' not in page
     assert "43 个议题" in page
     assert '<h2>2026</h2>' in page
     assert page.count(f'href="{edition["url"]}"') == 1
@@ -240,3 +241,9 @@ def test_forum_reviews_keep_title_only_historical_analysis_separate():
     for edition in editions:
         if edition.get('review'):
             assert f'href="kvm-forum/{edition["year"]}.html"' in page
+
+
+def test_conference_index_keeps_forum_archive_without_extra_talk_cards():
+    page = render.render_conferences_html(Config(), conferences.load_content())
+    assert 'id="technical-talks"' not in page
+    assert 'href="kvm-forum.html"' in page

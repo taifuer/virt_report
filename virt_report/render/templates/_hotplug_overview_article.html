@@ -1,16 +1,18 @@
 {% from '_mechanism_diagram.html' import diagram with context %}
-{% set qemu = 'https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/' %}
+{% set qemu_source = 'https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/' %}
 {% set linux = 'https://github.com/torvalds/linux/blob/7d0a66e4bb9081d75c82ec4957c50034cb0ea449/' %}
 <section id="preface" class="mechanism-section">
   <h2>序言</h2>
   <p>热插拔让运行中的虚拟机增加或移除网卡、CPU 和内存。QEMU 提供虚拟硬件，客户机内核决定何时启用或停用它。例如，QEMU 可以给虚机增加一条 2 GiB 的 DIMM；直到客户机把对应内存块置为在线，应用才用得上这 2 GiB。</p>
   <h3 id="history">从预留插槽到在线配置</h3>
-  <p>x86 虚拟机沿用了物理平台的两套通知接口：ACPI 可以通过固件描述让系统发现新增 CPU、内存或设备；PCIe 原生热插拔则由 Root Port 通过插槽状态与事件通知 PCIe 驱动。QEMU 的管理接口也从单纯调整资源数量转向显式的槽位和设备对象。预留 CPU 拓扑、DIMM 槽或 PCIe 端口，决定了机器启动后还可以增加什么。</p>
+  <p>虚拟机启动时，固件向客户机描述可用的插槽、CPU 拓扑和内存地址范围。运行期间新增资源时，客户机依靠 ACPI 通知或 PCIe 插槽事件发现变化。CPU 和内存通常通过 ACPI 交接，PCIe 设备可以由平台固件或客户机的原生热插拔驱动管理。</p>
+  <p>2017 年 QEMU 引入<a href="https://github.com/qemu/qemu/commit/f7d6f3fac8dd7b1d1ecb2662b1751e0ed3fef727">通用 PCIe Root Port</a>，将端口能力与特定芯片模型解耦；随后增加<a href="https://github.com/qemu/qemu/commit/226263fb5cdaa4a4a95f1680fabbc9dd2123fd67">资源预留能力</a>，帮助固件为后续设备分配空间。统一端口模型简化了拓扑组织，但总线号、桥窗口和客户机支持仍需规划。</p>
+  <p>管理接口也逐步把“发起”和“完成”分开：QMP 的 <code>device_del</code> 从 0.14 提供，<code>DEVICE_DELETED</code> 从 1.5 提供，<code>DEVICE_UNPLUG_GUEST_ERROR</code> 从 6.2 提供。完成事件让管理程序能够安排 ID 复用及后端清理；代价是需要维护异步状态、处理连接中断，并区分可检测错误和无响应。版本标注见 <a href="{{ qemu_source }}qapi/qdev.json#L87-L165">QAPI 定义</a>。</p>
   {% include '_mechanism_baselines.html' %}
 </section>
 <section id="process" class="mechanism-section">
   <h2>热添加与热移除</h2>
-  {{ diagram('hotplug-overview-lifecycle', '资源热增与热移除的完成边界', '添加时，管理程序准备资源，QEMU 通知客户机，驱动接手使用。移除时，客户机先交还资源，QEMU 拆除设备后，宿主才能释放后端。') }}
+  {{ diagram('hotplug-overview-lifecycle', '热添加与热移除的完成条件', '添加时，管理程序准备资源，QEMU 通知客户机，驱动接手使用。移除时，客户机先交还资源，QEMU 拆除设备后，宿主才能释放后端。') }}
   <p>例如，向 QMP 发送 <code>{"execute":"device_del","arguments":{"id":"net1"}}</code>，成功响应表示请求已受理。网卡可能还有正在发送的报文。QEMU 等客户机驱动停用网卡并交还插槽后，才发出这块设备的 <code>DEVICE_DELETED</code> 事件；此时管理程序可以清理已无引用的网络后端。</p>
 </section>
 <section id="example" class="mechanism-section">
@@ -19,26 +21,132 @@
   <table>
     <thead><tr><th scope="col">资源</th><th scope="col" id="process-part-1">上线条件</th><th scope="col" id="process-part-2">安全移除条件</th></tr></thead>
     <tbody>
-      <tr id="example-part-1"><th scope="row"><a href="qemu-pcie-hotplug.html">PCIe 网卡</a></th><td>插槽通知触发枚举，客户机绑定驱动；用 <code>ip -br link</code> 查看接口，配置地址与路由后即可承载业务。</td><td>若 <code>net1</code> 承载管理连接，先切走流量。驱动停止队列与设备访问，QEMU 移除网卡并报告完成。</td></tr>
+      <tr id="example-part-1"><th scope="row"><a href="#topology">PCIe 网卡</a></th><td>插槽通知触发枚举，客户机绑定驱动；用 <code>ip -br link</code> 查看接口，配置地址与路由后即可承载业务。</td><td>若 <code>net1</code> 承载管理连接，先切走流量。驱动停止队列与设备访问，QEMU 移除网卡并报告完成。</td></tr>
       <tr id="example-part-2"><th scope="row"><a href="x86-vcpu-hotplug.html">x86 vCPU</a></th><td>用 <code>query-hotpluggable-cpus</code> 选空槽。QEMU 创建 vCPU 并通过 ACPI 通知客户机；该 CPU 进入 <code>/sys/devices/system/cpu/online</code> 后，调度器才会给它分配任务。</td><td>客户机迁走任务、中断和定时器，将 CPU 置为 <code>offline</code>，经 ACPI <code>_EJ0</code> 交回槽位。用 <code>query-cpus-fast</code> 核对 QEMU 中的 CPU；本例的启动处理器 BSP 须保留。</td></tr>
       <tr><th scope="row">DIMM 内存</th><td id="example-part-3">内存热添加时，QEMU 接入有宿主后备的 <code>pc-dimm</code>，通过 ACPI 通知客户机。Linux 建立内存块，置为 <code>online</code> 后交给页分配器。</td><td id="example-part-4">内存热移除时，Linux 迁出仍在使用的页，将整条 DIMM 下线并经 ACPI 交还设备。等该 DIMM 的 <code>DEVICE_DELETED</code> 事件再释放后备；不可迁移页可能阻止下线。</td></tr>
     </tbody>
   </table>
   <p>检查新增的 2 GiB：宿主的 <code>query-memory-devices</code> 显示 QEMU 提供的 DIMM；客户机中 <code>lsmem</code> 显示内存块在线，说明客户机已能分配这些页面。宿主 QEMU 进程的 RSS 统计实际驻留页，按需分配时会随客户机访问而增长。</p>
 </section>
-<section id="evaluation" class="mechanism-section">
-  <h2>总结</h2>
-  <p>验收热添加，看客户机能否使用资源；验收热移除，看客户机是否已停用、QEMU 是否已拆除设备。超时就核对两端状态，保留仍被引用的后端。希望重启后维持这次变更，还需同步更新持久配置。</p>
-  <p id="evolution">DIMM 热插拔按整条内存设备增删。virtio-mem 是另一种在线调整方式，按块改变设备提供的容量；传统 balloon 通过驱动交还页面。三者调整内存的单位和协议不同。</p>
+
+<section id="topology" class="mechanism-section">
+  <h2>PCIe 网卡的插槽拓扑与资源预留</h2>
+  <p>下面在 q35 虚拟机上为第二块网卡预留一个 PCIe Root Port。客户机接管 PCIe 原生热插拔后，端口通过插槽寄存器报告设备变化，客户机的 <code>pciehp</code> 驱动负责枚举和移除。例子中端口、网卡和网络后端分别命名为 <code>rp1</code>、<code>net1</code> 和 <code>n1</code>，三者的生存期各不相同。</p>
+  <p>PCIe 原生热插拔控制器位于 Root Port 或 Downstream Port。网卡接在端口的下游总线上，端口自己的配置空间保存插槽状态。启动时直接放在 pcie.0 上的集成端点没有这套下游插槽机制；<code>device_del</code> 的支持范围取决于设备类型、端口能力与机器拓扑。<a href="{{ qemu_source }}docs/pcie.txt#L220-L262">PCIe 拓扑与热插拔规划</a></p>
+  <p>本例启动配置中的相关部分为：</p>
+  <pre><code>-machine pc-q35-10.2,accel=kvm
+-global ICH9-LPC.acpi-pci-hotplug-with-bridge-support=off
+-device pcie-root-port,id=rp1,chassis=1,slot=1</code></pre>
+  <p>第一行选择机器型号；第二行关闭本例的 ACPI PCI 热插拔控制，让客户机协商使用原生路径；第三行预留一个端口。当前 q35 也支持 ACPI 控制 PCI 热插拔，是否走本文路径需要同时看机器兼容属性、固件的 _OSC 协商和客户机驱动。<a href="{{ qemu_source }}hw/acpi/ich9.c#L390-L455">ACPI 控制属性</a>、<a href="{{ qemu_source }}hw/i386/acpi-build.c#L895-L902">原生控制权协商</a></p>
+  {{ diagram('pcie-hotplug-topology', '端口、网卡与后端的关联', 'Root Port 的插槽寄存器负责通知客户机；virtio 网卡是下游端点；netdev 是宿主后端对象。三者有不同的标识和生命周期。') }}
+  <p>空端口只解决拓扑位置。客户机还需要总线号、BAR 对应的 MMIO 窗口和中断资源。固件通常在启动时安排桥窗口，后续客户机能否重分配资源也受系统能力限制。QEMU 的 Root Port 提供 <code>bus-reserve</code>、<code>mem-reserve</code>、<code>pref64-reserve</code> 等资源预留属性；它们向固件描述预留需求，插入时能否分配成功还取决于桥窗口的实际余量。<a href="{{ qemu_source }}hw/pci-bridge/gen_pcie_root_port.c#L131-L148">资源预留属性</a></p>
 </section>
+
+<section id="addition" class="mechanism-section">
+  <h2>网卡添加与客户机枚举</h2>
+  <p>管理程序先创建网络后端，再把设备连接到它。以下是完成 QMP 握手后的请求示例，<code>id</code> 位于命令外层时用于匹配响应，位于 arguments 内时表示设备或后端标识。</p>
+  <pre><code>{"execute":"netdev_add","arguments":{"type":"user","id":"n1"},"id":"backend-add"}
+{"return":{},"id":"backend-add"}
+
+{"execute":"device_add","arguments":{"driver":"virtio-net-pci","id":"net1",
+ "bus":"rp1","netdev":"n1","disable-legacy":true},"id":"nic-add"}
+{"return":{},"id":"nic-add"}</code></pre>
+  <p><code>user</code> 后端需要相应构建支持，示例选它以集中观察设备生命周期。实际发包的队列与后端处理见<a href="network-io.html">网卡模拟与 virtio-net 发包路径</a>。</p>
+  <p>下面流程中的 PDS 表示插槽当前有设备，PDC 表示存在状态发生过变化，ABP 表示注意按钮事件。客户机读取这些状态并处理通知；完整寄存器和回调表放在添加、移除流程之后。</p>
+  <ol class="mechanism-flow">
+    <li><strong>查类型和总线</strong><span>qdev_device_add_from_qdict() 查找设备类和 rp1 总线，检查类型、可用位置与迁移状态。</span></li>
+    <li><strong>创建并设置属性</strong><span>qdev_new() 建立对象，设置 net1 标识及 netdev 等属性，再调用 qdev_realize()。</span></li>
+    <li><strong>检查与初始化</strong><span>热插拔处理器执行 pre_plug；设备实现注册 BAR、队列和后端关联；框架完成后续初始化。</span></li>
+    <li><strong>发布插槽变化</strong><span>端口 plug 回调置 PDS，并记录 PDC / ABP 等事件。满足使能条件后向客户机通知。</span></li>
+    <li><strong>客户机配置设备</strong><span>客户机扫描下游总线、分配资源、绑定驱动并初始化 virtio 队列。</span></li>
+  </ol>
+  <p>单功能端点的插入会让插槽报告存在；多功能设备的通知时机还取决于 function 0 的可见性和各 function 的添加顺序。<a href="{{ qemu_source }}hw/pci/pcie.c#L525-L568">插入回调</a></p>
+  <p>device_add 成功表示 QEMU 已完成本次设备创建路径，客户机驱动仍可能尚未绑定，甚至因 BAR 资源不足而失败。反过来，设备创建报错时，前一步单独创建的 n1 后端也不会作为这条命令的事务自动回滚，需要管理程序按实际关联情况处理。QOM 的创建与 realize 关系见<a href="qemu-qom-device.html">对象模型与设备初始化</a>。</p>
+</section>
+
+<section id="removal" class="mechanism-section">
+  <h2>网卡停用与热移除事件</h2>
+  <p>对正在使用的网卡，管理程序首先发送移除请求。QEMU 找到 net1 后调用 <code>qdev_unplug()</code>，若处理器实现了 <code>unplug_request</code>，就交给它发起与客户机的交接。此时模型和后端关联可能仍然存在。</p>
+  <pre><code>{"execute":"device_del","arguments":{"id":"net1"},"id":"nic-del"}
+{"return":{},"id":"nic-del"}
+
+稍后收到事件（这里省略 timestamp）：
+{"event":"DEVICE_DELETED","data":{"device":"net1","path":"/machine/peripheral/net1"}}
+
+确认设备已删除后，清理独立后端：
+{"execute":"netdev_del","arguments":{"id":"n1"},"id":"backend-del"}</code></pre>
+  <p>上面展示常见的先响应、后事件顺序。管理程序需要持续接收事件并按设备 ID 或 QOM 路径关联，不能假定它与命令响应的相对位置。删除请求的响应 ID 也不会变成 DEVICE_DELETED 的匹配字段。<a href="{{ qemu_source }}qapi/qdev.json#L87-L165">异步删除接口约定</a></p>
+  {{ diagram('pcie-hotplug-removal', 'PCIe 原生热拔出的交接', '图示已上电、正在使用的单功能端点。QMP 返回只表示请求已受理；客户机停用设备并关闭插槽后，QEMU 才执行拆除，完成后再报告 DEVICE_DELETED。') }}
+  <p>原生插槽回调先检查热插拔能力和锁定状态，再设置删除标记，并模拟注意按钮事件。客户机热插拔驱动处理请求，协调设备驱动停用、释放资源，并改变插槽控制寄存器。QEMU 在检测到有设备的插槽从未关闭状态切换到 <code>PCC = off</code> 且 <code>PIC = off</code> 时，调用 <code>pcie_cap_slot_do_unplug()</code>。已经关闭的插槽和部分尚未向客户机暴露的设备存在直接拆除分支。<a href="{{ qemu_source }}hw/pci/pcie.c#L608-L664">请求回调</a>、<a href="{{ qemu_source }}hw/pci/pcie.c#L879-L912">关闭插槽后的拆除</a></p>
+  <p>实际拆除依次调用处理器的 unplug、<code>qdev_unrealize()</code> 和 <code>object_unparent()</code>。unrealize 停止设备实现并撤销其资源；unparent 解除对象树及总线关系；对象引用释放到零后才进入 finalize。<code>device_finalize()</code> 在最后阶段检查删除标记并发送 DEVICE_DELETED，之后释放对象内存。<a href="{{ qemu_source }}hw/pci/pcie.c#L571-L606">拆除端点</a>、<a href="{{ qemu_source }}hw/core/qdev.c#L693-L753">最终事件与父子关系清理</a></p>
+  <p>端口模型按插槽处理下游设备，多功能设备可能一起被移除。本文使用单功能网卡；生产管理层需要按实际插槽与功能关系决定操作范围，不能只看一个 QMP ID。</p>
+</section>
+
+<section id="structures" class="mechanism-section">
+  <h2>插槽状态、事件与热插拔回调</h2>
+  <table><thead><tr><th scope="col">对象或寄存器</th><th scope="col">关键字段</th><th scope="col">作用</th></tr></thead><tbody>
+    <tr><td>DeviceState</td><td><code>id</code>、<code>parent_bus</code>、<code>realized</code>、<code>hotplugged</code></td><td>标识设备、连接总线，区分初始化完成和启动后添加</td></tr>
+    <tr><td>删除交接</td><td><code>pending_deleted_event</code>、<code>pending_deleted_expires_ms</code></td><td>记录待完成的删除通知及重复请求检查窗口</td></tr>
+    <tr><td>HotplugHandlerClass</td><td><code>pre_plug</code>、<code>plug</code>、<code>unplug_request</code>、<code>unplug</code></td><td>分别完成接入检查、插入通知、移除请求和实际拆除</td></tr>
+    <tr><td>Slot Capabilities · 32 位</td><td>HPC、PCP 等</td><td>声明热插拔、插槽电源控制等能力</td></tr>
+    <tr><td>Slot Status · 16 位</td><td>PDS、PDC、ABP、CC</td><td>设备存在、存在状态变化、注意按钮事件、控制命令完成</td></tr>
+    <tr><td>Slot Control · 16 位</td><td>HPIE、PDCE、ABPE、PCC、PIC</td><td>事件使能、电源控制和电源指示灯状态</td></tr>
+  </tbody></table>
+  <p>PDS 表示设备是否存在，PDC 表示存在状态发生过变化，不能混用。事件状态位按写 1 清除等寄存器语义处理；QEMU 只有在事件和对应使能条件满足时才发出通知。这里的中断来自端口热插拔控制器，与网卡收发完成中断是两条路径。<a href="{{ qemu_source }}hw/pci/pcie.c#L392-L442">事件与中断条件</a>、<a href="{{ qemu_source }}hw/pci/pcie.c#L668-L735">插槽寄存器初始化</a></p>
+</section>
+
+<section id="failure" class="mechanism-section">
+  <h2>异常状态与资源回收条件</h2>
+  <p>可以先对照 QEMU 与客户机的设备视图。宿主侧通过已协商的 QMP 连接执行 <code>{"execute":"query-pci"}</code>，沿 <code>pci_bridge.devices</code> 找到 <code>qdev_id = net1</code>，核对总线位置和 BAR；客户机内执行 <code>lspci -nnk</code> 查看设备及绑定驱动，执行 <code>ip -br link</code> 查看网络接口。QEMU 的 net1 标识不会直接成为客户机的网卡名称，二者应通过 PCI 位置、设备类型等信息关联。<a href="{{ qemu_source }}qapi/pci.json">query-pci 的返回字段</a></p>
+  <table><thead><tr><th scope="col">看到的现象</th><th scope="col">含义与检查位置</th></tr></thead><tbody>
+    <tr><td>device_add 立即报错</td><td>检查设备类、总线、ID 冲突、属性和资源初始化；未进入成功发布路径</td></tr>
+    <tr><td>添加成功，客户机没有可用网卡</td><td>分别检查插槽通知、客户机枚举、BAR 分配和驱动；QMP 成功不覆盖客户机这几步</td></tr>
+    <tr><td>device_del 成功，迟迟无完成事件</td><td>请求仍可能等待客户机处理；检查插槽状态、驱动占用与客户机是否运行，保留资源和待处理状态</td></tr>
+    <tr><td>重复删除提示正在移除</td><td>QEMU 的 pending 标志阻止重复请求；完成时以删除事件为准</td></tr>
+    <tr><td>监控连接断开</td><td>重连后重新核对 QOM / PCI 设备状态；不能仅凭本地等待超时就复用设备 ID 或删除仍在使用的后端</td></tr>
+  </tbody></table>
+  <p>本路径中的 <code>pending_deleted_expires_ms</code> 被设为虚拟时钟当前值加 5 秒，配合 qmp_device_del 的重复请求检查。五秒窗口控制重复请求的受理时间，删除进度取决于客户机响应；虚拟时钟还可能在暂停时停止推进。<a href="{{ qemu_source }}hw/pci/pcie.c#L639-L641">设置检查窗口</a>、<a href="{{ qemu_source }}system/qdev-monitor.c#L943-L956">重复请求判定</a></p>
+  <p>QMP 定义了 DEVICE_UNPLUG_GUEST_ERROR 事件，但只有能检测到相应客户机错误的路径才会发送。操作完成后，用删除事件或设备列表确认结果。对于直通设备，宿主驱动、IOMMU 映射和设备复位又增加了独立约束，相关地址隔离见<a href="qemu-vfio-dma.html">VFIO DMA 路径</a>。</p>
+</section>
+
+<section id="implementation" class="mechanism-section">
+  <h2>插槽通知与设备移除的源码实现</h2>
+  <p>通用设备层通过热插拔处理器找到端口实现。Root Port 继承 <code>PCIESlot</code> 的处理接口，插槽类初始化时登记下面四个回调；端口实例初始化时，再用 <code>qbus_set_hotplug_handler()</code> 把下游总线与自己关联：</p>
+  <pre><code>/* pcie_slot_class_init() 中的回调登记 */
+hc-&gt;pre_plug = pcie_cap_slot_pre_plug_cb;
+hc-&gt;plug = pcie_cap_slot_plug_cb;
+hc-&gt;unplug = pcie_cap_slot_unplug_cb;
+hc-&gt;unplug_request = pcie_cap_slot_unplug_request_cb;</code></pre>
+  <p>因此，删除 <code>net1</code> 时，<code>qdev_unplug()</code> 从设备所在总线取得处理器 <code>rp1</code>，通过 <code>unplug_request</code> 进入插槽通知逻辑。随后 QMP 调用结束，等待客户机处理。客户机写入插槽控制寄存器时，另一次配置访问进入 <code>rp_write_config()</code>，检查电源状态变化，再触发实际拆除。两段处理由插槽寄存器和设备的待删除状态连接，期间网卡对象仍然存在。<a href="{{ qemu_source }}hw/pci/pcie_port.c#L214-L225">回调登记</a>、<a href="{{ qemu_source }}hw/pci/pcie.c#L732-L736">总线与处理器关联</a></p>
+  <table><thead><tr><th scope="col">入口</th><th scope="col">检查重点</th></tr></thead><tbody>
+    <tr><td><a href="{{ qemu_source }}system/qdev-monitor.c#L643-L743">qdev_device_add_from_qdict()</a></td><td>查类、查总线、创建对象、设置属性与 realize，错误路径的引用释放</td></tr>
+    <tr><td><a href="{{ qemu_source }}hw/core/qdev.c#L483-L646">device_set_realized()</a></td><td>pre_plug、设备初始化与 plug 的顺序，后续阶段失败时的回滚</td></tr>
+    <tr><td><a href="{{ qemu_source }}system/qdev-monitor.c#L907-L956">qdev_unplug() / qmp_device_del()</a></td><td>异步请求与同步拆除的分支，以及迁移和重复请求限制</td></tr>
+    <tr><td><a href="{{ qemu_source }}hw/pci/pcie.c#L608-L664">pcie_cap_slot_unplug_request_cb()</a></td><td>插槽能力、锁定、电源状态及注意按钮通知</td></tr>
+    <tr><td><a href="{{ qemu_source }}hw/pci-bridge/pcie_root_port.c#L30-L43">rp_write_config()</a></td><td>保存旧插槽状态、应用配置写入，再检查电源状态切换</td></tr>
+    <tr><td><a href="{{ qemu_source }}hw/core/qdev.c#L693-L723">device_finalize()</a></td><td>最后阶段发送 DEVICE_DELETED，而非在请求受理时发送</td></tr>
+  </tbody></table>
+</section>
+
+<section id="summary" class="mechanism-section">
+  <h2>总结</h2>
+  <p>DIMM 热插拔按整条内存设备增删。virtio-mem 是另一种在线调整方式，按块改变设备提供的容量；传统 balloon 通过驱动交还页面。三者调整内存的单位和协议不同。</p>
+  <p>热添加的完成标志是客户机能使用资源，热移除还要等资源解除引用。若重启后仍需保留变更，管理程序还应更新虚拟机的持久配置。</p>
+  <p>新增网卡时，端口报告插槽变化，客户机还要枚举设备、绑定驱动。移除则要等客户机停用设备；管理端收到匹配的 <code>DEVICE_DELETED</code> 后才能复用设备 ID、清理后端。若连接中途断开，重连后核对实际设备树和后端占用，再决定是否重试。</p>
+</section>
+
 <section id="sources" class="mechanism-section">
   <h2>参考资料</h2>
   <ul>
-    <li><a href="{{ qemu }}docs/specs/acpi_cpu_hotplug.rst">QEMU ACPI：通知客户机添加或移除 vCPU</a></li>
+    <li><a href="{{ qemu_source }}docs/pcie.txt">QEMU PCIe 指南：拓扑、插槽与热插拔资源</a></li>
+    <li><a href="{{ qemu_source }}qapi/qdev.json">QEMU QMP：添加、移除设备及异步完成事件</a></li>
+    <li><a href="{{ qemu_source }}hw/pci/pcie.c">QEMU PCIe 插槽：状态寄存器、通知与电源控制</a></li>
+    <li><a href="{{ qemu_source }}include/hw/qdev-core.h#L231-L262">QEMU DeviceState：设备的运行与删除状态</a></li>
+    <li><a href="{{ qemu_source }}include/hw/hotplug.h">QEMU HotplugHandler：插入与拔出设备的回调</a></li>
+    <li><a href="{{ qemu_source }}hw/pci-bridge/gen_pcie_root_port.c">QEMU PCIe Root Port：创建下游端口并预留资源</a></li>
+    <li><a href="{{ qemu_source }}docs/specs/acpi_cpu_hotplug.rst">QEMU ACPI：通知客户机添加或移除 vCPU</a></li>
     <li><a href="{{ linux }}Documentation/core-api/cpu_hotplug.rst">Linux CPU 热插拔：处理器上线与下线</a></li>
-    <li><a href="{{ qemu }}docs/specs/acpi_mem_hotplug.rst">QEMU ACPI：内存热插拔寄存器与事件</a></li>
+    <li><a href="{{ qemu_source }}docs/specs/acpi_mem_hotplug.rst">QEMU ACPI：内存热插拔寄存器与事件</a></li>
     <li><a href="{{ linux }}Documentation/admin-guide/mm/memory-hotplug.rst">Linux 内存热插拔：内存块的上线与下线</a></li>
-    <li><a href="{{ qemu }}hw/pci/pcie.c">QEMU PCIe：插槽事件与热插拔通知</a></li>
-    <li><a href="{{ qemu }}qapi/qdev.json#L86-L144">QEMU QMP：device_del 请求与设备移除完成事件</a></li>
   </ul>
 </section>

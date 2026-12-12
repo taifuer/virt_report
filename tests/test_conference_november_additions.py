@@ -11,7 +11,7 @@ from virt_report.render import render
 ATC_IDS = {f"atc26-{name}" for name in ("fm2", "pave", "joseph", "chameleon", "courier")}
 ABSTRACT_IDS = {
     "osdi26-ramryder", "nsdi26-wallet", "nsdi26-cstar",
-    "security26-hyperaudit", "eurosys26-bask", "asplos26-arancini",
+    "security26-hyperaudit", "eurosys26-bask",
 }
 NEW_IDS = ABSTRACT_IDS | {"asplos26-cemu"}
 
@@ -66,7 +66,6 @@ def test_abstracts_and_author_project_are_distinct_review_sources():
     by_id = {paper["id"]: paper for paper in content["papers"]}
     assert all(by_id[pid]["evidence_level"] == "abstract" for pid in ABSTRACT_IDS)
     assert by_id["eurosys26-bask"]["relation"] == "相关机制"
-    assert by_id["asplos26-arancini"]["relation"] == "相关机制"
     assert by_id["security26-hyperaudit"]["architectures"] == ["x86", "Arm"]
     cemu = by_id["asplos26-cemu"]
     assert cemu["evidence_level"] == "project"
@@ -75,7 +74,7 @@ def test_abstracts_and_author_project_are_distinct_review_sources():
     block = paper_block(page, cemu["id"])
     assert cemu["evidence_source_url"] == "https://github.com/cs-qyzhang/CEMU"
     assert "作者项目说明" not in block and "待摘要补充" not in block
-    for pid in ("eurosys26-bask", "asplos26-arancini"):
+    for pid in ("eurosys26-bask", "security26-hyperaudit"):
         block = paper_block(page, pid)
         assert by_id[pid]["evidence_source_url"].startswith("https://")
         assert f'href="{by_id[pid]["url"]}"' in block

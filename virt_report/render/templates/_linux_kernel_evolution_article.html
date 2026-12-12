@@ -11,15 +11,15 @@
 
 <section id="evolution" class="mechanism-section">
   <h2>从早期 PC 到通用内核</h2>
-  <p>1991 年的 Linux 0.01 面向 i386 AT 机器。Linus 的<a href="https://www.kernel.org/pub/linux/kernel/Historic/old-versions/RELNOTES-0.01">原始发布说明</a>列出有限的磁盘、屏幕、键盘和串口支持，部分系统调用还未实现，主要用于阅读和实验。随着机器、设备和工作负载增多，内核逐步完善功能，并调整数据结构以应对并发、规模和可靠性需求。</p>
-  {{ diagram('linux-kernel-milestones', '早期演进的四个节点', '图中按发布节点列出变化。Linux 2.6 系列跨越多个版本，相关功能在这一时期陆续加入。') }}
-  <table><thead><tr><th>阶段</th><th>机器与需求的变化</th><th>对内核设计的影响</th></tr></thead><tbody>
-    <tr><td>1991—1994：从 0.01 到 1.0</td><td>从少量 PC 上的实验走向可用系统</td><td>逐步完善进程、虚拟内存、文件系统、网络和驱动支持；稳定的应用接口开始承载越来越多软件</td></tr>
-    <tr><td>1996：Linux 2.0 与 SMP</td><td>一台机器上不止一个处理器，需要同时执行多个任务</td><td>共享内核数据必须正确同步；多个核争用同一把锁时，共享路径仍会串行</td></tr>
-    <tr><td>2003 起：2.6 系列</td><td>服务器、桌面与嵌入式负载并存，多核和大内存逐渐普及</td><td>每 CPU 运行队列、内核可抢占性、细粒度同步和 NUMA 管理持续发展；同一系列内也会替换重要算法</td></tr>
-    <tr><td>此后的持续演进</td><td>更多核、更快设备、虚拟化与多租户共用机器</td><td>多队列 I/O、批处理、资源控制与虚拟化进入核心路径；优化重点从单项操作延迟扩展到并行、局部性与尾延迟</td></tr>
-  </tbody></table>
-  <p>1.0、2.0、2.6.0 的时间可核对 kernel.org 的 <a href="https://www.kernel.org/pub/linux/kernel/v1.0/">1994 年归档</a>、<a href="https://www.kernel.org/pub/linux/kernel/v2.0/">1996 年归档</a>和<a href="https://www.kernel.org/pub/linux/kernel/v2.6/">2003 年起的归档</a>。2.0 源码包内的 <code>Documentation/SMP.txt</code> 已说明多处理器支持，也列出调度与中断分配等待改进项；多核扩展能力在后续版本中继续完善。</p>
+  <table>
+    <thead><tr><th>时间与版本</th><th>内核变化</th><th>资源管理</th></tr></thead>
+    <tbody>
+      <tr><td>1991—1994 · 0.01 至 1.0</td><td>从面向 i386 的早期内核发展到 1.0。</td><td>内核在同一颗 CPU 上调度进程，管理地址空间与设备访问。</td></tr>
+      <tr><td>1996 · 2.0</td><td>支持对称多处理（SMP）。</td><td>多个处理器可同时执行内核代码，共享数据需要并发保护。</td></tr>
+      <tr><td>2003 起 · 2.6 系列</td><td>多核调度和内存管理持续演进。</td><td>任务放置既要考虑 CPU 负载，也要考虑内存所在的 NUMA 节点。</td></tr>
+      <tr><td>2007 · 2.6.20</td><td>KVM 进入主线。</td><td>每个 vCPU 由宿主线程承载，宿主调度器决定它何时获得物理 CPU。</td></tr>
+    </tbody>
+  </table>
   <h3>从一把共享锁到分散状态</h3>
   <p>单 CPU 上，只要处理好中断和任务切换，共享结构相对容易推理。到了 SMP，两颗 CPU 可以同时修改同一条队列；一把大锁容易保证互斥，却也让其他 CPU 排队。缩小锁的保护范围、按 CPU 或队列拆分状态可以减少争用，但又需要处理负载不均、跨 CPU 唤醒和状态汇总。新增的复杂度，是换取并行能力的成本。</p>
   <p>调度器的每 CPU 运行队列、块层与网卡的多队列、内存分配器的每 CPU 缓存，都通过拆分状态减少共享路径上的争用。跨队列操作和全局状态仍需同步。</p>
@@ -45,28 +45,31 @@
 </section>
 
 <section id="scaling" class="mechanism-section">
-  <h2>多核与高速设备带来的改变</h2>
-  <h3>CPU：从挑选任务到公平与响应</h3>
-  <p>早期扫描任务的办法容易理解，任务多了却会增加选择工作。2002 年的 O(1) 设计利用每 CPU 优先级数组减少这类开销；Linux 2.6.23 的 CFS 用权重归一化的运行时间衡量服务份额；Linux 6.6 起的 EEVDF 再把“有没有资格获得服务”与“谁的虚拟截止时间更早”分开。目标从来不只是跑得多：交互任务希望早点响应，长期运行任务希望得到公平份额，频繁切换又会消耗 CPU。算法和数值例子见<a href="linux-execution-scheduling.html#policy">公平调度与资源约束</a>。</p>
-  <h3>内存：容量变大后，距离与管理成本也变重要</h3>
-  <p>虚拟地址让程序不必直接管理物理页，按需分页和 COW 把分配、复制推迟到需要时。多核大机器中，NUMA 使不同内存位置的访问代价不同；大量映射与页面也增加查找、加锁和回收成本。Maple Tree 管理地址区间，folio 调整页面管理粒度，MGLRU 改善回收时的冷热判断。详见<a href="linux-memory.html">地址空间、缺页与页面回收</a>。</p>
-  <h3>I/O：设备越快，软件交接越显眼</h3>
-  <p>机械盘的寻道很贵，调整请求顺序可能省下大量等待；SSD/NVMe 减少这部分成本后，队列锁、跨核访问和提交开销更容易成为瓶颈。blk-mq 把软件提交与硬件队列关联，允许多核并行推进。网络则面对小包带来的高事件率，NAPI 用“通知启动、按预算批量处理”摊薄每包开销。二者共同引出的取舍是：批量越大，平均开销可能越低，但某个短请求也可能等待更久。</p>
-  <p>io_uring 用共享 SQ/CQ 交接应用请求与结果，具体操作仍交给文件系统、块层等子系统执行。原始实现在 <a href="https://github.com/torvalds/linux/blob/v5.1/fs/io_uring.c">Linux 5.1 源码</a>可见。异步提交允许应用继续其他工作，相关缓冲区仍须按接口约定保持有效。</p>
+  <h2>客户机与宿主的资源视图</h2>
+  <p>一台配置了 4 个 vCPU、8 GiB 内存和一块 virtio-blk 磁盘的虚拟机，在内部和宿主上呈现两套资源视图。以 QEMU 使用 KVM 和文件镜像的配置为例：</p>
+  <table>
+    <thead><tr><th>资源</th><th>客户机内核管理的对象</th><th>宿主内核管理的对象</th></tr></thead>
+    <tbody>
+      <tr><td>CPU</td><td>在 4 个在线处理器上调度应用线程</td><td>把 4 个 vCPU 线程调度到允许使用的物理 CPU 上。两个层次都可能出现<a href="linux-execution-scheduling.html#policy">排队等待</a>。</td></tr>
+      <tr><td>内存</td><td>从分配给客户机的 8 GiB RAM 中划出可用页</td><td>为 QEMU 的 RAM 映射提供<a href="linux-memory.html">后备页</a>。按需分配时，实际驻留量随访问变化。</td></tr>
+      <tr><td>磁盘</td><td>将文件读取转换为虚拟磁盘上的块请求</td><td>QEMU 访问镜像文件。宿主页缓存未命中时，文件系统可能再向<a href="linux-block-io.html">块层</a>提交请求。</td></tr>
+    </tbody>
+  </table>
+  <p>例如，客户机记录了一次磁盘读取，宿主物理盘的读取计数却没有增加。如果 QEMU 使用缓冲 I/O，数据可能已经在宿主页缓存中。核对这次读取时，先确认镜像的缓存模式，再把客户机的请求时间与宿主块设备的统计区间对齐。</p>
 </section>
 <section id="isolation" class="mechanism-section">
   <h2>容器、虚拟机与资源管理</h2>
   <p>多个工作负载共用机器时，需要隔离资源视图并控制用量。namespace 隔离 PID、挂载点和网络等资源视图，cgroup 控制器负责资源记账、分配和限制。容器还组合 capability、seccomp 等机制限制权限与系统调用；隔离效果取决于具体配置和威胁模型。</p>
-  {{ diagram('linux-isolation-layers', '共享宿主内核与独立 Guest 内核', '容器应用调用宿主内核，Guest 应用先调用 Guest 内核。两条路径最终都依赖宿主资源；图示常见软件设备路径，不展开初始化和设备直通。') }}
+  {{ diagram('linux-isolation-layers', '共享宿主内核与独立 Guest 内核', '容器应用调用宿主内核，Guest 应用先调用 Guest 内核。两条路径最终都由宿主分配物理资源。') }}
   <p>容器应用的系统调用进入宿主内核，Guest 应用的系统调用进入自己的 Guest 内核。Guest 内核使用 vCPU、Guest 物理地址和虚拟设备。KVM 接入硬件虚拟化，QEMU 组装机器并提供设备模型，宿主调度器给 vCPU 线程分配 CPU。</p>
   <p><a href="https://github.com/torvalds/linux/blob/v2.6.20/drivers/kvm/Kconfig">Linux 2.6.20 的 KVM 配置</a>已通过 <code>/dev/kvm</code> 暴露硬件虚拟化能力；<a href="https://github.com/torvalds/linux/blob/v2.6.24/Documentation/cgroups.txt">2.6.24 的 cgroups 文档</a>解释了按资源需求组织任务的设计。两者可以组合使用：QEMU 进程能受宿主 cgroup 限制，Guest 内部也可以运行容器。</p>
   <p>例如 Guest 应用等待虚拟磁盘读取，可能既有 Guest 设备队列等待，也有宿主存储排队；完成后 Guest 任务虽然可运行，vCPU 线程仍可能没拿到物理 CPU。客户机利用率反映任务在虚拟 CPU 上的活动；vCPU 线程等待物理 CPU 的时间要在宿主调度记录中查看。</p>
 </section>
 <section id="request" class="mechanism-section">
-  <h2>一次文件读取串起五个子系统</h2>
+  <h2>文件读取与内核子系统协作</h2>
   <p>以本地普通文件的 4 KiB 缓存读取为例，假设元数据已就绪、数据未命中页缓存，且本次仅提交所需区间的设备读。数据处理与线程等待按下列顺序衔接。</p>
   {{ diagram('linux-read-cooperation', '缓存未命中、设备完成与线程继续', '应用与内核执行两列表示同一读取线程的两个权限阶段；设备完成处理可以发生在另一个 CPU。图示先睡眠、后完成的情况，快速完成时可能不必睡眠。') }}
-  <h3>数据沿 I/O 路径走，线程沿调度状态走</h3>
+  <h3>I/O 数据路径与线程调度状态</h3>
   <p>文件描述符 fd 是进程文件表中的索引，表项引用 <code>struct file</code>，后者保存打开方式、文件偏移和操作接口，并关联 inode 等文件对象。普通文件的页缓存按文件对象与偏移组织，多次打开同一文件可以访问同一份缓存；各次打开的文件偏移却可以独立。任务通过这些引用进入文件系统，文件系统再把数据页与设备请求联系起来。</p>
   <ol>
     <li><strong>系统调用与文件系统：</strong>应用提供文件描述符、缓冲区和长度。内核定位文件区间、检查缓存；命中时可复制并返回，本次根本不需要设备读取。</li>
@@ -83,10 +86,10 @@
   <h2>版本演进与长期维护</h2>
   <p>现代内核按发布周期滚动演进：补丁先经子系统评审、集成测试，再在约两周的合并窗口进入主线；随后若干 rc 版本集中修复问题，正式版之后由 stable 或长期维护分支继续接收适合回移的修复。5.x 到 6.x 等主版本号变化也延续这套流程。依据见<a href="{{ linux }}Documentation/process/2.Process.rst">内核开发过程</a>。</p>
   <p>实际行为取决于发行版回移的补丁、内核配置、运行参数、驱动与硬件能力。上线评估需要同时核对这些条件。文章以固定源码基线解释机制，并用旧版源码标注历史变化。</p>
-  <p>兼容性也有边界：内核重视已有用户空间程序继续工作，但内部驱动接口并非永久不变。发行版的模块 ABI 承诺还可能与上游不同。LTS 是长期维护分支；功能回移取决于分支维护策略，配置则要匹配硬件与负载。</p>
+  <p>兼容性也有边界：内核重视已有用户空间程序继续工作，内部驱动接口则随内核版本演进。发行版的模块 ABI 承诺还可能与上游不同。LTS 是长期维护分支；功能回移取决于分支维护策略，配置则要匹配硬件与负载。</p>
 </section>
 <section id="reading" class="mechanism-section">
-  <h2>只读观察内核与资源状态</h2>
+  <h2>只读观察：内核版本与资源状态查询</h2>
   <table><thead><tr><th>观察入口</th><th>读取的信息</th><th>读数含义</th></tr></thead><tbody>
     <tr><td><code>uname -r</code>、<code>lscpu</code></td><td>内核版本与 CPU/NUMA 拓扑</td><td>在虚拟机里执行时，看到的是客户机的内核与虚拟拓扑。</td></tr>
     <tr><td><code>ps -eLo pid,tid,psr,stat,comm</code></td><td>线程状态，最近一次执行它的 CPU</td><td>R 包括正在执行和已可运行、等待调度的线程。</td></tr>
@@ -99,7 +102,7 @@
   <p>线程发起文件读取后，命中页缓存时可以在同一线程里取回数据；等待磁盘时，调度器可让其他线程运行。设备完成 I/O 后，等待者被唤醒，还要获得 CPU 才能把结果交给应用。排查慢读取时，可把这段时间分成等设备和等调度两段，分别查块请求与线程状态。</p>
 </section>
 <section id="sources" class="mechanism-section">
-  <h2>源码与参考资料</h2>
+  <h2>参考资料</h2>
   <ul>
     <li><a href="https://www.kernel.org/pub/linux/kernel/Historic/old-versions/RELNOTES-0.01">Linux 0.01 发布说明：早期内核支持的硬件与功能</a></li>
     <li><a href="https://www.kernel.org/pub/linux/kernel/v2.0/">Linux 2.0 源码包：多处理器支持与配置说明</a></li>

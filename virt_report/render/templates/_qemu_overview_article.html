@@ -22,7 +22,7 @@
 </section>
 
 <section id="example" class="mechanism-section">
-  <h2>一次 4 KiB 读取的请求与完成路径</h2>
+  <h2>磁盘读取与完成通知</h2>
   <p>设客户机从磁盘偏移 1 MiB 读取 4 KiB。驱动准备三部分共享内存：说明读哪个磁盘位置的请求头、接收 4 KiB 数据的缓冲区，以及接收成功或失败的状态字节。描述符将这些缓冲区连成一条请求，再通过 available ring 把它交给设备。磁盘偏移选择读取内容，缓冲区地址决定将结果放回客户机内存的什么位置。</p>
   {{ diagram('qemu-overview-read-lifecycle', '从请求发布到缓冲区归还', '本例配置 ioeventfd 与 IOThread。共享队列交接请求及完成，块层向存储后端提交操作；等待 I/O 的协程让出执行，完成后继续发布结果。') }}
   <ol>

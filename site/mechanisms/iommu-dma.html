@@ -7,16 +7,16 @@
   <title>IOMMU：DMA 地址转换、缓存与失效 - virt-report</title>
   <meta name="description" content="沿一块网卡的接收缓冲区，解释设备上下文、I/O 页表、IOTLB、权限检查与安全回收，区分数据访问和映射管理的成本。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/iommu-lab.css?v=1b35da490c57"><link rel="canonical" href="https://virt.taifua.com/mechanisms/iommu-dma.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/iommu-dma.html"><meta property="og:title" content="IOMMU：DMA 地址转换、缓存与失效 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="沿一块网卡的接收缓冲区，解释设备上下文、I/O 页表、IOTLB、权限检查与安全回收，区分数据访问和映射管理的成本。"></head>
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/iommu-lab.css?v=d197a6661dce"><link rel="canonical" href="https://virt.taifua.com/mechanisms/iommu-dma.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/iommu-dma.html"><meta property="og:title" content="IOMMU：DMA 地址转换、缓存与失效 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="沿一块网卡的接收缓冲区，解释设备上下文、I/O 页表、IOTLB、权限检查与安全回收，区分数据访问和映射管理的成本。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -50,7 +62,7 @@
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a></li><li><a href="#address-path">二、一个接收缓冲区的地址路径</a></li><li><a href="#translation">三、从设备上下文到页表与 IOTLB</a><ol><li><a href="#translation-part-1">1. 设备标识选择页表根</a></li><li><a href="#translation-part-2">2. 页表提供映射，缓存减少重复遍历</a></li><li><a href="#translation-part-3">3. 三类结构各自保存的内容</a></li></ol></li><li><a href="#receive">四、接收、缓存命中与访问故障</a></li><li><a href="#invalidation">五、撤销映射与安全回收</a></li><li><a href="#implementation">六、Linux 的映射与失效实现</a><ol><li><a href="#implementation-part-1">1. 把通用映射请求写入硬件页表</a></li><li><a href="#implementation-part-2">2. 分开收集撤销范围与同步硬件缓存</a></li></ol></li><li><a href="#evolution">七、扩展能力与性能取舍</a><ol><li><a href="#evolution-part-1">1. 大页与较长映射生命周期</a></li><li><a href="#evolution-part-2">2. ATS、PASID 与 PRI 的分工</a></li></ol></li><li><a href="#summary">八、总结</a></li><li><a href="#sources">九、参考资料</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a></li><li><a href="#address-path">二、接收缓冲区的 DMA 地址转换</a></li><li><a href="#translation">三、设备上下文、页表与 IOTLB</a><ol><li><a href="#translation-part-1">1. 设备标识选择页表根</a></li><li><a href="#translation-part-2">2. 页表映射与地址转换缓存</a></li><li><a href="#translation-part-3">3. 三类结构各自保存的内容</a></li></ol></li><li><a href="#receive">四、接收、缓存命中与访问故障</a></li><li><a href="#invalidation">五、撤销映射与安全回收</a></li><li><a href="#implementation">六、Linux 的映射与失效实现</a><ol><li><a href="#implementation-part-1">1. 把通用映射请求写入硬件页表</a></li><li><a href="#implementation-part-2">2. 分开收集撤销范围与同步硬件缓存</a></li></ol></li><li><a href="#evolution">七、扩展能力与性能取舍</a><ol><li><a href="#evolution-part-1">1. 大页与较长映射生命周期</a></li><li><a href="#evolution-part-2">2. ATS、PASID 与 PRI 的分工</a></li></ol></li><li><a href="#summary">八、总结</a></li><li><a href="#sources">九、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose"><section id="preface" class="mechanism-section">
 <h2><span class="mechanism-heading-number">一、</span>序言</h2>
@@ -59,7 +71,7 @@
 <p class="mechanism-baselines">源码版本：Linux 6.18。</p>
 </section>
 <section id="address-path" class="mechanism-section">
-<h2><span class="mechanism-heading-number">二、</span>一个接收缓冲区的地址路径</h2>
+<h2><span class="mechanism-heading-number">二、</span>接收缓冲区的 DMA 地址转换</h2>
 <p>客户机驱动把缓冲区地址 <code>0x00400080</code> 交给网卡。宿主提前映射了它所在的 4 KiB 页：</p>
 <table>
 <thead>
@@ -107,11 +119,11 @@
 <p>客户机 CPU 读取这个缓冲区时，使用的是另一条路径：客户机页表把 GVA 转成 GPA，EPT/NPT 再把 GPA 转成 HPA。CPU 的 TLB 与 IOMMU 的 IOTLB 分别缓存各自的转换。客户机 CPU 的访问权限由 EPT 控制，网卡的 DMA 权限由 IOMMU 控制。两条路径最终需要指向同一后备页。有关 QEMU 建立 DMA 映射的过程，可结合 <a href="qemu-vfio-dma.html">VFIO 设备直通与 DMA</a> 阅读。</p>
 </section>
 <section id="translation" class="mechanism-section">
-<h2><span class="mechanism-heading-number">三、</span>从设备上下文到页表与 IOTLB</h2>
+<h2><span class="mechanism-heading-number">三、</span>设备上下文、页表与 IOTLB</h2>
 <h3 id="translation-part-1"><span class="mechanism-heading-number">1. </span>设备标识选择页表根</h3>
 <p>在 Intel VT-d 传统模式中，总线号先索引 Root Table，得到该总线的 Context Table；设备号和功能号再选择 Context Entry。上下文记录转换类型、页表根地址、地址宽度和 Domain ID。这里的硬件 Domain ID 用于区分转换缓存所属的地址空间，不能与客户机中的进程 ID 混用。</p>
 <p>本例 <code>03:00.0</code> 对应 Root Table 的第 3 项，以及该 Context Table 中设备/功能号为 0 的项。Linux 的 <code>iommu_context_addr()</code> 完成这两个索引；<code>domain_context_mapping_one()</code> 将页表根和域标识写入上下文。硬件可缓存上下文，运行时不必每次重新读取整张表。上下文寻址 · 上下文配置</p>
-<h3 id="translation-part-2"><span class="mechanism-heading-number">2. </span>页表提供映射，缓存减少重复遍历</h3>
+<h3 id="translation-part-2"><span class="mechanism-heading-number">2. </span>页表映射与地址转换缓存</h3>
 <p>多级 I/O 页表逐级缩小地址范围，叶子项给出目标物理页和访问权限。对于 4 KiB 叶子，低 12 位是页内偏移。页表级数由地址宽度与硬件配置决定，图中合并显示多级遍历。</p>
 <p>IOTLB 保存已经取得的转换及权限。命中时可复用缓存结果；未命中时，硬件遍历页表并取得可用转换。<strong>IOTLB 未命中是正常的缓存事件，页表中没有有效映射才是另一种情况。</strong> 在本文普通 DMA 模式下，缺失映射或写权限不足会阻止访问；它不会自动变成由 QEMU 补一页后继续的 CPU 缺页流程。</p>
 <figure class="mechanism-diagram" data-diagram="iommu-address-path" data-mechanism-view="diagram">
@@ -120,9 +132,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看一次 DMA 写入的转换路径" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="一次 DMA 写入的转换路径">
-    <img src="../assets/iommu-address-path.svg?v=1b35da490c57" width="466" height="958" alt="设备上下文确定地址空间，IOTLB 与页表提供转换和权限。图中的“遍历页表”由硬件执行，Linux 的映射函数负责事先维护页表。" loading="lazy">
+    <img src="../assets/iommu-address-path.svg?v=d197a6661dce" width="466" height="958" alt="设备上下文确定地址空间，IOTLB 与页表提供转换和权限。图中的“遍历页表”由硬件执行，Linux 的映射函数负责事先维护页表。" loading="lazy">
   </div>
-  <figcaption>设备上下文确定地址空间，IOTLB 与页表提供转换和权限。图中的“遍历页表”由硬件执行，Linux 的映射函数负责事先维护页表。 <a href="../assets/iommu-address-path.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>设备上下文确定地址空间，IOTLB 与页表提供转换和权限。图中的“遍历页表”由硬件执行，Linux 的映射函数负责事先维护页表。 <a href="../assets/iommu-address-path.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
     accTitle: 设备标识、IOTLB 与 I/O 页表共同确定一次 DMA 写入
     accDescr: PCIe 网卡携带 Requester ID 和 IOVA 发起 DMA 写。设备上下文确定地址空间，IOTLB 命中时复用转换，未命中时硬件遍历页表。有效映射并且写权限允许时访问 HPA；缺失映射或权限不足则阻止访问。
@@ -211,9 +223,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看从停止使用到解除映射" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="从停止使用到解除映射">
-    <img src="../assets/iommu-buffer-lifetime.svg?v=1b35da490c57" width="919" height="676" alt="示意按安全回收顺序拆开设备停止、页表修改、转换缓存失效及后备页释放。图中 UNMAP 内的子步骤不表示调用返回后还允许保留旧转换。" loading="lazy">
+    <img src="../assets/iommu-buffer-lifetime.svg?v=d197a6661dce" width="919" height="676" alt="示意按安全回收顺序拆开设备停止、页表修改、转换缓存失效及后备页释放。图中 UNMAP 内的子步骤不表示调用返回后还允许保留旧转换。" loading="lazy">
   </div>
-  <figcaption>示意按安全回收顺序拆开设备停止、页表修改、转换缓存失效及后备页释放。图中 UNMAP 内的子步骤不表示调用返回后还允许保留旧转换。 <a href="../assets/iommu-buffer-lifetime.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>示意按安全回收顺序拆开设备停止、页表修改、转换缓存失效及后备页释放。图中 UNMAP 内的子步骤不表示调用返回后还允许保留旧转换。 <a href="../assets/iommu-buffer-lifetime.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>sequenceDiagram
     accTitle: DMA 缓冲区从停止使用到安全回收
     accDescr: 设备队列停止并确认在途访问结束后，宿主执行撤销映射，内核清除页表并同步转换缓存。等待失效完成后再释放映射对后备页的引用。示意采用无 ATS 的同步撤销路径。
@@ -305,7 +317,7 @@ IOMMU 子系统执行 iotlb_sync
 <p>本文讲同步撤销；内核 DMA API 也可采用延迟失效，以缩短操作路径，代价是旧转换可能暂时仍在缓存中。无论采用哪种策略，软件必须遵守对应接口约定，不能自行跳过设备停止与内存生命周期管理。</p>
 <h3 id="evolution-part-2"><span class="mechanism-heading-number">2. </span>ATS、PASID 与 PRI 的分工</h3>
 <p>ATS 允许支持该能力的设备取得并缓存地址转换，缓存位于设备侧，常称 ATC 或 Device-TLB；IOMMU 内部的 IOTLB 仍然存在。PASID 为请求增加地址空间标识，使同一个设备可以区分多个进程或上下文。PRI 则提供设备请求处理缺页的协议。三者解决的是缓存位置、地址空间选择和缺页处理三个不同问题。</p>
-<p>在 SVA 等配置中，这些能力可以协作，让设备访问进程虚拟地址，并与 CPU 页表更新同步。本文固定后备页、预先建立映射的路径不自动具备这些行为；启用 ATS 也不等于已经实现可恢复缺页。Linux SVA 与 PCIe 扩展说明</p>
+<p>在 SVA 等配置中，这些能力可以协作，让设备访问进程虚拟地址，并与 CPU 页表更新同步。固定后备页的方案在 DMA 前建立映射。ATS 提供地址转换缓存，可恢复缺页还需要设备请求页面以及操作系统处理请求。Linux SVA 与 PCIe 扩展说明</p>
 </section>
 <section id="summary" class="mechanism-section">
 <h2><span class="mechanism-heading-number">八、</span>总结</h2>
@@ -323,17 +335,16 @@ IOMMU 子系统执行 iotlb_sync
 </section>
 </div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#device-virtualization">设备与 I/O 虚拟化</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-10-21">2026-10-21</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=1b35da490c57" defer></script>
-<script src="../assets/iommu-lab.js?v=1b35da490c57" defer></script></body>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
+<script src="../assets/iommu-lab.js?v=d197a6661dce" defer></script></body>
 </html>

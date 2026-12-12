@@ -7,16 +7,16 @@
   <title>QEMU 热迁移流程 - virt-report</title>
   <meta name="description" content="从准备目的端、预拷贝内存到停机恢复，解释脏页迭代、CPU 与设备状态保存，以及停机时间的判断与观察。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/precopy-lab.css?v=1b35da490c57"><link rel="canonical" href="https://virt.taifua.com/mechanisms/qemu-memory-migration.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/qemu-memory-migration.html"><meta property="og:title" content="QEMU 热迁移流程 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="从准备目的端、预拷贝内存到停机恢复，解释脏页迭代、CPU 与设备状态保存，以及停机时间的判断与观察。"></head>
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/precopy-lab.css?v=d197a6661dce"><link rel="canonical" href="https://virt.taifua.com/mechanisms/qemu-memory-migration.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/qemu-memory-migration.html"><meta property="og:title" content="QEMU 热迁移流程 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="从准备目的端、预拷贝内存到停机恢复，解释脏页迭代、CPU 与设备状态保存，以及停机时间的判断与观察。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -50,7 +62,7 @@
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a></li><li><a href="#state">二、需要迁移的状态与外部资源</a></li><li><a href="#principle">三、从目标准备到恢复执行</a></li><li><a href="#example">四、在途磁盘请求的衔接</a></li><li><a href="#iteration">五、脏页位图与页面重传</a><ol><li><a href="#iteration-part-1">1. 迁移位图与脏页记录</a></li><li><a href="#iteration-part-2">2. 页面重传与跟踪顺序</a></li><li><a href="#iteration-part-3">3. 扫描轮次与发送批次</a></li></ol></li><li><a href="#convergence">六、带宽与写脏速率决定收敛</a></li><li><a href="#downtime">七、从剩余量估算停机时间</a><ol><li><a href="#downtime-part-1">1. 从时间目标换算剩余量阈值</a></li><li><a href="#downtime-part-2">2. 停机目标与实际停机时间</a></li></ol></li><li><a href="#implementation">八、源码：迭代与最终状态保存</a></li><li><a href="#optimization">九、并行、限速与收尾成本</a><ol><li><a href="#optimization-part-1">1. 传输能力不足：并行化</a></li><li><a href="#optimization-part-2">2. 写脏速度过高：从统一限速到按 vCPU 限制</a></li><li><a href="#optimization-part-3">3. 跟踪本身有开销：缩短清除与读页的间隔</a></li><li><a href="#optimization-part-4">4. 减少流量与控制收尾成本</a></li></ol></li><li><a href="#summary">十、总结</a></li><li><a href="#sources">十一、参考资料</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a></li><li><a href="#state">二、迁移状态与外部资源</a></li><li><a href="#principle">三、目的端准备与执行恢复</a></li><li><a href="#example">四、在途磁盘请求的处理</a></li><li><a href="#iteration">五、脏页位图与页面重传</a><ol><li><a href="#iteration-part-1">1. 迁移位图与脏页记录</a></li><li><a href="#iteration-part-2">2. 页面重传与跟踪顺序</a></li><li><a href="#iteration-part-3">3. 扫描轮次与发送批次</a></li></ol></li><li><a href="#convergence">六、预拷贝的收敛条件</a></li><li><a href="#downtime">七、停机时间估算</a><ol><li><a href="#downtime-part-1">1. 从时间目标换算剩余量阈值</a></li><li><a href="#downtime-part-2">2. 停机目标与实际停机时间</a></li></ol></li><li><a href="#implementation">八、状态迭代与保存的源码实现</a></li><li><a href="#optimization">九、并行传输、限速与停机开销</a><ol><li><a href="#optimization-part-1">1. 传输能力不足：并行化</a></li><li><a href="#optimization-part-2">2. 写脏速度过高：从统一限速到按 vCPU 限制</a></li><li><a href="#optimization-part-3">3. 跟踪本身有开销：缩短清除与读页的间隔</a></li><li><a href="#optimization-part-4">4. 减少流量与控制收尾成本</a></li></ol></li><li><a href="#summary">十、总结</a></li><li><a href="#sources">十一、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose">
 <section id="preface" class="mechanism-section">
@@ -61,7 +73,7 @@
 <p class="mechanism-baselines">源码版本：QEMU 10.2.0、Linux 6.18。</p></section>
 
 <section id="state" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">二、</span>需要迁移的状态与外部资源</h2>
+  <h2><span class="mechanism-heading-number">二、</span>迁移状态与外部资源</h2>
   <p>恢复执行需要一台状态一致的机器。例如，内存中的磁盘请求已经完成，设备却仍把它记为待处理，就可能重复提交 I/O。最后保存的 RAM、CPU 和设备状态必须描述同一个可继续执行的时刻。</p>
   <table><thead><tr><th scope="col">对象</th><th scope="col">目的端需要恢复或准备的内容</th></tr></thead><tbody>
     <tr><th scope="row">RAM</th><td>客户机物理地址布局和最终页面内容，包括驱动队列、缓冲区及内核数据。</td></tr>
@@ -76,7 +88,7 @@
 <span id="process-part-1" class="mechanism-topic-alias" aria-hidden="true"></span>
 <span id="process-part-2" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="principle" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">三、</span>从目标准备到恢复执行</h2>
+  <h2><span class="mechanism-heading-number">三、</span>目的端准备与执行恢复</h2>
   <table><thead><tr><th scope="col">阶段</th><th scope="col">源端</th><th scope="col">目的端</th></tr></thead><tbody>
     <tr><th scope="row">准备</th><td>确认兼容性、迁移参数和传输地址，客户机继续运行。</td><td>创建相容机器和后端，以 incoming 状态等待迁移流，暂不执行客户机。</td></tr>
     <tr><th scope="row">预拷贝</th><td>开启脏页跟踪，发送 RAM，并重复发送运行期间修改的页。</td><td>识别内存块和偏移，将页面写入本机 RAM。</td></tr>
@@ -90,9 +102,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看预拷贝迁移与最终状态交接" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="预拷贝迁移与最终状态交接">
-    <img src="../assets/migration-precopy-sequence.svg?v=1b35da490c57" width="718" height="1155" alt="运行期间传送内存；暂停后同步余页与处理器、设备状态，目的端完成恢复后继续执行。" loading="lazy">
+    <img src="../assets/migration-precopy-sequence.svg?v=d197a6661dce" width="718" height="1155" alt="运行期间传送内存；暂停后同步余页与处理器、设备状态，目的端完成恢复后继续执行。" loading="lazy">
   </div>
-  <figcaption>运行期间传送内存；暂停后同步余页与处理器、设备状态，目的端完成恢复后继续执行。 <a href="../assets/migration-precopy-sequence.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>运行期间传送内存；暂停后同步余页与处理器、设备状态，目的端完成恢复后继续执行。 <a href="../assets/migration-precopy-sequence.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>sequenceDiagram
     accTitle: QEMU 预拷贝迁移的主要时序
     accDescr: 先发送流头及 RAM 布局，再在源端运行时迭代传页；暂停后传最后脏页和 CPU、设备状态。目标端加载完成后才启动。
@@ -124,11 +136,11 @@
 </code></pre></details>
 </figure>
   <p>Libvirt 协调目的端准备和迁移任务；QEMU 保存、传送和恢复状态；KVM 提供客户机执行及脏页记录能力。目的端 QEMU 边接收边填充内存，但客户机尚未运行。运行阶段得到的副本不要求任意时刻都一致，最终一致性依靠停止修改、最后一次脏页同步和状态交接建立。</p>
-  <p>只停止 vCPU 仍可能留下异步设备活动。普通预拷贝在相关 I/O 静止后完成 RAM 等可迭代状态，再同步 vCPU 并保存非迭代状态。迁移成功也不会自动退出源端 QEMU；实例与资源清理由管理层完成。管理端的命令和双端确认见<a href="libvirt-live-migration.html">Libvirt 热迁移流程</a>。</p>
+  <p>只停止 vCPU 仍可能留下异步设备活动。普通预拷贝在相关 I/O 静止后完成 RAM 等可迭代状态，再同步 vCPU 并保存非迭代状态。迁移成功也不会自动退出源端 QEMU；实例与资源清理由管理层完成。管理端的命令和双端确认见<a href="libvirt-live-migration.html">libvirt 热迁移流程</a>。</p>
 </section>
 
 <section id="example" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">四、</span>在途磁盘请求的衔接</h2>
+  <h2><span class="mechanism-heading-number">四、</span>在途磁盘请求的处理</h2>
   <p>假设客户机已经把一次 4 KiB 写请求放进 virtio-blk 队列，源端 QEMU 正等待共享存储完成写入。预拷贝曾经传过队列所在页面，随后请求完成又更新了状态字节、used ring 和待处理中断。这些后续变化需要进入最终保存。</p>
   <ol>
     <li><strong>运行中：</strong>源端继续处理 I/O，设备写回客户机 RAM 的修改也需要进入相应脏页记录。目的端接收页面，但不会同时消费同一条队列。</li>
@@ -166,7 +178,7 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
 </section>
 
 <section id="convergence" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">六、</span>带宽与写脏速率决定收敛</h2>
+  <h2><span class="mechanism-heading-number">六、</span>预拷贝的收敛条件</h2>
   <p>用一个简化的轮次模型可以说明重传的代价。设内存量为 M，第 n 轮待传量为 R<sub>n</sub>，有效内存传输速率为 B，按脏页粒度去重后的新增数据速率为 D。在速率稳定、没有压缩和其他开销的近似下：</p>
   <pre><code>本轮耗时      Tₙ ≈ Rₙ / B
 下一轮待传量  Rₙ₊₁ ≈ min(M, D × Tₙ)
@@ -176,15 +188,20 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
 <section class="migration-lab precopy-lab" data-migration-lab data-mechanism-view="lab" aria-labelledby="migration-lab-title">
   <div class="mechanism-view-heading">
     <h3 id="migration-lab-title">内存迭代与停机时间</h3>
-    <button type="button" data-mechanism-expand hidden aria-label="全屏演示内存迭代与停机时间演示">全屏演示</button>
+    <button type="button" data-mechanism-expand hidden aria-label="全屏演示内存迭代与停机时间">全屏演示</button>
   </div>
-  <p>调整传输带宽、脏页速率或停机目标，观察剩余内存何时达到切换条件，以及减少迭代会怎样改变停机阶段的工作量。</p>
+  <p>比较不同写脏速率下的重传轮次和停机时间。</p>
   <ol class="migration-static">
     <li class="migration-static-step"><strong>首次复制</strong><span>8192 MiB（8 GiB）内存，以 1000 MiB/s 传输需 8.192 秒；期间以 256 MiB/s 产生约 2097.152 MiB 待重传脏页。</span></li>
     <li class="migration-static-step"><strong>迭代重传</strong><span>继续重传，待传量约按 2097.152 → 536.871 → 137.439 → 35.184 MiB 下降；完成 4 轮运行中复制后，低于 100 MiB 的切换阈值。</span></li>
     <li class="migration-static-step"><strong>暂停并完成</strong><span>最终内存传输约需 35.184 毫秒，加上示例中的状态保存传输与恢复共 40 毫秒，模型停机时间约为 75.184 毫秒。</span></li>
   </ol>
   <div class="migration-interactive" data-migration-interactive hidden>
+    <div class="precopy-switch" role="group" aria-label="演示视图">
+      <button type="button" data-precopy-view="process" aria-pressed="true">迁移过程</button>
+      <button type="button" data-precopy-view="metrics" aria-pressed="false">收敛分析</button>
+      <button type="button" data-precopy-view="settings" aria-pressed="false">参数设置</button>
+    </div>
     <fieldset class="precopy-presets">
       <legend>示例场景</legend>
       <div class="precopy-preset-buttons">
@@ -229,8 +246,9 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
       </div>
       <p class="precopy-transfer-message" data-precopy-transfer-message role="status" aria-live="polite"></p>
       <div class="precopy-memory-legend"><span><i class="is-clean"></i>当前 / 同步</span><span><i class="is-dirty"></i>脏 / 旧副本</span><span><i class="is-empty"></i>未收到</span></div>
-      <p class="precopy-scene-note">A–L 将全部内存等分为 12 个区域，每个区域包含多个页面；着色比例表示需同步的数据占比，实际大小以下方参数和 MiB 数值为准。数据块到达后目的端更新副本，下方统计在每步完成后结算。</p>
+      <p class="precopy-scene-note">A–L 各占内存的 1/12，橙色面积表示待同步比例。</p>
     </div>
+    <div data-precopy-settings hidden>
     <div class="precopy-parameters">
       <label for="precopy-memory">初始内存<select id="precopy-memory" data-precopy-parameter="memoryMiB" aria-describedby="precopy-parameter-error"><option value="4096">4 GiB</option><option value="8192" selected>8 GiB</option><option value="16384">16 GiB</option></select></label>
       <div class="precopy-bandwidth-control">
@@ -243,7 +261,9 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
       <label for="precopy-dirty">去重脏页速率 <span>MiB/s</span><input id="precopy-dirty" type="number" inputmode="decimal" min="0" max="1048576" step="any" value="256" data-precopy-parameter="dirtyMiBps" aria-describedby="precopy-parameter-error"></label>
       <label for="precopy-target">目标停机时间 <span>ms</span><input id="precopy-target" type="number" inputmode="decimal" min="1" max="10000" step="any" value="100" data-precopy-parameter="downtimeMs" aria-describedby="precopy-parameter-error"></label>
     </div>
-    <div data-precopy-details>
+    <p class="migration-model-note">模型先完成首次复制，再按完整轮次评估切换：本轮耗时＝待传量 ÷ 有效带宽；下一轮脏页量＝min（初始内存，脏页速率 × 本轮耗时）。脏页速率按页面去重，同轮重复写入同一页只计一页。模型的一轮扫描可对应 QEMU 中多个 SECTION_PART。计算使用固定速率，不含压缩与并行通道；播放速度独立于模拟用时，估算结果仅适用于上述模型，QMP downtime 与业务中断时间需实际测量。</p>
+    </div>
+    <div data-precopy-details hidden>
       <figure class="precopy-chart">
         <svg viewBox="0 0 620 250" role="img" aria-labelledby="precopy-chart-title precopy-chart-description">
           <title id="precopy-chart-title">每轮结束后的待传内存量</title>
@@ -266,14 +286,14 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
       </div>
     </div>
   </div>
-  <p class="migration-model-note">模型先完成首次复制，再按完整轮次评估切换：本轮耗时＝待传量 ÷ 有效带宽；下一轮脏页量＝min（初始内存，脏页速率 × 本轮耗时）。脏页速率按页面去重，同轮重复写入同一页只计一页。模型的一轮扫描可对应 QEMU 中多个 SECTION_PART。计算使用固定速率，不含压缩与并行通道；播放速度独立于模拟用时，估算结果仅适用于上述模型，QMP downtime 与业务中断时间需实际测量。</p>
+
 </section>  <p>可以先保持内存量不变，只提高写脏速率，观察曲线从快速下降变为缓慢下降；再提高带宽，比较相同停机目标下需要的轮次。最后降低停机目标：阈值变小，通常需要多迭代，但链路和设备处理能力没有因此改变。这三组操作分别对应写入压力、传输能力和切换策略。</p>
   <p>增加迭代通常能减少暂停后的剩余工作，但也会延长迁移、消耗网络与主机资源。QEMU 根据预计暂停期间的工作量判断切换时机，剩余量达到阈值后即可进入完成阶段，无需等待脏页归零。</p>
 </section>
 
 <span id="evaluation" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="downtime" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">七、</span>从剩余量估算停机时间</h2>
+  <h2><span class="mechanism-heading-number">七、</span>停机时间估算</h2>
   <h3 id="downtime-part-1"><span class="mechanism-heading-number">1. </span>从时间目标换算剩余量阈值</h3>
   <p><code>migration_update_counters()</code>使用近期观测带宽，或配置的 <code>avail-switchover-bandwidth</code>，计算切换阈值。固定版本中的关键表达式为：</p>
   <pre><code>s-&gt;threshold_size = expected_bw_per_ms * migrate_downtime_limit();</code></pre>
@@ -293,7 +313,7 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
 </section>
 
 <section id="implementation" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">八、</span>源码：迭代与最终状态保存</h2>
+  <h2><span class="mechanism-heading-number">八、</span>状态迭代与保存的源码实现</h2>
   <p>迁移线程负责判断是否继续迭代，RAM 处理器负责维护待传集合，两者通过状态保存回调连接。初始化、迭代和最终保存的主要调用关系如下：</p>
   <pre><code>migration_thread
   qemu_savevm_state_setup
@@ -318,7 +338,7 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
 
 <span id="evolution" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="optimization" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">九、</span>并行、限速与收尾成本</h2>
+  <h2><span class="mechanism-heading-number">九、</span>并行传输、限速与停机开销</h2>
   <h3 id="optimization-part-1"><span class="mechanism-heading-number">1. </span>传输能力不足：并行化</h3>
   <p>当单一路径的页面处理或传输成为瓶颈时，MultiFD 使用多个工作线程和通道处理内存；QAPI 的 <code>multifd</code>能力自 QEMU 4.0 提供。它有机会提高有效 B，但会增加线程、缓冲区和同步开销；若已受网络总带宽或内存带宽限制，增加通道不会按比例提速。MultiFD 实现、能力版本</p>
   <p>多通道的任务分发和同步过程见<a href="qemu-multifd.html">《QEMU MultiFD 并行迁移》</a>。</p>
@@ -351,17 +371,16 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
   </ul>
 </section></div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#migration">热迁移</a><a href="../topics/migration/index.html">热迁移动态</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-14">2026-11-14</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=1b35da490c57" defer></script>
-<script src="../assets/mechanisms.js?v=1b35da490c57" defer></script></body>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
+<script src="../assets/mechanisms.js?v=d197a6661dce" defer></script></body>
 </html>

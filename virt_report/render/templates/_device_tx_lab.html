@@ -77,5 +77,5 @@
     <li><strong>发送：</strong>QEMU 消费队列，读取报文，经网络后端写入 TAP。</li>
     <li><strong>回收：</strong>e1000 按 RS 写回 DD；virtio-net 写入 used 项。驱动读取完成记录后回收本地缓冲区。</li>
   </ol>
-  <p class="device-tx-model-note">示例使用一个正常发送的报文、可写的 TAP 和允许的完成中断；e1000 描述符设置 EOP 与 RS，virtio-net 使用 split virtqueue。步骤拆分用于观察状态，播放速度不表示执行耗时。实际驱动常以批处理或轮询减少通知。</p>
+  <p class="device-tx-model-note">示例使用一个正常发送的报文、可写的 TAP 和允许的完成中断；e1000 描述符设置 EOP 与 RS，virtio-net 使用 split virtqueue。每一步对应一次队列状态变化。实际驱动常以批处理或轮询减少通知。</p>
 </section>

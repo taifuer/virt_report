@@ -7,16 +7,16 @@
   <title>GPU 命令执行：直通与共享虚拟化 - virt-report</title>
   <meta name="description" content="对照整卡直通、mdev、SR-IOV 及组合方案，区分门铃直映与 MMIO 捕获、GPU 数据访问和完成通知，配合实例关系与 libvirt XML 理解设备分配。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=9100f9cb4bd6">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=9100f9cb4bd6">
-<link rel="stylesheet" href="../assets/execution-demo.css?v=9100f9cb4bd6"><link rel="stylesheet" href="../assets/walkthrough.css?v=9100f9cb4bd6"><link rel="canonical" href="https://virt.taifua.com/mechanisms/gpu-execution.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/gpu-execution.html"><meta property="og:title" content="GPU 命令执行：直通与共享虚拟化 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="对照整卡直通、mdev、SR-IOV 及组合方案，区分门铃直映与 MMIO 捕获、GPU 数据访问和完成通知，配合实例关系与 libvirt XML 理解设备分配。"></head>
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=f80ddacfd106">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=f80ddacfd106">
+<link rel="stylesheet" href="../assets/execution-demo.css?v=f80ddacfd106"><link rel="stylesheet" href="../assets/walkthrough.css?v=f80ddacfd106"><link rel="canonical" href="https://virt.taifua.com/mechanisms/gpu-execution.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/gpu-execution.html"><meta property="og:title" content="GPU 命令执行：直通与共享虚拟化 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="对照整卡直通、mdev、SR-IOV 及组合方案，区分门铃直映与 MMIO 捕获、GPU 数据访问和完成通知，配合实例关系与 libvirt XML 理解设备分配。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -43,14 +55,14 @@
   </div></header>
   <main id="main"><div class="wrap"><article class="mechanism-article">
   <header class="mechanism-header">
-    <div class="mechanism-breadcrumb"><a href="../mechanisms.html">原理</a><span aria-hidden="true">/</span><a href="../mechanisms.html#device-virtualization">设备与 I/O 虚拟化</a></div>
+    <div class="mechanism-breadcrumb"><a href="../mechanisms.html">原理</a><span aria-hidden="true">/</span><a href="../mechanisms.html#gpu-virtualization">GPU 虚拟化</a></div>
     <h1>GPU 命令执行：直通与共享虚拟化</h1>
     <p class="mechanism-authorship">本文由 OpenAI Codex (GPT-6-Astra) 辅助编写。</p>
   </header>
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a></li><li><a href="#comparison">二、提交、数据与完成的边界</a></li><li><a href="#mapping">三、地址转换与宿主参与</a><ol><li><a href="#mapping-part-1">1. 直接映射的门铃与设备 DMA</a></li><li><a href="#mapping-part-2">2. GVT-g 的 BAR0 捕获与 BAR2 直映</a></li><li><a href="#mapping-part-3">3. 硬件退出与返回 QEMU</a></li></ol></li><li><a href="#sharing">四、PF、VF 与 mdev 的组合关系</a><ol><li><a href="#sharing-part-1">1. SR-IOV：保留 PF 管理，分配 VF</a></li><li><a href="#sharing-part-2">2. SR-IOV + mdev：VF 之上再建立实例</a></li></ol></li><li><a href="#walkthrough">五、逐步演示</a></li><li><a href="#configuration">六、libvirt XML 与部署前提</a><ol><li><a href="#configuration-part-1">1. 整卡直通：引用物理 PCI 功能</a></li><li><a href="#configuration-part-2">2. GVT-g：引用已创建的 mdev UUID</a></li><li><a href="#configuration-part-3">3. AMD SR-IOV：引用 VF 的 PCI 地址</a></li><li><a href="#configuration-part-4">4. NVIDIA 组合：按实例接口选择一种 XML</a></li></ol></li><li><a href="#summary">七、总结</a></li><li><a href="#sources">八、源码与相关内容</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a></li><li><a href="#comparison">二、命令提交、数据传输与完成通知</a></li><li><a href="#mapping">三、地址转换与宿主参与</a><ol><li><a href="#mapping-part-1">1. 直接映射的门铃与设备 DMA</a></li><li><a href="#mapping-part-2">2. GVT-g 的 BAR0 捕获与 BAR2 直映</a></li><li><a href="#mapping-part-3">3. 硬件退出与返回 QEMU</a></li></ol></li><li><a href="#sharing">四、PF、VF 与 mdev 的组合关系</a><ol><li><a href="#sharing-part-1">1. SR-IOV：PF 管理与 VF 分配</a></li><li><a href="#sharing-part-2">2. SR-IOV 与 mdev：基于 VF 的实例创建</a></li></ol></li><li><a href="#walkthrough">五、GPU 命令执行演示</a></li><li><a href="#configuration">六、libvirt XML 与部署前提</a><ol><li><a href="#configuration-part-1">1. 整卡直通：引用物理 PCI 功能</a></li><li><a href="#configuration-part-2">2. GVT-g：引用已创建的 mdev UUID</a></li><li><a href="#configuration-part-3">3. AMD SR-IOV：引用 VF 的 PCI 地址</a></li><li><a href="#configuration-part-4">4. NVIDIA 组合：按实例接口选择一种 XML</a></li></ol></li><li><a href="#summary">七、总结</a></li><li><a href="#sources">八、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose"><section id="preface" class="mechanism-section">
   <h2><span class="mechanism-heading-number">一、</span>序言</h2>
@@ -59,7 +71,7 @@
 <p class="mechanism-baselines">源码版本：QEMU 10.2.0、Linux 6.18。</p></section>
 
 <section id="comparison" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">二、</span>提交、数据与完成的边界</h2>
+  <h2><span class="mechanism-heading-number">二、</span>命令提交、数据传输与完成通知</h2>
   <p>提交、数据访问和完成通知各有自己的路径。以直通为例，客户机驱动写门铃提交命令，<a href="qemu-vfio-dma.html">宿主 IOMMU 限定 GPU 的 DMA 访问范围</a>，设备完成后通过<a href="interrupt-virtualization.html">虚拟中断</a>通知驱动。演示的源码视图列出驱动执行的函数，GPU 硬件执行则标注对应命令包。</p>
   <table aria-label="GPU 虚拟化方案对比">
     <thead><tr><th scope="col">演示方案</th><th scope="col">Guest 获得的设备</th><th scope="col">宿主职责</th><th scope="col">提交入口与适用范围</th></tr></thead>
@@ -107,16 +119,16 @@
 
 <section id="sharing" class="mechanism-section">
   <h2><span class="mechanism-heading-number">四、</span>PF、VF 与 mdev 的组合关系</h2>
-  <h3 id="sharing-part-1"><span class="mechanism-heading-number">1. </span>SR-IOV：保留 PF 管理，分配 VF</h3>
+  <h3 id="sharing-part-1"><span class="mechanism-heading-number">1. </span>SR-IOV：PF 管理与 VF 分配</h3>
   <p>PF 是物理功能，负责建立和管理 VF；每个 VF 有自己的 PCI 身份和寄存器空间。AMD 示例保留宿主 GIM 对 PF 的管理，将一个 VF 绑定 vfio-pci 并分配给 Guest。Guest AMDGPU 提交自己的作业，硬件按该 VF 获得的资源执行。允许直映的门铃无需逐笔交给 PF 驱动；资源分配、复位和管理通信仍有宿主参与。每个 VF 获得哪些引擎和显存资源，取决于具体 GPU 的分配方式。PCI SR-IOV 文档、AMD PF/VF 部署说明。</p>
-  <h3 id="sharing-part-2"><span class="mechanism-heading-number">2. </span>SR-IOV + mdev：VF 之上再建立实例</h3>
+  <h3 id="sharing-part-2"><span class="mechanism-heading-number">2. </span>SR-IOV 与 mdev：基于 VF 的实例创建</h3>
   <p>NVIDIA 的一类部署先启用 VF，再在 VF 的 <code>mdev_supported_types</code> 下创建实例，最后把实例 UUID 交给虚拟机。关系是 PF → VF → mdev UUID → VM；所引文档限定每个 VF 创建一个 mdev。VFIO 提供设备访问接口，SR-IOV 提供硬件功能，mdev 提供实例管理，三者可以组合。这里沿公开配置与完成接口展示，厂商内部命令格式、寄存器捕获范围和调度细节保留为未展开区域。NVIDIA 配置文档。</p>
   <p>同一文档还区分了厂商 VFIO 路径：某些宿主版本直接通过 VF 的 PCI 地址接入已配置的 vGPU，不再创建 mdev。两种部署各有对应的 XML；承载 vGPU 实例的 VF 已由该实例占用。另一类“混合使用”是多块 GPU 分别采用不同方案，或一个 VM 分配多个互不冲突的设备；是否支持仍需核对 IOMMU 分组、复位范围与厂商矩阵。</p>
   <p>virtio-gpu 使用另一套前后端协议，继续在<a href="virtio-gpu.html">渲染与编解码演示</a>中说明。以上对比集中于 Guest 使用厂商 GPU 驱动的路径。</p>
 </section>
 
 <section id="walkthrough" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">五、</span>逐步演示</h2>
+  <h2><span class="mechanism-heading-number">五、</span>GPU 命令执行演示</h2>
 <div class="execution-lab walkthrough-lab execution-lab--embedded" data-execution-lab="gpu-execution" data-walkthrough-lab aria-label="GPU 命令执行：直通与共享虚拟化">
   <script type="application/json" id="execution-demo-data"></script>
   <div data-execution-controls hidden>
@@ -169,14 +181,14 @@
         <div data-execution-structures class="execution-structures" hidden></div>
         <div data-execution-sequence hidden></div>
         <div data-execution-sources class="execution-source-path" hidden></div>
-        <p class="execution-key">实线：数据 · 虚线：通知 · 点线：控制切换 · 双色映射：地址转换。高亮表示本步操作后的状态，动画不表示真实耗时。</p>
+        <p class="execution-key">实线：数据 · 虚线：通知 · 点线：控制切换 · 双色映射：地址转换。高亮表示本步操作后的状态。</p>
       </div>
     </div>
     <details class="walkthrough-configuration"><summary>当前场景配置与源码版本</summary><ul data-execution-assumptions></ul><p class="mechanism-baselines">源码版本：QEMU 10.2.0、Linux 6.18。</p></details>
     <p class="sr-only" role="status" aria-live="polite" data-execution-status></p>
   </div>
   <div class="execution-fallback" data-execution-fallback>
-    <p>以下列出各场景的处理路径。启用 JavaScript 后可逐步观察结构与状态变化；演示顺序不表示独立执行上下文必须互相等待。</p>
+    <p>以下列出各场景的处理路径。启用 JavaScript 后可逐步观察结构与状态变化；不同执行上下文可并行推进。</p>
     <details open>
       <summary>上传 · Guest RAM → VRAM</summary>
       <p>跟踪作业 G1：应用提交一条 4 KiB SDMA 复制命令，从 Guest RAM / GTT 搬运到 GPU VRAM，等待 fence 后再使用结果。</p>
@@ -185,17 +197,17 @@
 初始化：将允许映射的 BAR 区域暴露给 Guest · 初始化：建立 Guest 后备页的设备 DMA 映射 · Guest：解析 CS、BO 与 VM 依赖</li><li><strong>提交命令与对象</strong> · Guest 内核 · amdgpu_cs_ioctl<p>驱动读取 CS chunks，核验 BO、上下文、VM 更新和依赖。 数据 BO 不会随 ioctl 被整体复制到 QEMU。CS 的 IB 指向 DMA 可访问的命令缓冲区；本例参数合法、BO 已驻留。</p>
 Guest：解析 CS、BO 与 VM 依赖 · Guest：提交前 GPU VM 更新与依赖检查</li><li><strong>作业进入调度队列</strong> · Guest 内核 · amdgpu_cs_submit<p>G1 被交给 DRM 调度器，建立供用户态等待的完成关系。 提交和执行是异步的。本例中 ioctl 先返回，GPU 随后执行。</p>
 Guest：把作业交给 DRM 调度器</li><li><strong>提交调用返回</strong> · Guest 用户态<p>应用取得提交句柄，随后可用对应的完成对象等待 GPU。 本演示随后等待该句柄关联的 fence；不把 ioctl 返回和硬件完成合并成一步。</p>
-Guest：解析 CS、BO 与 VM 依赖 · Guest：等待 CS fence，返回完成状态</li><li><strong>调度并写入 ring</strong> · Guest 内核 · DRM 调度回调<p>依赖满足后，驱动把 IB 执行命令及 fence/TRAP 序列写入 SDMA ring。 amdgpu_ib_schedule 组织 VM 刷新、IB 和 fence。软件写入 fence 命令不等于 GPU 已把完成序号写回。 本例 ring 与 IB1 位于 Guest RAM 的 GTT 后备页；CPU 写命令内存与随后写 doorbell 是两个动作。</p>
+Guest：解析 CS、BO 与 VM 依赖 · Guest：等待 CS fence，返回完成状态</li><li><strong>调度并写入 ring</strong> · Guest 内核 · DRM 调度回调<p>依赖满足后，驱动把 IB 执行命令及 fence/TRAP 序列写入 SDMA ring。 amdgpu_ib_schedule 组织 VM 刷新、IB 和 fence。GPU 执行 fence 命令后才会写回完成序号。 本例 ring 与 IB1 位于 Guest RAM 的 GTT 后备页；CPU 写命令内存与随后写 doorbell 是两个动作。</p>
 Guest：依赖满足后的调度回调 · Guest：组织 IB、VM 刷新与 fence · Guest：在 SDMA ring 中写入 IB 命令 · Guest：建立 ring fence · Guest：顺序发出 FENCE 与 TRAP 包 · Guest 初始化：在 GTT 系统内存分配 SDMA ring</li><li><strong>发布 ring 并通知 GPU</strong> · Guest 内核 → 物理 GPU<p>Guest AMDGPU 执行 ring commit 并写 WDOORBELL64。CPU 经已建立的 EPT 映射写物理 doorbell BAR，GPU 得知新的 ring 写指针。 命令在 ring / IB 内存中，门铃只发布写指针，不携带 4 KiB 载荷。这次 BAR 写既不调用宿主 amdgpu，也不逐请求进入 VFIO 驱动或以 KVM_EXIT_MMIO 返回 QEMU；VFIO、KVM 和 QEMU 已在初始化建立访问、隔离与路由。其他需捕获的 region 仍可走模拟路径。</p>
 Guest：提交 ring 的写指针 · Guest：WDOORBELL64 通知 SDMA · 初始化：将允许映射的 BAR 区域暴露给 Guest</li><li><strong>SDMA 获取 IB1</strong> · 物理 GPU · SDMA<p>GPU 读取 ring 和 IB1，解析源、目标 GPU VA 与 4096 B 长度。 GPU VA 可以映射到本地 VRAM 或系统内存。本地 VRAM 访问留在 GPU 内部；系统内存 DMA 经过 PCIe 和宿主 IOMMU。SDMA 通过 GPU 页表 / GTT 及预建的宿主 IOMMU 映射读取系统内存，VFIO 负责事先建立设备访问条件。</p>
 Guest：在 SDMA ring 中写入 IB 命令 · 硬件包格式：参考驱动中的内核副本生成器</li><li><strong>读取系统内存</strong> · 物理 GPU · SDMA<p>SDMA 从 Guest RAM / GTT 取得 G1 的源数据。 此帧表示该次传输正在进行；目标尚未被标记为可供应用使用，fence 42 仍未完成。</p>
 硬件包格式：参考驱动中的内核副本生成器</li><li><strong>目标显存已写入</strong> · 物理 GPU · SDMA<p>本次复制的数据已到达 GPU VRAM。 数据移动完成和软件观察到 fence 是两个阶段。应用必须遵守完成与映射同步约定，此时不应提前复用仍受作业保护的缓冲区。</p>
 硬件包格式：参考驱动中的内核副本生成器 · 硬件包格式：驱动中的写回与通知字段定义</li><li><strong>写回 fence 序号</strong> · 物理 GPU → Guest RAM<p>按 ring 顺序执行 FENCE，将完成序号从 41 更新为 42。 FENCE 与后面的 TRAP 是不同包：写回提供完成证据，通知只促使软件尽快检查；这里没有 virtio used ring。</p>
 硬件包格式：驱动中的写回与通知字段定义</li><li><strong>发出物理完成通知</strong> · GPU → 宿主 VFIO<p>SDMA TRAP 产生设备中断，宿主 VFIO MSI handler 触发绑定的 eventfd。 本例采用普通 MSI/eventfd 路径，不是硬件 posted interrupt。通知不携带 4 KiB 数据；QEMU 已预先建立路由但不在这次中断处理链中。</p>
-硬件包格式：驱动中的写回与通知字段定义 · 宿主：物理 MSI/MSI-X 触发 eventfd</li><li><strong>KVM 记录待处理中断</strong> · Host VFIO → KVM<p>物理 MSI 触发的 eventfd 唤起 KVM irqfd，按缓存路由将向量递送目标 vLAPIC。 这一步建立 pending，不等于 Guest 已执行中断处理。IOMMU 的 DMA 映射和 KVM 的虚拟中断递送是不同职责；QEMU 无需为本次通知逐条转发。</p>
+硬件包格式：驱动中的写回与通知字段定义 · 宿主：物理 MSI/MSI-X 触发 eventfd</li><li><strong>KVM 记录待处理中断</strong> · Host VFIO → KVM<p>物理 MSI 触发的 eventfd 唤起 KVM irqfd，按缓存路由将向量递送目标 vLAPIC。 中断进入 pending 状态，等待客户机响应。IOMMU 的 DMA 映射和 KVM 的虚拟中断递送是不同职责；QEMU 无需为本次通知逐条转发。</p>
 宿主：eventfd 到 KVM 的缓存中断路由 · KVM：按 irqfd 路由递送 MSI · KVM：向量记入目标 vLAPIC</li><li><strong>注入中断并进入 Guest handler</strong> · 宿主 KVM → Guest 内核<p>目标 vCPU 检查可注入条件，VMX 准备外部中断信息并成功 VM-entry，Guest AMDGPU handler 随后处理 SDMA trap。 普通软件递送路径分为 eventfd、vLAPIC pending、实际注入与 Guest 处理；irqfd 被唤起后，KVM 继续处理注入。本例已满足接受条件，未启用 posted interrupt。完整 IRR/ISR/EOI 细节见中断演示。</p>
 KVM：目标 vCPU 检查可注入事件 · KVM：准备 VM-entry 中断信息 · KVM：进入 Guest 并递送中断 · Guest：AMDGPU 中断入口 · Guest：SDMA trap 分派</li><li><strong>Guest 确认完成</strong> · Guest 内核 · amdgpu_fence_process<p>驱动读取写回序号 42，signal 对应硬件 fence，作业完成关系随之推进。 硬件写回在前，Guest 软件确认在后。软件轮询也可观察完成；本场景选择中断驱动的检查路径。</p>
-Guest：读取写回序号并 signal fence · Guest：等待 CS fence，返回完成状态</li><li><strong>等待完成并使用结果</strong> · Guest 内核 → 用户态<p>wait 返回成功且 status=0，应用在相应的映射同步约定下使用复制结果。 wait 的 ioctl 返回 0 仅表示调用成功，还必须看 out.status：本例为 0，表示不再忙；超时路径不在本次演示中。GPU 作业完成不等于显示器已呈现。</p>
+Guest：读取写回序号并 signal fence · Guest：等待 CS fence，返回完成状态</li><li><strong>等待完成并使用结果</strong> · Guest 内核 → 用户态<p>wait 返回成功且 status=0，应用在相应的映射同步约定下使用复制结果。 wait 的 ioctl 返回 0 仅表示调用成功，还必须看 out.status：本例为 0，表示不再忙；超时路径不在本次演示中。作业完成和显示器的扫描输出由不同事件标记。</p>
 Guest：等待 CS fence，返回完成状态</li></ol>
     </details>
     <details>
@@ -206,17 +218,17 @@ Guest：等待 CS fence，返回完成状态</li></ol>
 初始化：将允许映射的 BAR 区域暴露给 Guest · 初始化：建立 Guest 后备页的设备 DMA 映射 · Guest：解析 CS、BO 与 VM 依赖</li><li><strong>提交命令与对象</strong> · Guest 内核 · amdgpu_cs_ioctl<p>驱动读取 CS chunks，核验 BO、上下文、VM 更新和依赖。 数据 BO 不会随 ioctl 被整体复制到 QEMU。CS 的 IB 指向 DMA 可访问的命令缓冲区；本例参数合法、BO 已驻留。</p>
 Guest：解析 CS、BO 与 VM 依赖 · Guest：提交前 GPU VM 更新与依赖检查</li><li><strong>作业进入调度队列</strong> · Guest 内核 · amdgpu_cs_submit<p>G1 被交给 DRM 调度器，建立供用户态等待的完成关系。 提交和执行是异步的。本例中 ioctl 先返回，GPU 随后执行。</p>
 Guest：把作业交给 DRM 调度器</li><li><strong>提交调用返回</strong> · Guest 用户态<p>应用取得提交句柄，随后可用对应的完成对象等待 GPU。 本演示随后等待该句柄关联的 fence；不把 ioctl 返回和硬件完成合并成一步。</p>
-Guest：解析 CS、BO 与 VM 依赖 · Guest：等待 CS fence，返回完成状态</li><li><strong>调度并写入 ring</strong> · Guest 内核 · DRM 调度回调<p>依赖满足后，驱动把 IB 执行命令及 fence/TRAP 序列写入 SDMA ring。 amdgpu_ib_schedule 组织 VM 刷新、IB 和 fence。软件写入 fence 命令不等于 GPU 已把完成序号写回。 本例 ring 与 IB1 位于 Guest RAM 的 GTT 后备页；CPU 写命令内存与随后写 doorbell 是两个动作。</p>
+Guest：解析 CS、BO 与 VM 依赖 · Guest：等待 CS fence，返回完成状态</li><li><strong>调度并写入 ring</strong> · Guest 内核 · DRM 调度回调<p>依赖满足后，驱动把 IB 执行命令及 fence/TRAP 序列写入 SDMA ring。 amdgpu_ib_schedule 组织 VM 刷新、IB 和 fence。GPU 执行 fence 命令后才会写回完成序号。 本例 ring 与 IB1 位于 Guest RAM 的 GTT 后备页；CPU 写命令内存与随后写 doorbell 是两个动作。</p>
 Guest：依赖满足后的调度回调 · Guest：组织 IB、VM 刷新与 fence · Guest：在 SDMA ring 中写入 IB 命令 · Guest：建立 ring fence · Guest：顺序发出 FENCE 与 TRAP 包 · Guest 初始化：在 GTT 系统内存分配 SDMA ring</li><li><strong>发布 ring 并通知 GPU</strong> · Guest 内核 → 物理 GPU<p>Guest AMDGPU 执行 ring commit 并写 WDOORBELL64。CPU 经已建立的 EPT 映射写物理 doorbell BAR，GPU 得知新的 ring 写指针。 命令在 ring / IB 内存中，门铃只发布写指针，不携带 4 KiB 载荷。这次 BAR 写既不调用宿主 amdgpu，也不逐请求进入 VFIO 驱动或以 KVM_EXIT_MMIO 返回 QEMU；VFIO、KVM 和 QEMU 已在初始化建立访问、隔离与路由。其他需捕获的 region 仍可走模拟路径。</p>
 Guest：提交 ring 的写指针 · Guest：WDOORBELL64 通知 SDMA · 初始化：将允许映射的 BAR 区域暴露给 Guest</li><li><strong>SDMA 获取 IB1</strong> · 物理 GPU · SDMA<p>GPU 读取 ring 和 IB1，解析源、目标 GPU VA 与 4096 B 长度。 GPU VA 可以映射到本地 VRAM 或系统内存。本地 VRAM 访问留在 GPU 内部；系统内存 DMA 经过 PCIe 和宿主 IOMMU。SDMA 通过 GPU 页表 / GTT 及预建的宿主 IOMMU 映射读取系统内存，VFIO 负责事先建立设备访问条件。</p>
 Guest：在 SDMA ring 中写入 IB 命令 · 硬件包格式：参考驱动中的内核副本生成器</li><li><strong>读取源显存</strong> · 物理 GPU · SDMA<p>SDMA 从 GPU VRAM 取得 G1 的源数据。 此帧表示该次传输正在进行；目标尚未被标记为可供应用使用，fence 42 仍未完成。</p>
 硬件包格式：参考驱动中的内核副本生成器</li><li><strong>目标系统内存已写入</strong> · 物理 GPU · SDMA<p>本次复制的数据已到达 Guest RAM / GTT。 数据移动完成和软件观察到 fence 是两个阶段。应用必须遵守完成与映射同步约定，此时不应提前复用仍受作业保护的缓冲区。</p>
 硬件包格式：参考驱动中的内核副本生成器 · 硬件包格式：驱动中的写回与通知字段定义</li><li><strong>写回 fence 序号</strong> · 物理 GPU → Guest RAM<p>按 ring 顺序执行 FENCE，将完成序号从 41 更新为 42。 FENCE 与后面的 TRAP 是不同包：写回提供完成证据，通知只促使软件尽快检查；这里没有 virtio used ring。</p>
 硬件包格式：驱动中的写回与通知字段定义</li><li><strong>发出物理完成通知</strong> · GPU → 宿主 VFIO<p>SDMA TRAP 产生设备中断，宿主 VFIO MSI handler 触发绑定的 eventfd。 本例采用普通 MSI/eventfd 路径，不是硬件 posted interrupt。通知不携带 4 KiB 数据；QEMU 已预先建立路由但不在这次中断处理链中。</p>
-硬件包格式：驱动中的写回与通知字段定义 · 宿主：物理 MSI/MSI-X 触发 eventfd</li><li><strong>KVM 记录待处理中断</strong> · Host VFIO → KVM<p>物理 MSI 触发的 eventfd 唤起 KVM irqfd，按缓存路由将向量递送目标 vLAPIC。 这一步建立 pending，不等于 Guest 已执行中断处理。IOMMU 的 DMA 映射和 KVM 的虚拟中断递送是不同职责；QEMU 无需为本次通知逐条转发。</p>
+硬件包格式：驱动中的写回与通知字段定义 · 宿主：物理 MSI/MSI-X 触发 eventfd</li><li><strong>KVM 记录待处理中断</strong> · Host VFIO → KVM<p>物理 MSI 触发的 eventfd 唤起 KVM irqfd，按缓存路由将向量递送目标 vLAPIC。 中断进入 pending 状态，等待客户机响应。IOMMU 的 DMA 映射和 KVM 的虚拟中断递送是不同职责；QEMU 无需为本次通知逐条转发。</p>
 宿主：eventfd 到 KVM 的缓存中断路由 · KVM：按 irqfd 路由递送 MSI · KVM：向量记入目标 vLAPIC</li><li><strong>注入中断并进入 Guest handler</strong> · 宿主 KVM → Guest 内核<p>目标 vCPU 检查可注入条件，VMX 准备外部中断信息并成功 VM-entry，Guest AMDGPU handler 随后处理 SDMA trap。 普通软件递送路径分为 eventfd、vLAPIC pending、实际注入与 Guest 处理；irqfd 被唤起后，KVM 继续处理注入。本例已满足接受条件，未启用 posted interrupt。完整 IRR/ISR/EOI 细节见中断演示。</p>
 KVM：目标 vCPU 检查可注入事件 · KVM：准备 VM-entry 中断信息 · KVM：进入 Guest 并递送中断 · Guest：AMDGPU 中断入口 · Guest：SDMA trap 分派</li><li><strong>Guest 确认完成</strong> · Guest 内核 · amdgpu_fence_process<p>驱动读取写回序号 42，signal 对应硬件 fence，作业完成关系随之推进。 硬件写回在前，Guest 软件确认在后。软件轮询也可观察完成；本场景选择中断驱动的检查路径。</p>
-Guest：读取写回序号并 signal fence · Guest：等待 CS fence，返回完成状态</li><li><strong>等待完成并使用结果</strong> · Guest 内核 → 用户态<p>wait 返回成功且 status=0，应用在相应的映射同步约定下使用复制结果。 wait 的 ioctl 返回 0 仅表示调用成功，还必须看 out.status：本例为 0，表示不再忙；超时路径不在本次演示中。GPU 作业完成不等于显示器已呈现。</p>
+Guest：读取写回序号并 signal fence · Guest：等待 CS fence，返回完成状态</li><li><strong>等待完成并使用结果</strong> · Guest 内核 → 用户态<p>wait 返回成功且 status=0，应用在相应的映射同步约定下使用复制结果。 wait 的 ioctl 返回 0 仅表示调用成功，还必须看 out.status：本例为 0，表示不再忙；超时路径不在本次演示中。作业完成和显示器的扫描输出由不同事件标记。</p>
 Guest：等待 CS fence，返回完成状态</li></ol>
     </details>
     <details>
@@ -249,17 +261,17 @@ Guest：等待 GEM 对象的请求完成</li></ol>
 初始化：将允许映射的 BAR 区域暴露给 Guest · 初始化：建立 Guest 后备页的设备 DMA 映射 · Guest：解析 CS、BO 与 VM 依赖 · AMD GPU Operator 1.5.1：GIM 管理 PF，vfio-pci 分配 VF · PCI SR-IOV：PF 与 VF 的设备关系</li><li><strong>提交命令与对象</strong> · Guest 内核 · amdgpu_cs_ioctl<p>驱动读取 CS chunks，核验 BO、上下文、VM 更新和依赖。 数据 BO 不会随 ioctl 被整体复制到 QEMU。CS 的 IB 指向 DMA 可访问的命令缓冲区；本例参数合法、BO 已驻留。</p>
 Guest：解析 CS、BO 与 VM 依赖 · Guest：提交前 GPU VM 更新与依赖检查</li><li><strong>作业进入调度队列</strong> · Guest 内核 · amdgpu_cs_submit<p>G1 被交给 DRM 调度器，建立供用户态等待的完成关系。 提交和执行是异步的。本例中 ioctl 先返回，GPU 随后执行。</p>
 Guest：把作业交给 DRM 调度器</li><li><strong>提交调用返回</strong> · Guest 用户态<p>应用取得提交句柄，随后可用对应的完成对象等待 GPU。 本演示随后等待该句柄关联的 fence；不把 ioctl 返回和硬件完成合并成一步。</p>
-Guest：解析 CS、BO 与 VM 依赖 · Guest：等待 CS fence，返回完成状态</li><li><strong>调度并写入 ring</strong> · Guest 内核 · DRM 调度回调<p>依赖满足后，驱动把 IB 执行命令及 fence/TRAP 序列写入 SDMA ring。 amdgpu_ib_schedule 组织 VM 刷新、IB 和 fence。软件写入 fence 命令不等于 GPU 已把完成序号写回。 本例 ring 与 IB1 位于 Guest RAM 的 GTT 后备页；CPU 写命令内存与随后写 doorbell 是两个动作。</p>
+Guest：解析 CS、BO 与 VM 依赖 · Guest：等待 CS fence，返回完成状态</li><li><strong>调度并写入 ring</strong> · Guest 内核 · DRM 调度回调<p>依赖满足后，驱动把 IB 执行命令及 fence/TRAP 序列写入 SDMA ring。 amdgpu_ib_schedule 组织 VM 刷新、IB 和 fence。GPU 执行 fence 命令后才会写回完成序号。 本例 ring 与 IB1 位于 Guest RAM 的 GTT 后备页；CPU 写命令内存与随后写 doorbell 是两个动作。</p>
 Guest：依赖满足后的调度回调 · Guest：组织 IB、VM 刷新与 fence · Guest VF：组织 SDMA IB · Guest：建立 ring fence · Guest VF：组织 fence 与 trap 包 · Guest 初始化：在 GTT 系统内存分配 SDMA ring</li><li><strong>发布 ring 并通知 GPU</strong> · Guest 内核 → 物理 GPU<p>Guest AMDGPU 发布 ring 写指针，经已经建立的 EPT 映射写入 VF 的 doorbell BAR，通知该 VF 的提交单元。 本例开启 use_doorbell 且区域可直映，写入不逐请求进入 VFIO、PF 的 GIM 或 QEMU。门铃不携带 4 KiB 数据；PF/VF 管理通信与需捕获的寄存器另有处理路径。</p>
 Guest：提交 ring 的写指针 · Guest VF：SDMA 4.4.2 发布写指针 · 初始化：将允许映射的 BAR 区域暴露给 Guest</li><li><strong>SDMA 获取 IB1</strong> · 物理 GPU · SDMA<p>本 VF 获得执行资源后，SDMA 按已发布的写指针获取 ring 与 IB1。 GPU 访问本 Guest 的系统内存受预建 IOMMU 映射约束；这里只展示成功执行，其他 VF 的资源调度和固件内部细节不展开。</p>
 Guest VF：组织 SDMA IB · 硬件包格式：SDMA 4.4.2 复制包生成器</li><li><strong>读取系统内存</strong> · 物理 GPU · SDMA<p>SDMA 从 Guest RAM / GTT 取得 G1 的源数据。 此帧表示该次传输正在进行；目标尚未被标记为可供应用使用，fence 42 仍未完成。</p>
 硬件包格式：SDMA 4.4.2 复制包生成器</li><li><strong>目标显存已写入</strong> · 物理 GPU · SDMA<p>本次复制的数据已到达 GPU VRAM。 数据移动完成和软件观察到 fence 是两个阶段。应用必须遵守完成与映射同步约定，此时不应提前复用仍受作业保护的缓冲区。</p>
 硬件包格式：SDMA 4.4.2 复制包生成器 · 硬件包格式：SDMA 4.4.2 fence 与完成通知</li><li><strong>写回 fence 序号</strong> · 物理 GPU → Guest RAM<p>按 ring 顺序执行 FENCE，将完成序号从 41 更新为 42。 FENCE 与后面的 TRAP 是不同包：写回提供完成证据，通知只促使软件尽快检查；这里没有 virtio used ring。</p>
 硬件包格式：SDMA 4.4.2 fence 与完成通知</li><li><strong>发出物理完成通知</strong> · GPU → 宿主 VFIO<p>SDMA TRAP 产生设备中断，宿主 VFIO MSI handler 触发绑定的 eventfd。 本例采用普通 MSI/eventfd 路径，不是硬件 posted interrupt。通知不携带 4 KiB 数据；QEMU 已预先建立路由但不在这次中断处理链中。</p>
-硬件包格式：SDMA 4.4.2 fence 与完成通知 · 宿主：物理 MSI/MSI-X 触发 eventfd</li><li><strong>KVM 记录待处理中断</strong> · Host VFIO → KVM<p>VF MSI/MSI-X 触发的 eventfd 唤起 KVM irqfd，按缓存路由将向量递送目标 vLAPIC。 这一步建立 pending，不等于 Guest 已执行中断处理。IOMMU 的 DMA 映射和 KVM 的虚拟中断递送是不同职责；QEMU 无需为本次通知逐条转发。</p>
+硬件包格式：SDMA 4.4.2 fence 与完成通知 · 宿主：物理 MSI/MSI-X 触发 eventfd</li><li><strong>KVM 记录待处理中断</strong> · Host VFIO → KVM<p>VF MSI/MSI-X 触发的 eventfd 唤起 KVM irqfd，按缓存路由将向量递送目标 vLAPIC。 中断进入 pending 状态，等待客户机响应。IOMMU 的 DMA 映射和 KVM 的虚拟中断递送是不同职责；QEMU 无需为本次通知逐条转发。</p>
 宿主：eventfd 到 KVM 的缓存中断路由 · KVM：按 irqfd 路由递送 MSI · KVM：向量记入目标 vLAPIC</li><li><strong>注入中断并进入 Guest handler</strong> · 宿主 KVM → Guest 内核<p>目标 vCPU 检查可注入条件，VMX 准备外部中断信息并成功 VM-entry，Guest AMDGPU handler 随后处理 SDMA trap。 普通软件递送路径分为 eventfd、vLAPIC pending、实际注入与 Guest 处理；irqfd 被唤起后，KVM 继续处理注入。本例已满足接受条件，未启用 posted interrupt。完整 IRR/ISR/EOI 细节见中断演示。</p>
 KVM：目标 vCPU 检查可注入事件 · KVM：准备 VM-entry 中断信息 · KVM：进入 Guest 并递送中断 · Guest：AMDGPU 中断入口 · Guest VF：SDMA 完成中断</li><li><strong>Guest 确认完成</strong> · Guest 内核 · amdgpu_fence_process<p>驱动读取写回序号 42，signal 对应硬件 fence，作业完成关系随之推进。 硬件写回在前，Guest 软件确认在后。软件轮询也可观察完成；本场景选择中断驱动的检查路径。</p>
-Guest：读取写回序号并 signal fence · Guest：等待 CS fence，返回完成状态</li><li><strong>等待完成并使用结果</strong> · Guest 内核 → 用户态<p>wait 返回成功且 status=0，应用在相应的映射同步约定下使用复制结果。 wait 的 ioctl 返回 0 仅表示调用成功，还必须看 out.status：本例为 0，表示不再忙；超时路径不在本次演示中。GPU 作业完成不等于显示器已呈现。</p>
+Guest：读取写回序号并 signal fence · Guest：等待 CS fence，返回完成状态</li><li><strong>等待完成并使用结果</strong> · Guest 内核 → 用户态<p>wait 返回成功且 status=0，应用在相应的映射同步约定下使用复制结果。 wait 的 ioctl 返回 0 仅表示调用成功，还必须看 out.status：本例为 0，表示不再忙；超时路径不在本次演示中。作业完成和显示器的扫描输出由不同事件标记。</p>
 Guest：等待 CS fence，返回完成状态</li></ol>
     </details>
     <details>
@@ -329,7 +341,7 @@ CUDA event：记录与等待同一 stream 的完成</li></ol>
 </section>
 
 <section id="sources" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">八、</span>源码与相关内容</h2>
+  <h2><span class="mechanism-heading-number">八、</span>参考资料</h2>
   <ul>
     <li><a href="https://github.com/torvalds/linux/blob/7d0a66e4bb9081d75c82ec4957c50034cb0ea449/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c#L1414">Linux AMDGPU：提交用户态命令缓冲区</a></li>
     <li><a href="https://github.com/torvalds/linux/blob/7d0a66e4bb9081d75c82ec4957c50034cb0ea449/drivers/gpu/drm/amd/amdgpu/amdgpu_job.c#L379">Linux DRM：调度 GPU 作业</a></li>
@@ -346,19 +358,18 @@ CUDA event：记录与等待同一 stream 的完成</li></ol>
   </ul>
 </section></div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#device-virtualization">设备与 I/O 虚拟化</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-24">2026-11-24</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=9100f9cb4bd6" defer></script>
-<template id="mechanism-lab-assets"><script data-lab-name="lab-gpu-execution-9cba88dc82c81c68.js" src="../assets/lab-gpu-execution-9cba88dc82c81c68.js"></script><script data-lab-name="walkthrough-fullscreen.js" src="../assets/walkthrough-fullscreen.js?v=9100f9cb4bd6"></script><script data-lab-name="walkthrough-routing.js" src="../assets/walkthrough-routing.js?v=9100f9cb4bd6"></script><script data-lab-name="walkthrough-components.js" src="../assets/walkthrough-components.js?v=9100f9cb4bd6"></script><script data-lab-name="walkthrough-events.js" src="../assets/walkthrough-events.js?v=9100f9cb4bd6"></script><script data-lab-name="execution-model.js" src="../assets/execution-model.js?v=9100f9cb4bd6"></script><script data-lab-name="execution-demo.js" src="../assets/execution-demo.js?v=9100f9cb4bd6"></script></template>
-<script src="../assets/mechanism-labs.js?v=9100f9cb4bd6" data-lab-loader data-asset-root="../assets/" data-asset-version="9100f9cb4bd6" defer></script>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=f80ddacfd106" defer></script>
+<template id="mechanism-lab-assets"><script data-lab-name="lab-gpu-execution-f69d4125959550d6.js" src="../assets/lab-gpu-execution-f69d4125959550d6.js"></script><script data-lab-name="walkthrough-fullscreen.js" src="../assets/walkthrough-fullscreen.js?v=f80ddacfd106"></script><script data-lab-name="walkthrough-routing.js" src="../assets/walkthrough-routing.js?v=f80ddacfd106"></script><script data-lab-name="walkthrough-components.js" src="../assets/walkthrough-components.js?v=f80ddacfd106"></script><script data-lab-name="walkthrough-events.js" src="../assets/walkthrough-events.js?v=f80ddacfd106"></script><script data-lab-name="execution-model.js" src="../assets/execution-model.js?v=f80ddacfd106"></script><script data-lab-name="execution-demo.js" src="../assets/execution-demo.js?v=f80ddacfd106"></script></template>
+<script src="../assets/mechanism-labs.js?v=f80ddacfd106" data-lab-loader data-asset-root="../assets/" data-asset-version="f80ddacfd106" defer></script>
 </body>
 </html>

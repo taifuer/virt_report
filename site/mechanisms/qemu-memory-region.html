@@ -7,16 +7,16 @@
   <title>QEMU 内存初始化与地址空间管理 - virt-report</title>
   <meta name="description" content="以 Q35 的 8 GiB RAM 为例，分析宿主后备分配、高低端内存布局、FlatView 与 KVM 注册，再用交互演示解释别名和区域覆盖。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/memory-map.css?v=1b35da490c57"><link rel="canonical" href="https://virt.taifua.com/mechanisms/qemu-memory-region.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/qemu-memory-region.html"><meta property="og:title" content="QEMU 内存初始化与地址空间管理 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="以 Q35 的 8 GiB RAM 为例，分析宿主后备分配、高低端内存布局、FlatView 与 KVM 注册，再用交互演示解释别名和区域覆盖。"></head>
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/memory-map.css?v=d197a6661dce"><link rel="canonical" href="https://virt.taifua.com/mechanisms/qemu-memory-region.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/qemu-memory-region.html"><meta property="og:title" content="QEMU 内存初始化与地址空间管理 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="以 Q35 的 8 GiB RAM 为例，分析宿主后备分配、高低端内存布局、FlatView 与 KVM 注册，再用交互演示解释别名和区域覆盖。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -50,7 +62,7 @@
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#history">从分散更新到统一的地址空间视图</a></li></ol></li><li><a href="#backing">二、创建 RAM 后端与宿主映射</a><ol><li><a href="#backing-part-1">1. 默认后端的创建</a></li><li><a href="#backing-part-2">2. 地址映射与物理页分配</a></li></ol></li><li><a href="#layout">三、Q35 的低端 RAM、高端 RAM 与设备窗口</a></li><li><a href="#structures">四、区域、地址空间与平坦视图</a></li><li><a href="#flatten">五、生成 FlatView、注册 KVM 与访问高端 RAM</a><ol><li><a href="#flatten-part-1">1. 把区域树展开为可见区间</a></li><li><a href="#flatten-part-2">2. 将 GPA 与宿主地址登记到 KVM</a></li><li><a href="#flatten-part-3">3. 沿 GPA 0x100001000 找到同一份 RAM</a></li></ol></li><li><a href="#mmio">六、MMIO 的宽度与访问条件</a></li><li><a href="#topology">七、局部映射示例：别名、覆盖与空洞</a></li><li><a href="#lookup">八、交互演示：窗口开关与地址解析</a></li><li><a href="#updates">九、布局更新与 KVM 内存槽</a><ol><li><a href="#updates-part-1">1. 事务提交与新视图发布</a></li><li><a href="#updates-part-2">2. 覆盖变化时同步 KVM 内存槽</a></li><li><a href="#updates-part-3">3. 等待旧视图的读者退出</a></li></ol></li><li><a href="#evolution">十、地址视图的更新成本与观察</a></li><li><a href="#summary">十一、总结</a></li><li><a href="#sources">十二、参考资料</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#history">从分散更新到统一的地址空间视图</a></li></ol></li><li><a href="#backing">二、创建 RAM 后端与宿主映射</a><ol><li><a href="#backing-part-1">1. 默认后端的创建</a></li><li><a href="#backing-part-2">2. 地址映射与物理页分配</a></li></ol></li><li><a href="#layout">三、Q35 的低端 RAM、高端 RAM 与设备窗口</a></li><li><a href="#structures">四、区域、地址空间与平坦视图</a></li><li><a href="#flatten">五、FlatView 生成与内存槽注册</a><ol><li><a href="#flatten-part-1">1. 把区域树展开为可见区间</a></li><li><a href="#flatten-part-2">2. 将 GPA 与宿主地址登记到 KVM</a></li><li><a href="#flatten-part-3">3. GPA 0x100001000 的地址解析</a></li></ol></li><li><a href="#mmio">六、MMIO 的宽度与访问条件</a></li><li><a href="#topology">七、内存别名、覆盖与地址空洞</a></li><li><a href="#lookup">八、内存窗口与地址解析演示</a></li><li><a href="#updates">九、布局更新与 KVM 内存槽</a><ol><li><a href="#updates-part-1">1. 事务提交与新视图发布</a></li><li><a href="#updates-part-2">2. 覆盖变化时同步 KVM 内存槽</a></li><li><a href="#updates-part-3">3. 等待旧视图的读者退出</a></li></ol></li><li><a href="#evolution">十、地址视图的更新开销</a></li><li><a href="#summary">十一、总结</a></li><li><a href="#sources">十二、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose">
 <section id="preface" class="mechanism-section">
@@ -77,9 +89,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看RAM 从配置、分配到 KVM 注册的初始化顺序" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="RAM 从配置、分配到 KVM 注册的初始化顺序">
-    <img src="../assets/qemu-memory-initialization.svg?v=1b35da490c57" width="704" height="972" alt="先建立系统地址空间并注册 KVM 监听器，再创建 RAM 后端和机器布局。区域变化生成 FlatView，经监听器同步到 KVM 内存槽；实际宿主页与二级页表映射通常随访问建立。" loading="lazy">
+    <img src="../assets/qemu-memory-initialization.svg?v=d197a6661dce" width="704" height="972" alt="先建立系统地址空间并注册 KVM 监听器，再创建 RAM 后端和机器布局。区域变化生成 FlatView，经监听器同步到 KVM 内存槽；实际宿主页与二级页表映射通常随访问建立。" loading="lazy">
   </div>
-  <figcaption>先建立系统地址空间并注册 KVM 监听器，再创建 RAM 后端和机器布局。区域变化生成 FlatView，经监听器同步到 KVM 内存槽；实际宿主页与二级页表映射通常随访问建立。 <a href="../assets/qemu-memory-initialization.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>先建立系统地址空间并注册 KVM 监听器，再创建 RAM 后端和机器布局。区域变化生成 FlatView，经监听器同步到 KVM 内存槽；实际宿主页与二级页表映射通常随访问建立。 <a href="../assets/qemu-memory-initialization.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>sequenceDiagram
   accTitle: QEMU Q35 内存初始化与 KVM 内存槽登记
   accDescr: QEMU 10.2 先建立名为 system 的根区域及名为 memory 的 AddressSpace，再初始化 KVM 并注册内存监听器。RAM backend 创建 RAM MemoryRegion 与 RAMBlock，host 字段保存宿主虚拟地址，随后 machine.ram 引用该区域。Q35 依次把低端和高端 RAM 别名加入地址空间。拓扑事务生成新的 FlatView，监听器收集区间变化，在 commit 阶段登记 KVM memslots。内存槽数量取决于可见 RAM 区间；内存槽保存客户机地址与宿主后备的关系，二阶段页表由后续的 KVM MMU 路径建立。
@@ -124,7 +136,7 @@
   <p><code>ram_backend_memory_alloc()</code> 为后端内嵌的 <code>backend-&gt;mr</code> 初始化 RAM 区域；<code>qemu_ram_alloc()</code> 创建相应 RAMBlock，关联 <code>mr-&gt;ram_block</code>。RAMBlock 保存宿主基址 <code>host</code>、当前长度 <code>used_length</code>、最大长度 <code>max_length</code> 等信息。本例只有一份 8 GiB 的主 RAM 后备，之后的高低端别名共享它。RAM 后端分配、RAMBlock 创建</p>
   <h3 id="backing-part-2"><span class="mechanism-heading-number">2. </span>地址映射与物理页分配</h3>
   <p>在本例的私有匿名内存路径上，<code>qemu_anon_ram_alloc()</code> 调用 <code>qemu_ram_mmap()</code>，通过 mmap 建立宿主虚拟地址映射。设 RAMBlock 的宿主基址为 <code>B</code>，则后备偏移 <code>x</code> 对应用户地址 <code>B + x</code>。这段用户地址可以连续，承载它的宿主物理页无需连续。匿名映射入口、mmap 实现</p>
-  <p>默认未启用 <code>prealloc</code>。宿主通常随访问处理缺页，提供零页或分配实际页面；固件加载、设备初始化也可能提前访问部分内存。因此，后端创建成功并不表示进程已经占用 8 GiB 物理内存。启用预分配会把更多取页工作提前到初始化阶段，增加启动耗时和初始驻留内存，同时降低运行初期的缺页开销。KVM 的二级页表还需要另外建立，预分配宿主页不会自动完成这一层。宿主后备分配入口、预分配条件</p>
+  <p>默认未启用 <code>prealloc</code>。宿主通常随访问处理缺页，提供零页或分配实际页面；固件加载、设备初始化也可能提前访问部分内存。8 GiB 表示后端容量，进程的实际驻留内存随访问增长。启用预分配会把更多取页工作提前到初始化阶段，增加启动耗时和初始驻留内存，同时降低运行初期的缺页开销。KVM 的二级页表还需要另外建立，预分配宿主页不会自动完成这一层。宿主后备分配入口、预分配条件</p>
 </section>
 
 <section id="layout" class="mechanism-section">
@@ -136,9 +148,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看8 GiB RAM 的客户机地址与后备偏移" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="8 GiB RAM 的客户机地址与后备偏移">
-    <img src="../assets/q35-memory-layout.svg?v=1b35da490c57" width="534" height="451" alt="低端 RAM 别名覆盖 GPA 0 至 2 GiB，高端别名覆盖 GPA 4 至 10 GiB，分别引用同一后备内存的前 2 GiB 与后 6 GiB。2 至 4 GiB 留给设备及固件等窗口；低端内部还会叠加传统设备映射。区间上界均不包含。" loading="lazy">
+    <img src="../assets/q35-memory-layout.svg?v=d197a6661dce" width="534" height="451" alt="低端 RAM 别名覆盖 GPA 0 至 2 GiB，高端别名覆盖 GPA 4 至 10 GiB，分别引用同一后备内存的前 2 GiB 与后 6 GiB。2 至 4 GiB 留给设备及固件等窗口；低端内部还会叠加传统设备映射。区间上界均不包含。" loading="lazy">
   </div>
-  <figcaption>低端 RAM 别名覆盖 GPA 0 至 2 GiB，高端别名覆盖 GPA 4 至 10 GiB，分别引用同一后备内存的前 2 GiB 与后 6 GiB。2 至 4 GiB 留给设备及固件等窗口；低端内部还会叠加传统设备映射。区间上界均不包含。 <a href="../assets/q35-memory-layout.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>低端 RAM 别名覆盖 GPA 0 至 2 GiB，高端别名覆盖 GPA 4 至 10 GiB，分别引用同一后备内存的前 2 GiB 与后 6 GiB。2 至 4 GiB 留给设备及固件等窗口；低端内部还会叠加传统设备映射。区间上界均不包含。 <a href="../assets/q35-memory-layout.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
   accTitle: Q35 的 8 GiB RAM 基础别名布局
   accDescr: 此图不按比例绘制。QEMU 10.2 Q35 在默认低端 RAM 上限下，把八 GiB 后备划为两个无复制别名。客户机物理地址零至二 GiB 对应后备零至二 GiB，四至十 GiB 对应后备二至八 GiB。二至四 GiB 为 PCI 和固件等窗口，其中可以存在未映射区。低端基础 RAM 布局内部还会叠加 VGA、ROM 等区域。本例的高端 RAM 在十 GiB 处结束，客户机物理地址空间还可包含其他区域。
@@ -219,14 +231,14 @@ memory_region_add_subregion(system_memory, x86ms-&gt;above_4g_mem_start,
 </section>
 
 <section id="flatten" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">五、</span>生成 FlatView、注册 KVM 与访问高端 RAM</h2>
+  <h2><span class="mechanism-heading-number">五、</span>FlatView 生成与内存槽注册</h2>
   <h3 id="flatten-part-1"><span class="mechanism-heading-number">1. </span>把区域树展开为可见区间</h3>
   <p>机器和设备逐步挂接区域，每次最外层内存事务提交时，内存框架处理待更新的地址空间。<code>render_memory_region()</code> 先展开高优先级子区域，再由当前终止区域填充剩余空洞。纯容器的 <code>terminates</code> 为 false，只有已展开的子区域会进入结果。别名先修正地址基址并递归到目标，只读等属性随路径向下传递。生成结果经过相邻区间合并，再建立 AddressSpaceDispatch。</p>
   <p>对本例的高端 RAM，展开结果记录 GPA 起点为 4 GiB、长度为 6 GiB、目标区域为 pc.ram、区域起始偏移为 2 GiB。客户机通过高端别名找到后备内存的关系，被保存为可以直接查询的区间。低端的设备覆盖会进一步切分 RAM 可见范围，最终的 FlatRange 和 KVM 内存槽数量取决于分割后的区间。拓扑展开、生成视图和 dispatch</p>
   <h3 id="flatten-part-2"><span class="mechanism-heading-number">2. </span>将 GPA 与宿主地址登记到 KVM</h3>
   <p>KVM 的 MemoryListener 已在板级初始化之前注册。内存框架比较视图并通知区域变化；<code>kvm_region_add()</code> 先把新增区间排队，监听器的 <code>kvm_region_commit()</code> 再调用 <code>kvm_set_phys_mem()</code> 处理这些区间。对普通 RAM，它取得区域的宿主基址和偏移，填入 KVMSlot，最后经 <code>kvm_set_user_memory_region()</code> 调用 KVM 的内存注册 ioctl。宿主能力决定使用 <code>KVM_SET_USER_MEMORY_REGION</code> 或 REGION2 接口。</p>
   <p>本例高端 RAM 提供的对应关系是 <code>GPA 4 GiB → HVA B + 2 GiB</code>，长度为 6 GiB。内核由此知道这一段客户机 RAM 的宿主用户地址，随后才能取得对应的宿主物理页并建立二级映射。内存槽注册本身不会预建全部 EPT；首次访问与失效处理见<a href="kvm-ept-fault.html">KVM 内存映射与 EPT 缺页处理</a>。区间与宿主地址换算、更新排队与提交</p>
-  <h3 id="flatten-part-3"><span class="mechanism-heading-number">3. </span>沿 GPA 0x100001000 找到同一份 RAM</h3>
+  <h3 id="flatten-part-3"><span class="mechanism-heading-number">3. </span>GPA 0x100001000 的地址解析</h3>
   <p>现在访问客户机物理地址 <code>0x100001000</code>，即 4 GiB + 4 KiB。这个位置落入高端 RAM，换算后的后备偏移为 2 GiB + 4 KiB。若 QEMU 用户态通过 <code>address_space_rw()</code> 访问它，会读取 <code>AddressSpace.current_map</code>，由 dispatch 查找 MemoryRegionSection，再按以下关系计算：</p>
   <pre><code>区域内偏移 = 访问地址
            - section.offset_within_address_space
@@ -258,7 +270,7 @@ memory_region_add_subregion(system_memory, x86ms-&gt;above_4g_mem_start,
 </section>
 
 <section id="topology" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">七、</span>局部映射示例：别名、覆盖与空洞</h2>
+  <h2><span class="mechanism-heading-number">七、</span>内存别名、覆盖与地址空洞</h2>
   <p>上面的 Q35 布局说明了主 RAM 如何初始化。下面用一个独立的 64 KiB 教学模型演示区域覆盖，便于逐项核对地址；这里的 system、bus 和设备均为简化对象，不对应 Q35 的完整布局，也与 x86 的 64 KiB 端口 I/O 空间无关。</p>
   <p>模型的低 32 KiB 为 RAM；在 0x2000 处放置长度为 16 KiB 的别名 window，指向独立设备总线 bus 的一段。bus 的两个叶子区域都是 4 KiB MMIO，分别位于 0x1000 和 0x3000，其余位置是纯容器留下的空洞。</p>
   <pre><code>system：容器，大小 0x10000
@@ -275,7 +287,7 @@ bus：独立容器，大小 0x8000
 </section>
 
 <section id="lookup" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">八、</span>交互演示：窗口开关与地址解析</h2>
+  <h2><span class="mechanism-heading-number">八、</span>内存窗口与地址解析演示</h2>
 <section class="memory-map-lab" data-memory-map-lab data-mechanism-view="lab" aria-labelledby="memory-map-title">
   <div class="mechanism-view-heading"><h3 id="memory-map-title">局部映射：别名窗口与地址查找</h3><button type="button" data-mechanism-expand hidden>全屏演示</button></div>
   <p>独立的 64 KiB 简化模型。切换设备窗口和映射偏移，再选择地址，观察区域图怎样展开为可见区间。</p>
@@ -292,13 +304,15 @@ bus：独立容器，大小 0x8000
     <p id="memory-map-error" class="memory-map-error" data-memory-map-error role="alert" hidden></p>
   </form>
   <div data-memory-map-scene hidden>
-    <div class="memory-map-topology"><h4>当前区域关系</h4><pre data-memory-map-tree></pre></div>
     <h4>system 可见布局</h4>
     <div class="memory-map-strip" data-memory-map-strip role="group" aria-label="选择地址，每格 4 KiB"></div>
     <p class="memory-map-legend">每格 4 KiB，点击查看格内偏移 4 的位置。RAM、A、B 分别表示 ram、regs-a、regs-b；空表示未映射。</p>
-    <div class="memory-map-table-wrap"><table><caption>当前 FlatRange（不包含未映射区）</caption><thead><tr><th scope="col">system 范围</th><th scope="col">目标区域</th><th scope="col">起始偏移</th></tr></thead><tbody data-memory-map-ranges></tbody></table></div>
     <p class="memory-map-status" data-memory-map-status role="status" aria-live="polite" aria-atomic="true"></p>
     <ol class="memory-map-trace" data-memory-map-trace aria-label="本次地址查找"></ol>
+    <details class="lab-reference"><summary>区域拓扑与 FlatRange 区间表</summary>
+      <div class="memory-map-topology"><h4>当前区域关系</h4><pre data-memory-map-tree></pre></div>
+      <div class="memory-map-table-wrap"><table><caption>当前 FlatRange（不包含未映射区）</caption><thead><tr><th scope="col">system 范围</th><th scope="col">目标区域</th><th scope="col">起始偏移</th></tr></thead><tbody data-memory-map-ranges></tbody></table></div>
+    </details>
   </div>
   <div data-memory-map-fallback><p>默认配置下，0x2004 经 window 映射到 bus 的 0x1004，命中 regs-a 的偏移 4。0x3004 对应 bus 空洞，回落到 ram 的偏移 0x3004。关闭窗口后，这两个地址都由 ram 处理。启用 JavaScript 后可切换布局和查询地址。</p></div>
   <p class="memory-map-note">这是固定布局的地址计算模型，不执行真实设备读写。可见区间按本例 4 KiB 边界计算；完整 QEMU 实现还支持更细的区域、访问拆分、权限和 IOMMU 转换。关闭窗口不会清除被遮盖的 RAM。</p>
@@ -321,9 +335,9 @@ bus：独立容器，大小 0x8000
     <button type="button" data-mechanism-expand aria-label="放大查看区域修改、视图发布与 KVM 更新" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="区域修改、视图发布与 KVM 更新">
-    <img src="../assets/memory-region-publication.svg?v=1b35da490c57" width="852" height="886" alt="外层事务提交时生成新视图，比较区间并通知监听器。KVM 在监听器提交阶段处理内存槽增删；旧视图通过引用计数与 RCU 延迟回收。" loading="lazy">
+    <img src="../assets/memory-region-publication.svg?v=d197a6661dce" width="852" height="886" alt="外层事务提交时生成新视图，比较区间并通知监听器。KVM 在监听器提交阶段处理内存槽增删；旧视图通过引用计数与 RCU 延迟回收。" loading="lazy">
   </div>
-  <figcaption>外层事务提交时生成新视图，比较区间并通知监听器。KVM 在监听器提交阶段处理内存槽增删；旧视图通过引用计数与 RCU 延迟回收。 <a href="../assets/memory-region-publication.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>外层事务提交时生成新视图，比较区间并通知监听器。KVM 在监听器提交阶段处理内存槽增删；旧视图通过引用计数与 RCU 延迟回收。 <a href="../assets/memory-region-publication.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
   accTitle: 区域修改、视图发布与 KVM 更新
   accDescr: 持有 BQL 时在内存事务中修改区域，最外层提交生成 FlatView 和 dispatch。框架比较新旧区间，通知监听器并发布 current_map，随后监听器 commit 更新 KVM 内存槽。读者通过 RCU 使用视图，旧视图在不再使用后回收。
@@ -362,7 +376,7 @@ bus：独立容器，大小 0x8000
 </section>
 
 <section id="evolution" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">十、</span>地址视图的更新成本与观察</h2>
+  <h2><span class="mechanism-heading-number">十、</span>地址视图的更新开销</h2>
 
   <p>预先展开减少了运行时反复解释拓扑的工作，但映射变更需要重建、比较和发布视图，并协调监听器及旧对象的生命周期。热插拔、BAR 重定位主要承担更新成本；普通 MMIO 和用户态 DMA 频繁使用已经生成的查找结果。</p>
   <p>可在目标 QEMU 的 HMP monitor 中执行以下只读命令。第一条同时显示区域 owner/parent，第二条显示展开后的 FlatView。对照区域名称、起止地址与偏移，可以检查 BAR 窗口或 RAM 别名；这些输出描述 QEMU 映射，不列出客户机页表或完整 EPT 内容。命令定义</p>
@@ -391,17 +405,16 @@ info mtree -f</code></pre>
   </ul>
 </section></div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#qemu-internals">QEMU 原理</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-24">2026-11-24</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=1b35da490c57" defer></script>
-<script src="../assets/memory-map.js?v=1b35da490c57" defer></script></body>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
+<script src="../assets/memory-map.js?v=d197a6661dce" defer></script></body>
 </html>

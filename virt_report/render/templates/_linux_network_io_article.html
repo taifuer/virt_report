@@ -28,7 +28,7 @@
   <p>硬件 ring 管理设备描述符，socket 队列管理应用待收数据，virtqueue 管理 Guest 与虚拟后端的请求。描述符引用数据缓冲区；共享数据的最后一个引用结束后，内存才能回收。</p>
 </section>
 <section id="rx" class="mechanism-section">
-  <h2>外部数据到应用</h2>
+  <h2>网络接收路径</h2>
   {{ diagram('linux-network-handoffs', '外部到包与应用读取', '图示普通 UDP 成功接收的一次通知；NAPI 可批量轮询，不要求每个包触发一次中断，也不要求应用先调用 recvmsg。') }}
   <ol>
     <li>驱动事先向网卡准备可写接收缓冲区；外部帧到达后，网卡 DMA 写入数据并发布接收状态。</li>
@@ -45,11 +45,11 @@
   <p>UDP 保留数据报边界，一次接收最多取一条普通数据报，缓冲区不足时可能截断。长度为 0 的 UDP 数据报也合法，recv 返回 0 可以表示收到了空报文；TCP 流在非零接收长度下返回 0 则通常表示对端有序关闭。应用必须按 socket 类型解释返回结果，接口约定见 <a href="https://man7.org/linux/man-pages/man2/recv.2.html">recv(2)</a>。</p>
 </section>
 <section id="tx" class="mechanism-section">
-  <h2>从 sendto 到缓冲区回收</h2>
-  <p>应用提交载荷，协议栈形成报文，经过路由、排队和驱动提交给设备。普通复制式 <code>sendto()</code> 成功返回表示本地接受了返回长度对应的数据，不保证物理发送已经结束。网卡完成 DMA/发送工作后，驱动再回收该次提交占用的描述符与缓冲区；这个完成不等于远端收到，更不等于远端应用处理成功。</p>
+  <h2>报文发送与缓冲区回收</h2>
+  <p>应用提交载荷，协议栈形成报文，经过路由、排队和驱动提交给设备。普通复制式 <code>sendto()</code> 成功返回表示本地接受了返回长度对应的数据，不保证物理发送已经结束。网卡完成 DMA/发送工作后，驱动再回收该次提交占用的描述符与缓冲区。对端是否收到数据要看传输层确认，业务处理结果要看应用响应。</p>
   <h3>发送缓冲区的所有权交接</h3>
   {{ diagram('linux-network-tx-ownership', '先返回发送调用，再回收设备资源', '示意路由已就绪、驱动直接接受且设备稍后完成的一次 UDP 复制发送。图中是一种调度顺序；sendto 在本地发送路径接受数据后即可返回。') }}
-  <p>继续看普通 UDP 复制发送，并假设路由与邻居解析已就绪。应用提交载荷后，内核构造或填充 skb、建立 UDP/IP 等协议头，选择出口设备与发送队列。qdisc 管理设备前的软件排队和调度；可以直接发送时也可能走快速路径，并非每个包都会在软件队列里停留。</p>
+  <p>继续看普通 UDP 复制发送，并假设路由与邻居解析已就绪。应用提交载荷后，内核构造或填充 skb、建立 UDP/IP 等协议头，选择出口设备与发送队列。qdisc 管理设备前的软件排队和调度；满足直接发送条件的报文可以跳过软件排队。</p>
   <ol>
     <li><strong>用户到内核：</strong>载荷复制进内核维护的报文存储。成功返回后，这条普通复制路径不再引用原用户 buffer，应用可以重用它。</li>
     <li><strong>协议栈到驱动：</strong>通过 <code>ndo_start_xmit()</code> 提交 skb。驱动接受后负责后续释放，并将相关内存映射成设备可用的 DMA 地址，填写 TX 描述符、通知设备。</li>
@@ -67,7 +67,7 @@
   <p>发布 Used、通过 irqfd 或 QEMU 设备通知 KVM、交付 Guest 中断，是同一完成事件的不同环节。通知是否发出还受抑制、合并和驱动轮询影响。</p>
 </section>
 <section id="scaling" class="mechanism-section">
-  <h2>批处理、多核与缓冲区生命期</h2>
+  <h2>批处理、多核与缓冲区生命周期</h2>
   {{ diagram('linux-napi-budget', '一次通知可以启动多轮轮询', '示例固定 100 个 RX 包、每轮预算 64、期间无新包。第二轮靠已保留的 NAPI 调度状态继续，不需要设备为剩下的 36 个包再发一次中断。') }}
   <p>NAPI 一轮 poll 受到 RX 预算约束；仍有工作时可继续被调度，处理完成才恢复相应通知。这样可以摊薄每次中断和调度的成本，但一次取很多包也可能让先到的小请求多等一会儿。一次 poll 还可以回收 TX 完成项。返回值统计 RX 工作量，TX 回收单独计数。</p>
   <p>例如 RX 预算为 64、队列已有 100 个包，期间无新到包：第一轮处理 64 个并返回预算值，保留后续轮询；下一轮处理剩余 36 个，调用 <code>napi_complete_done()</code> 成功结束本轮后，再按设备规则恢复通知。若处理数量恰好等于预算且队列已空，可继续保留轮询，也可完成后返回 <code>budget - 1</code>。预算为 0 的调用用于 TX 等处理，此时禁止调用 <code>napi_complete_done()</code>。</p>
@@ -76,7 +76,7 @@
   <p>AF_XDP 用 UMEM 和 FILL、RX、TX、COMPLETION rings 管理缓冲区；发送帧返回 completion 后，应用才能复用该帧。它支持 copy 模式，以及依赖驱动能力的 zero-copy 模式。两种模式都要求按环上的所有权约定交接内存，见 <a href="{{ linux }}Documentation/networking/af_xdp.rst">AF_XDP 的 rings 与模式</a>。</p>
 </section>
 <section id="observe" class="mechanism-section">
-  <h2>只读观察与 virtio-net</h2>
+  <h2>只读观察：网络收发指标与 virtio-net</h2>
   <p>可读取 <code>ip -s link</code>、<code>ss -u -a -m</code> 和 <code>/proc/net/softnet_stat</code>；驱动支持时，<code>ethtool -S 接口名</code> 可补充队列计数。各层 drops 的统计位置不同，定位丢包需要对照同一负载窗口中的设备、协议栈和 socket 计数。</p>
   <p>接收路径上，RX ring、协议栈处理能力和 socket 接收额度是不同的容量约束。应用消费不及时，可能使 socket 排队和丢包，即使网卡 ring 仍有空间；扩大 socket 缓冲区能吸收部分突发，但也可能延长排队，无法弥补持续的处理速率差。普通 UDP 没有接收窗口反馈，接收方本地缓冲区耗尽时不能依靠 UDP 自动让发送方减速。</p>
   <p>虚机接收时，Guest 驱动也先发布可写 RX buffer；后端将外部到达的数据写入这些缓冲区并发布 Used，Guest 协议栈再交给 socket。应用无需先为每个包发 virtio 请求。结合 <a href="network-io.html">网络 I/O 演示</a> 和 <a href="network-io.html">Virtio RX 路径</a>，可以把 Guest 与宿主的两套队列分开观察。</p>
@@ -88,7 +88,7 @@
 </section>
 
 <section id="sources" class="mechanism-section">
-  <h2>源码与参考资料</h2>
+  <h2>参考资料</h2>
   <ul>
     <li><a href="{{ linux }}net/ipv4/udp.c#L1270">Linux UDP：udp_sendmsg() 组织发送数据</a></li>
     <li><a href="{{ linux }}net/core/dev.c#L4670">Linux 网络设备层：__dev_queue_xmit() 提交报文</a></li>

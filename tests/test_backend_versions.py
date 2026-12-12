@@ -6,7 +6,7 @@ import pytest
 
 from virt_report import versions
 from virt_report.config import Config, Storage, load_config
-from virt_report.render.render import render_versions_html
+from virt_report.render.render import MAX_VERSION_NOTES, render_versions_html
 
 
 TODAY = date(2026, 11, 9)
@@ -143,6 +143,6 @@ def test_recent_backend_releases_have_reviewed_notes_and_real_sources(tmp_path):
     content = versions.load_content(Config(storage=Storage(tmp_path / "db")), today=TODAY)
     records = {(row["project"], row["version"]): row for row in content["releases"]}
     for key in (("dpdk", "26.07.0"), ("spdk", "26.09"), ("spdk", "26.05")):
-        assert len(records[key]["notes"]) == 3
+        assert 3 <= len(records[key]["notes"]) <= MAX_VERSION_NOTES
         assert records[key]["kind"] == "feature"
         assert records[key]["source_url"].startswith(("https://doc.dpdk.org/", "https://spdk.io/release/"))

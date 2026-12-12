@@ -12,14 +12,14 @@
   {% include '_mechanism_baselines.html' %}
 </section>
 <section id="tsc" class="mechanism-section">
-  <h2>TSC 偏移与缩放建立客户机的计数坐标</h2>
+  <h2>TSC 偏移与缩放</h2>
   <p>TSC 是处理器提供的计数器，客户机可通过 RDTSC 等指令读取。具有 invariant TSC 能力的处理器使用稳定的计数频率；计数增量用来计算经过的时间；执行了多少条指令要看指令计数。</p>
   <p>物理 TSC 的起点属于宿主。KVM 为客户机配置<strong>偏移</strong>来选择起点，在支持硬件 TSC scaling 时还可配置<strong>比例</strong>来选择计数频率。Intel VMX 的比例采用 48 位小数，概念上的变换为：</p>
   <pre><code>guest_tsc = ((host_tsc × tsc_multiplier) &gt;&gt; 48) + tsc_offset</code></pre>
   <p>偏移可使迁移目的端从客户机原来的计数位置接续；比例可使不同物理 TSC 频率呈现同一个客户机频率。两者都不改变客户机获得多少 CPU 时间。常见的非嵌套 VMX 路径不拦截每次 RDTSC，处理器直接完成上述变换；配置更新才由 KVM 写入 VMCS。<a href="{{ linux }}arch/x86/kvm/vmx/vmx.c#L1908-L1915">VMCS 字段</a>、<a href="{{ linux }}arch/x86/kvm/vmx/vmx.c#L4435-L4446">RDTSC 退出控制</a></p>
 </section>
 <section id="example" class="mechanism-section">
-  <h2>从 5.002 秒安排一次 1 毫秒后的通知</h2>
+  <h2>定时器到期时间计算示例</h2>
   <p>设客户机 TSC 频率为 2 GHz。KVM 通过 pvclock 共享结构提供一对参考值：某个 TSC 读数对应多少纳秒；客户机再把后续计数增量加上去。先按一组稳定参数算一遍，下一节再看双方如何保证读取过程不会混用两次更新。</p>
   <p>下面移位为 0、乘数为 2<sup>31</sup>，每个 tick 对应 0.5 ns：</p>
   <pre><code>tsc_timestamp     = 20,000,000 ticks
@@ -35,10 +35,10 @@ now_ns   = 5,000,000,000 + 2,000,000 = 5.002 s</code></pre>
   <p>若此时要安排 1 ms 后的事件，截止 TSC 为 <code>24,000,000 + 2,000,000 = 26,000,000</code>，对应同一时间轴上的 5.003 s。客户机将 LAPIC 定时器配置为 TSC-deadline 模式、指定中断向量，再向 <code>IA32_TSC_DEADLINE</code> 写入这个绝对计数。时钟读数回答“现在到哪里”，deadline 指定“何时通知”。</p>
 </section>
 <section id="pvclock" class="mechanism-section">
-  <h2>pvclock 用共享时间基准减少读取开销</h2>
+  <h2>pvclock 的共享时间基准</h2>
   <p>客户机仍需知道计数怎样换成纳秒，并处理 vCPU 调度、宿主计数器条件和时钟基准变化。pvclock 让 KVM 把换算参数写入客户机内存；客户机读取共享数据和当前 TSC，自己计算时间。它不需要为了每次查询时间都向宿主发起调用。</p>
   {{ diagram('kvm-clock-read', '共享时间基准与客户机的纳秒读数', '实线表示一次读时钟的数据依赖，虚线表示 KVM 发布基准。TSC 的宿主到客户机缩放与 pvclock 的计数到纳秒换算是两组独立参数，图中没有定时中断。') }}
-  <p>客户机为每个 vCPU 登记一份 32 字节的 <code>pvclock_vcpu_time_info</code>，通过 <code>MSR_KVM_SYSTEM_TIME_NEW</code> 提交其客户机物理地址并启用。KVM 更新的是参考点和换算关系，读取之间的时间增量由 TSC 提供，更新共享结构的频率不等于时钟的分辨率。</p>
+  <p>客户机为每个 vCPU 登记一份 32 字节的 <code>pvclock_vcpu_time_info</code>，通过 <code>MSR_KVM_SYSTEM_TIME_NEW</code> 提交其客户机物理地址并启用。KVM 更新的是参考点和换算关系，读取之间的时间增量由 TSC 提供，两次更新之间仍可计算当前时间。</p>
   <table><thead><tr><th scope="col">字段</th><th scope="col">大小</th><th scope="col">读取时的作用</th></tr></thead><tbody>
     <tr><td><code>version</code></td><td>4 B</td><td>检查本次读取是否跨过一次更新</td></tr>
     <tr><td><code>tsc_timestamp</code></td><td>8 B</td><td>参考点的客户机 TSC</td></tr>
@@ -49,13 +49,13 @@ now_ns   = 5,000,000,000 + 2,000,000 = 5.002 s</code></pre>
   <p>一致性问题出现在 KVM 正好更新参考点时。例如客户机读到旧 system_time，却用新 tsc_timestamp 计算增量，就会得到错误读数。版本号解决这一交错：写入方先发布奇数版本，更新字段后发布偶数版本；读取方在采样前后必须看到同一个偶数，否则重新读取。两侧内存屏障约束上述顺序。结构其余 6 字节为填充。<a href="{{ linux }}arch/x86/kvm/x86.c#L3276-L3295">KVM 发布协议</a>、<a href="{{ linux }}arch/x86/include/asm/pvclock.h">客户机读取协议</a></p>
 </section>
 <section id="timer" class="mechanism-section">
-  <h2>从定时截止时刻到客户机中断</h2>
+  <h2>定时器到期与中断注入</h2>
   <p>KVM 保存客户机写入的 deadline，再选择可用的定时方式。软件定时分支中的 <code>start_sw_tscdeadline()</code> 读取当前客户机 TSC，将剩余 ticks 按客户机频率换成纳秒，以宿主 hrtimer 安排到期。上述例子剩余 2,000,000 ticks，对应 1,000,000 ns；实际安排还会根据采样时刻、编程耗时和注入提前量调整。</p>
   {{ diagram('kvm-deadline-timer', '软件定时分支：到期、唤醒与客户机处理', '图中省略注入提前量补偿。vCPU 设置截止时刻后进入空闲并阻塞；hrtimer 回调记录到期，唤醒使线程可运行，再由宿主调度、虚拟 LAPIC 投递及客户机处理依次衔接。') }}
   <p>通用到期路径增加 <code>lapic_timer.pending</code>，设置 <code>KVM_REQ_UNBLOCK</code>，由定时器回调触发 kick。阻塞中的 vCPU 被唤醒；获得 CPU 后，KVM 将定时器向量交给虚拟 LAPIC。客户机允许中断、优先级满足条件时才接受它，随后执行定时处理并安排就绪任务。<a href="{{ linux }}arch/x86/kvm/lapic.c#L1976-L2044">到期与软件 deadline</a></p>
   <p>这条路径中有三个时间点：deadline、客户机进入中断处理程序、应用任务实际开始运行。它们之间可夹着宿主排队、客户机屏蔽中断以及客户机调度。时钟保持连续，只保证能够计量经过的时间；到期通知和任务执行仍可能迟到。</p>
   <h3>运行中的硬件定时与阻塞后的切换</h3>
-  <p>支持且适用时，VMX 后端可用 <strong>VMX preemption timer</strong> 辅助实现虚拟 LAPIC 定时器。它按换算后的宿主计数安排 VM exit，再由 KVM 处理到期；客户机写入的 deadline 并非直接独占宿主物理 LAPIC 定时器。计数范围等条件不满足时会回退到 hrtimer。vCPU 将要阻塞时，KVM 把正在使用的硬件定时切换为软件定时，避免依赖只在 VMX non-root 环境中倒计时的机制。<a href="{{ linux }}arch/x86/kvm/vmx/vmx.c#L8187-L8224">VMX 换算</a>、<a href="{{ linux }}arch/x86/kvm/x86.c#L11530-L11551">阻塞前后的切换</a></p>
+  <p>支持且适用时，VMX 后端可用 <strong>VMX preemption timer</strong> 辅助实现虚拟 LAPIC 定时器。它按换算后的宿主计数安排 VM exit，再由 KVM 处理到期。客户机写入的 deadline 指定虚拟中断的目标时刻。计数范围等条件不满足时会回退到 hrtimer。vCPU 将要阻塞时，KVM 把正在使用的硬件定时切换为软件定时，避免依赖只在 VMX non-root 环境中倒计时的机制。<a href="{{ linux }}arch/x86/kvm/vmx/vmx.c#L8187-L8224">VMX 换算</a>、<a href="{{ linux }}arch/x86/kvm/x86.c#L11530-L11551">阻塞前后的切换</a></p>
   <p>APICv 与 posted timer interrupt 还可减少部分事件交接。后者有配置、APICv 和 <code>IN_GUEST_MODE</code> 等条件；已经阻塞的 vCPU 需要相应的唤醒路径。<a href="{{ linux }}arch/x86/kvm/lapic.c#L131-L146">投递条件</a></p>
 </section>
 <section id="state" class="mechanism-section">
@@ -72,14 +72,14 @@ now_ns   = 5,000,000,000 + 2,000,000 = 5.002 s</code></pre>
   <h2>暂停与迁移中的时间衔接</h2>
   <p>从源端搬到目的端，不能直接沿用宿主 TSC 原值。QEMU 保存客户机 TSC、频率、deadline 等状态，在目的端恢复；KVM 根据新宿主建立偏移和可支持的比例。QEMU 通过 <code>KVM_GET_CLOCK</code> / <code>KVM_SET_CLOCK</code> 保存、重建 kvmclock 参考点，跨宿主频率不兼容时还需检查 TSC 控制能力。<a href="{{ qemu }}target/i386/kvm/kvm.c#L883-L941">客户机频率设置</a></p>
   <p>具体停顿怎样计入取决于恢复策略。QEMU 10.2 的 kvmclock 设备在停止时保存读数，恢复时用保存值重新设置基准；迁移运行中的 VM 时，<code>pre_save</code> 会再取一次读数，把停止到保存之间的末批传输时间计入。已经显式暂停的 VM 则保留之前的基准。实际补偿的时间取决于迁移时保存和恢复的时钟状态。<a href="{{ qemu }}hw/i386/kvm/clock.c#L163-L218">状态变化</a>、<a href="{{ qemu }}hw/i386/kvm/clock.c#L266-L299">迁移保存</a></p>
-  <p>还要区分经过时间与日期。pvclock 的纳秒读数配合 wallclock 基准可提供日期参考；客户机操作系统在其上维护 CLOCK_MONOTONIC、CLOCK_REALTIME 等接口，后者还受设置日期和 NTP 校时影响。MONOTONIC 不随手工设置日期直接跳变，也不等于 vCPU 累计执行时长。宿主暂停、客户机自行挂起和迁移要分别看对应的时钟保存、推进和恢复规则。</p>
+  <p>还要区分经过时间与日期。pvclock 的纳秒读数配合 wallclock 基准可提供日期参考；客户机操作系统在其上维护 CLOCK_MONOTONIC、CLOCK_REALTIME 等接口，后者还受设置日期和 NTP 校时影响。MONOTONIC 记录单调经过时间，其中包含 vCPU 等待调度的时间。宿主暂停、客户机自行挂起和迁移要分别看对应的时钟保存、推进和恢复规则。</p>
   <p><code>PVCLOCK_GUEST_STOPPED</code> 用于告知客户机发生过宿主暂停，让看门狗避免据此误判锁死；这个标志本身不负责补齐墙钟。<a href="{{ linux }}Documentation/virt/kvm/api.rst#L2957-L2978">暂停通知接口</a></p>
 </section>
 <section id="evolution" class="mechanism-section">
   <h2>计数、换算与定时通知的开销</h2>
   <table><thead><tr><th scope="col">需要解决的成本或限制</th><th scope="col">改进方向</th><th scope="col">剩余代价</th></tr></thead><tbody>
     <tr><td>PIT、HPET 等设备访问及周期事件带来模拟工作</td><td>高分辨率计数源、按需的单次定时</td><td>兼容客户机仍可能使用传统设备</td></tr>
-    <tr><td>TSC 起点、频率及跨 CPU 条件不同</td><td>硬件 offset / scaling，稳定性能力检查</td><td>迁移须匹配能力，稳定频率不等于共享同一起点</td></tr>
+    <tr><td>TSC 起点、频率及跨 CPU 条件不同</td><td>硬件 offset / scaling，稳定性能力检查</td><td>迁移时需分别校验计数频率和起点偏移</td></tr>
     <tr><td>客户机反复查询宿主时间成本高</td><td>pvclock 发布参考点，客户机本地换算</td><td>需要客户机支持、一致读取与更新协议</td></tr>
     <tr><td>定时到期后的退出、注入和调度增加迟延</td><td>VMX 定时辅助、APICv、按条件 posted 投递</td><td>阻塞目标仍需唤醒；调度和客户机屏蔽仍影响尾延迟</td></tr>
   </tbody></table>

@@ -9,11 +9,12 @@ from virt_report.render import render
 def test_merged_overviews_are_not_independent_search_results():
     documents = editorial_search._editorial_documents()
     articles = {item['slug'] for item in documents if item['kind'] == 'articles'}
-    assert len(articles) == 56
-    assert not {'migration', 'virtio-balloon'} & articles
+    assert len(articles) == 54
+    assert not {'migration', 'virtio-balloon', 'qemu-pcie-hotplug', 'live-upgrade-overview'} & articles
     assert mechanisms.get_topic('migration')['overview'] == 'qemu-memory-migration'
     assert mechanisms.get_topic('device-virtualization')['overview_article']['slug'] == 'device-virtualization'
-    for template in ('_migration_overview_article.html', '_device_overview_article.html'):
+    for template in ('_migration_overview_article.html', '_device_overview_article.html',
+                     '_pcie_hotplug_article.html', '_live_upgrade_overview_article.html'):
         assert not (render.TEMPLATES_DIR / template).exists()
 
 
@@ -51,14 +52,15 @@ def test_qemu_migration_is_a_complete_flow_with_iteration_and_device_state():
 
 
 def test_upgrade_overview_compares_scopes_without_repeating_two_implementations():
-    article = mechanisms.get_article('live-upgrade-overview')
+    article = mechanisms.get_article('qemu-cpr-transfer')
     assert [section['id'] for section in article['sections']] == [
-        'preface', 'scope', 'handoff', 'vfio', 'evaluation', 'sources',
+        'preface', 'scope', 'evolution', 'principle', 'channels', 'handoff', 'structures',
+        'example', 'vfio', 'boundaries', 'summary', 'implementation',
     ]
     page = render.render_mechanisms_html(Config(), article['slug'])
     for old in ('qemu', 'kvm'):
         assert f'id="{old}"' in page
         assert f'<section id="{old}"' not in page
-    for slug in ('qemu-cpr-transfer', 'kvm-live-upgrade'):
-        assert len(re.findall(fr'href="{slug}\.html"', page)) == 1
+    assert 'href="qemu-cpr-transfer.html"' not in page
+    assert page.count('href="kvm-live-upgrade.html"') == 1
     assert 'IOMMUFD' in page and '新实例已修改共享 RAM' in page

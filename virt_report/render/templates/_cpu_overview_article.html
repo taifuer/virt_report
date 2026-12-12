@@ -4,7 +4,8 @@
 
 <section id="preface" class="mechanism-section">
   <h2>序言</h2>
-  <p>一个 vCPU 保存客户机可见的寄存器、指令位置和特权状态。以 x86 上的 QEMU/KVM 为例：客户机做整数加法时，物理 CPU 直接更新寄存器；读取一块由 QEMU 模拟的设备时，指令要等设备模型返回数据。为客户机配 4 个 vCPU，就有 4 份可以各自推进的执行状态，能否同时运行仍由宿主调度。</p>
+  <p>CPU 虚拟化让每台虚拟机拥有自己的寄存器、指令位置和特权状态。以 x86 Linux 上的一台 4 vCPU 虚机为例，客户机可以向四个处理器分派任务。QEMU 为每个 KVM vCPU 准备一个宿主线程，宿主调度器决定这些线程何时、在哪些物理核上运行。</p>
+  <p>一次设备读取能把执行过程分成三段。客户机在物理核上执行普通指令；访问受监控的设备寄存器时，处理器退出到 KVM；若寄存器由 QEMU 模拟，KVM 把访问请求交给用户态，等 QEMU 提供返回值后继续。每一段都能单独测量。</p>
   <h3 id="history">从软件执行到硬件辅助</h3>
   <p>软件模拟通过解释指令或缓存翻译后的代码来运行客户机，可以跨指令集工作。Intel VT-x 与 AMD-V 让同架构客户机在受控模式下直接运行，虚拟机监控器选择需要接管的操作。两条路线仍在发展：QEMU 的 TCG 用翻译块和多线程提升软件执行效率，KVM 则利用硬件扩展减少特权操作和中断递送的开销。</p>
   {% include '_mechanism_baselines.html' %}
@@ -18,7 +19,7 @@
   <h3>TCG：把重复解码变为可复用代码</h3>
   <p>QEMU 的 Tiny Code Generator（TCG）将一段客户机指令翻译为中间表示，再生成宿主机器码，缓存为 Translation Block（TB，翻译块）。普通运算成为宿主代码，复杂操作调用实现相应语义的 helper。下一次进入相同代码和匹配的 CPU 状态时，可以复用 TB；满足条件的块还能直接连接，减少返回主循环查找的次数。</p>
   <p>翻译要付出首次生成和缓存管理成本。客户机修改代码后，旧 TB 必须失效；中途发生异常时，还需恢复准确的客户机指令位置。TCG 因而适合不同指令集之间的执行、开发调试及缺少硬件辅助的环境，它与 KVM 在当前 QEMU 中并存。<a href="{{ qemu }}docs/devel/tcg.rst#L18-L126">TB 状态匹配与直接连接</a></p>
-  <h3>硬件辅助：保留客户机权限，分开宿主控制</h3>
+  <h3>硬件辅助执行与权限隔离</h3>
   <p>Intel VT-x、AMD-V 提供受宿主配置控制的客户机执行环境。客户机内核仍可处于自己的高权限级；处理器按虚拟化控制决定哪些行为直接完成，哪些触发 VM exit（客户机退出），把控制权交回宿主。客户机从应用进入自身内核，与离开客户机环境进入宿主，是两类不同切换。</p>
   <p>以 Intel VT-x 为例，VMX root / non-root 区分宿主与客户机执行环境，ring 0 / ring 3 区分各自环境内的权限级。这是两个维度：</p>
   <table><thead><tr><th scope="col">权限级</th><th scope="col">VMX root：宿主环境</th><th scope="col">VMX non-root：客户机环境</th></tr></thead><tbody>
@@ -39,7 +40,7 @@
 </section>
 
 <section id="comparison" class="mechanism-section">
-  <h2>执行路径的差异</h2>
+  <h2>模拟执行与硬件辅助执行</h2>
   <p>硬件从客户机退出到 KVM、<code>KVM_RUN</code> 返回 QEMU、宿主调度器换下 vCPU 线程，是三个不同的事件。下表的“切换线程”只描述这条路径本身；宿主仍可独立抢占线程。</p>
   <table>
     <thead><tr><th scope="col">例子</th><th scope="col">VM Exit</th><th scope="col">返回 QEMU</th><th scope="col">宿主切换线程</th><th scope="col">关键状态</th></tr></thead>
@@ -53,6 +54,9 @@
     </tbody>
   </table>
   <p>CPUID 的结果由虚拟 CPU 配置决定，KVM 在内核中完成查询。MMIO 示例需要设备模型提供读结果：第一次 KVM_RUN 返回请求，QEMU 填入数据，第二次进入内核才消费数据并完成指令。<a href="{{ linux }}arch/x86/kvm/cpuid.c#L2090-L2105">CPUID 处理</a>与<a href="{{ linux }}arch/x86/kvm/x86.c#L11936-L11958">用户态 I/O 继续处理</a>分别体现了这两种分工。</p>
+</section>
+<section id="scheduling" class="mechanism-section">
+  <h2>空闲等待与 vCPU 调度</h2>
   <h3>Idle Passthrough 与硬件等待</h3>
   <p>在 HLT 截获场景中，等待由 KVM 处理。对独占逻辑 CPU，QEMU 的 <code>-overcommit cpu-pm=on</code> 可请求关闭支持的退出，选项默认关闭。禁用 Intel VMX 的 <code>HLT exiting</code> 后，客户机直接执行 HLT。本例另启用 posted interrupt：等待与唤醒都发生在硬件路径，宿主线程继续占着 CPU，适合有独占核的配置。常规截获路径则可以阻塞线程，把 CPU 交给其他任务。常规路径的预算与唤醒延迟可以在<a href="kvm-vcpu-halt.html#experiment">vCPU 轮询与唤醒演示</a>中分别调整。</p>
   <h3>任务休眠与两层调度</h3>
@@ -80,7 +84,7 @@
 
 <section id="evaluation" class="mechanism-section">
   <h2>总结</h2>
-  <table><thead><tr><th>主要成本</th><th>改进着力点</th><th>需要一起检查的代价</th></tr></thead><tbody>
+  <table><thead><tr><th>主要成本</th><th>优化方法</th><th>代价与约束</th></tr></thead><tbody>
     <tr><td>取指、解码与翻译</td><td>复用 TB、连接热块，条件允许时采用 KVM</td><td>代码失效、首次执行成本与架构兼容性</td></tr>
     <tr><td>设备访问和频繁退出</td><td>批处理、virtio 队列、内核或独立后端</td><td>后端 CPU、通知延迟与设备状态协调</td></tr>
     <tr><td>空闲与唤醒等待</td><td>平衡短暂轮询和阻塞，调整调度与 CPU 放置</td><td>尾延迟、物理 CPU 占用与其他虚拟机的公平性</td></tr>

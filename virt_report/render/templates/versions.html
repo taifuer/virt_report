@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% from "_pagination.html" import pagination %}
-{% block title %}版本 - virt-report{% endblock %}
+{% block title %}版本演进 - virt-report{% endblock %}
 {% block description %}QEMU、KVM、Libvirt、Virtio、DPDK 与 SPDK 的版本、规范及发布要点。{% endblock %}
 {% block nav_home %}{% endblock %}
 {% block nav_versions %}on{% endblock %}
 {% block content %}
 <article class="versions-page">
   <header class="versions-header">
-    <h1>版本</h1>
+    <h1>版本演进</h1>
     <p>汇总 QEMU、KVM、Libvirt 的软件版本、<a href="?project=virtio#version-list" data-version-project-link="virtio">Virtio 规范</a>，以及 DPDK、SPDK 的发布记录。按项目查看发布要点与官方文档。</p>
   </header>
   <div class="version-latest" aria-label="最新软件版本与协议规范">
@@ -58,9 +58,9 @@
               <div class="version-detail">
                 {% if item.topics %}<div class="version-topic-tags" aria-label="相关主题">{% for key in item.topics %}<span>{{ content.topics[key].label }}</span>{% endfor %}</div>{% endif %}
                 {% if item.notes %}<ul class="version-notes">{% for note in item.notes %}<li>{{ note }}</li>{% endfor %}</ul>{% elif item.highlights %}<ul class="version-notes version-original" lang="en" aria-label="官方要点原文">{% for note in item.highlights %}<li>{{ note }}</li>{% endfor %}</ul>{% else %}<p class="version-note-empty">暂缺经核验的更新要点。</p>{% endif %}
-                {% if item.commits or item.contributors or (item.project != 'kvm' and item.note_source_url != item.source_url) %}<div class="version-meta">
+                {% if item.commits or item.contributors or (item.note_source_url and item.note_source_url != item.source_url) %}<div class="version-meta">
                   {% if item.commits %}<span>{{ item.commits }}{{ '+' if item.commits_approximate else '' }} 次提交</span>{% endif %}{% if item.contributors %}<span>{{ item.contributors }} 位贡献者</span>{% endif %}
-                  {% if item.project != 'kvm' and item.note_source_url != item.source_url %}<a href="{{ item.note_source_url }}" target="_blank" rel="noopener noreferrer">发布要点来源</a>{% endif %}
+                  {% if item.note_source_url and item.note_source_url != item.source_url %}<a href="{{ item.note_source_url }}" target="_blank" rel="noopener noreferrer">发布要点来源</a>{% endif %}
                 </div>{% endif %}
               </div>
               {% endif %}

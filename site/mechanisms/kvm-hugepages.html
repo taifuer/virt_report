@@ -7,16 +7,16 @@
   <title>KVM 大页映射的建立、拆分与恢复 - virt-report</title>
   <meta name="description" content="区分客户机、宿主与 EPT 的页大小，跟踪 2 MiB 映射的建立、逐页脏日志期间的拆分，以及关闭跟踪后的原位恢复。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/hugepage-map.css?v=1b35da490c57"><link rel="canonical" href="https://virt.taifua.com/mechanisms/kvm-hugepages.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/kvm-hugepages.html"><meta property="og:title" content="KVM 大页映射的建立、拆分与恢复 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="区分客户机、宿主与 EPT 的页大小，跟踪 2 MiB 映射的建立、逐页脏日志期间的拆分，以及关闭跟踪后的原位恢复。"></head>
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/hugepage-map.css?v=d197a6661dce"><link rel="canonical" href="https://virt.taifua.com/mechanisms/kvm-hugepages.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/kvm-hugepages.html"><meta property="og:title" content="KVM 大页映射的建立、拆分与恢复 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="区分客户机、宿主与 EPT 的页大小，跟踪 2 MiB 映射的建立、逐页脏日志期间的拆分，以及关闭跟踪后的原位恢复。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -43,14 +55,14 @@
   </div></header>
   <main id="main"><div class="wrap"><article class="mechanism-article">
   <header class="mechanism-header">
-    <div class="mechanism-breadcrumb"><a href="../mechanisms.html">原理</a><span aria-hidden="true">/</span><a href="../mechanisms.html#kvm-internals">KVM 原理</a></div>
+    <div class="mechanism-breadcrumb"><a href="../mechanisms.html">原理</a><span aria-hidden="true">/</span><a href="../mechanisms.html#memory-virtualization">内存虚拟化</a></div>
     <h1>KVM 大页映射的建立、拆分与恢复</h1>
     <p class="mechanism-authorship">本文由 OpenAI Codex (GPT-6-Astra) 辅助编写。</p>
   </header>
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#evolution">大页拆分与恢复的演进</a></li></ol></li><li><a href="#layers">二、客户机页、后备页与 EPT 叶子</a></li><li><a href="#eligibility">三、大页映射的建立条件</a></li><li><a href="#structures">四、将 2 MiB 映射拆分为 512 个 4 KiB 表项</a></li><li><a href="#split">五、脏页记录期间的映射拆分</a></li><li><a href="#recovery">六、关闭记录后的恢复</a></li><li><a href="#implementation">七、源码：级别选择、拆分与恢复</a></li><li><a href="#tradeoffs">八、拆分成本与恢复效果的测量</a></li><li><a href="#summary">九、总结</a></li><li><a href="#sources">十、参考资料</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#evolution">大页拆分与恢复的演进</a></li></ol></li><li><a href="#layers">二、客户机页、后备页与 EPT 叶子</a></li><li><a href="#eligibility">三、大页映射的建立条件</a></li><li><a href="#structures">四、2 MiB 大页的拆分过程</a></li><li><a href="#split">五、脏页记录期间的映射拆分</a></li><li><a href="#recovery">六、脏页记录结束后的大页恢复</a></li><li><a href="#implementation">七、映射级别选择与拆分实现</a></li><li><a href="#tradeoffs">八、拆分成本与恢复效果的测量</a></li><li><a href="#summary">九、总结</a></li><li><a href="#sources">十、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose">
 <section id="preface" class="mechanism-section">
@@ -82,7 +94,7 @@
 </section>
 
 <section id="structures" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">四、</span>将 2 MiB 映射拆分为 512 个 4 KiB 表项</h2>
+  <h2><span class="mechanism-heading-number">四、</span>2 MiB 大页的拆分过程</h2>
   <p>先看拆分的结果：原来一项权限作用于整个 2 MiB 范围，拆分后每个 4 KiB 子页有自己的表项。迁移器可以只跟踪其中被写过的 P3，而不用把同一大页内其他 511 页一起视为被修改。数据仍在原来的宿主物理页，增加的是页表层级与管理粒度。</p>
   <table><thead><tr><th scope="col">对象</th><th scope="col">字段或操作</th></tr></thead><tbody>
     <tr><td><code>kvm_page_fault</code></td><td><code>max_level</code> 给出本次缺页上限；<code>req_level</code> 结合后备条件；<code>goal_level</code> 加入限制后决定实际安装级别。</td></tr>
@@ -115,10 +127,12 @@
     <h4>EPT 叶子映射</h4><p class="hugepage-map-note" data-hugepage-map-note></p>
     <div class="hugepage-map" data-hugepage-map aria-hidden="true"></div>
     <p class="hugepage-legend">○ W=0 · ● W=1 · 橙色 / D：日志已记录 · 深色边框：所选子页。每个小格对应一个 4 KiB 叶子。</p>
-    <dl class="hugepage-detail" data-hugepage-detail aria-label="所选子页详情"></dl>
-    <div class="hugepage-backing"><strong>宿主物理内存 · 地址保持不变</strong><span>PFN 0x80000 → 0x801ff，共 512 个基础页</span><span data-hugepage-backing></span></div>
     <p class="hugepage-counters" data-hugepage-counters></p>
     <ol class="hugepage-events" data-hugepage-events aria-label="最近操作"></ol>
+    <details class="lab-reference"><summary>所选子页与宿主物理地址</summary>
+    <dl class="hugepage-detail" data-hugepage-detail aria-label="所选子页详情"></dl>
+    <div class="hugepage-backing"><strong>宿主物理内存 · 地址保持不变</strong><span>PFN 0x80000 → 0x801ff，共 512 个基础页</span><span data-hugepage-backing></span></div>
+    </details>
   </div>
   <div class="hugepage-fallback" data-hugepage-fallback>
     <ol><li>初始：一个 2 MiB EPT 叶子覆盖 GPA 0x00400000–0x005fffff，W=1。</li><li>开启示例中的写保护跟踪：拆成 512 个 4 KiB 叶子，设置 W=0 并完成 TLB 刷新。</li><li>写 P3：记录第 3 页，恢复其 W=1；P0 等未写页面仍为 W=0。</li><li>关闭记录：后备条件满足时原位恢复 2 MiB 叶子，继承 P0 的 W=0。再次写入可修复写权限。</li></ol>
@@ -130,7 +144,7 @@
 </section>
 
 <section id="recovery" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">六、</span>关闭记录后的恢复</h2>
+  <h2><span class="mechanism-heading-number">六、</span>脏页记录结束后的大页恢复</h2>
   <p>迁移取消后，源虚拟机可能继续运行。关闭槽的脏页记录会调用 <code>kvm_mmu_recover_huge_pages()</code>。Linux 6.18 的 TDP 分支遍历候选非叶子项，重新检查槽和宿主允许的映射级别，找到已有叶子项后构造大页项，原子替换父项并完成所需的 TLB 刷新。后备条件仍不满足的范围保持小页映射。</p>
   <figure class="mechanism-diagram" data-diagram="kvm-hugepage-lifecycle" data-mechanism-view="diagram">
   <div class="mechanism-view-heading">
@@ -138,9 +152,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看EPT 大页的拆分与原位恢复" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="EPT 大页的拆分与原位恢复">
-    <img src="../assets/kvm-hugepage-lifecycle.svg?v=1b35da490c57" width="529" height="1010" alt="示例采用预先拆分和软件写保护。2 MiB 叶子拆成 512 个 4 KiB 叶子，关闭跟踪后核验条件并原位恢复。宿主后备范围与子页 PFN 始终不变。" loading="lazy">
+    <img src="../assets/kvm-hugepage-lifecycle.svg?v=d197a6661dce" width="529" height="1010" alt="示例采用预先拆分和软件写保护。2 MiB 叶子拆成 512 个 4 KiB 叶子，关闭跟踪后核验条件并原位恢复。宿主后备范围与子页 PFN 始终不变。" loading="lazy">
   </div>
-  <figcaption>示例采用预先拆分和软件写保护。2 MiB 叶子拆成 512 个 4 KiB 叶子，关闭跟踪后核验条件并原位恢复。宿主后备范围与子页 PFN 始终不变。 <a href="../assets/kvm-hugepage-lifecycle.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>示例采用预先拆分和软件写保护。2 MiB 叶子拆成 512 个 4 KiB 叶子，关闭跟踪后核验条件并原位恢复。宿主后备范围与子页 PFN 始终不变。 <a href="../assets/kvm-hugepage-lifecycle.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
     accTitle: KVM TDP MMU 大页拆分与原位恢复
     accDescr: 在宿主两兆字节后备映射稳定的条件下，KVM 将一个两兆字节 EPT 叶子拆分为五百一十二个四千字节叶子，完成写保护和 TLB 刷新后逐页记录写入。关闭记录时重新核验大页条件，原位恢复大页并刷新 TLB。宿主物理范围始终不变，映射转换不复制客户机数据。
@@ -162,7 +176,7 @@
 </section>
 
 <section id="implementation" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">七、</span>源码：级别选择、拆分与恢复</h2>
+  <h2><span class="mechanism-heading-number">七、</span>映射级别选择与拆分实现</h2>
   <table><thead><tr><th scope="col">处理环节</th><th scope="col">固定版本入口</th></tr></thead><tbody>
     <tr><td>缺页映射级别选择</td><td><code>max_level / req_level / goal_level</code>；<code>kvm_mmu_hugepage_adjust()</code></td></tr>
     <tr><td>512 个子项的构造与发布</td><td><code>tdp_mmu_split_huge_page()</code>；<code>make_small_spte()</code></td></tr>
@@ -194,17 +208,16 @@
   </ul>
 </section></div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#kvm-internals">KVM 原理</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-24">2026-11-24</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=1b35da490c57" defer></script>
-<script src="../assets/hugepage-map.js?v=1b35da490c57" defer></script></body>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
+<script src="../assets/hugepage-map.js?v=d197a6661dce" defer></script></body>
 </html>

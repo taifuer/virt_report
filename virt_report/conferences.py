@@ -1066,6 +1066,8 @@ def _validate_screening(content: dict) -> None:
             raise ValueError(f"论文筛选记录缺少决定、理由或来源: {record['id']}")
         if record["decision"] == "keep" and record["review_basis"] == "title":
             raise ValueError(f"仅有标题不能正式收录: {record['id']}")
+        if record["decision"] == "keep" and record["review_basis"] == "editorial_record":
+            raise ValueError(f"仅有站内点评不能正式收录: {record['id']}")
     kept = {record["id"] for record in records if record["decision"] == "keep"}
     public = {paper["id"] for paper in content["papers"]}
     if kept != public:
@@ -1182,7 +1184,8 @@ def load_content() -> dict:
             datetime.strptime(paper["published_online"], "%Y-%m-%d")
         if not paper["url"].startswith("https://"):
             raise ValueError(f"论文链接必须使用 HTTPS: {paper['id']}")
-        for field in ("pdf_url", "code_url", "artifact_source_url"):
+        for field in ("pdf_url", "code_url", "artifact_source_url", "slides_url",
+                      "extended_abstract_url", "manuscript_url"):
             if paper.get(field) and not paper[field].startswith("https://"):
                 raise ValueError(f"论文资源必须使用 HTTPS: {paper['id']} {field}")
         # Unrecorded legacy provenance stays unknown, including its review date.

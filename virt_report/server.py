@@ -538,7 +538,7 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
                         conn, topic_match.group(1), page=number("page", 1),
                         per_page=number("per_page", 10),
                         sort=query.get("sort", ["priority"])[0],
-                        scope=query.get("scope", ["curated"])[0],
+                        scope=query.get("scope", ["all"])[0],
                         allow_rebuild=False,
                     )
                 if topic:

@@ -7,16 +7,16 @@
   <title>设备与 I/O 虚拟化原理 - virt-report</title>
   <meta name="description" content="从模拟设备、virtio 到 VFIO 直通与 vDPA，沿一个报文和一次磁盘读取讲解队列、DMA 隔离、完成通知与设备迁移。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=1b35da490c57">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=1b35da490c57">
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
 <link rel="canonical" href="https://virt.taifua.com/mechanisms/device-virtualization.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/device-virtualization.html"><meta property="og:title" content="设备与 I/O 虚拟化原理 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="从模拟设备、virtio 到 VFIO 直通与 vDPA，沿一个报文和一次磁盘读取讲解队列、DMA 隔离、完成通知与设备迁移。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -50,11 +62,11 @@
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#evolution">设备 I/O 虚拟化的演进</a></li></ol></li><li><a href="#architecture">二、设备接口与后端</a></li><li><a href="#example">三、一个报文的三条发送路径</a></li><li><a href="#queue">四、缓冲区与完成通知</a></li><li><a href="#dma">五、DMA 地址与内存隔离</a></li><li><a href="#storage">六、一次 4 KiB 磁盘读取</a></li><li><a href="#evaluation">七、性能定位与设备迁移</a></li><li><a href="#summary">八、总结</a></li><li><a href="#sources">九、参考资料</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#evolution">设备 I/O 虚拟化的演进</a></li></ol></li><li><a href="#architecture">二、设备接口与后端</a><ol><li><a href="#offload">硬件功能、分配接口与设备后端</a></li></ol></li><li><a href="#example">三、一个报文的三条发送路径</a></li><li><a href="#queue">四、报文发送路径对比</a></li><li><a href="#dma">五、DMA 地址与内存隔离</a></li><li><a href="#storage">六、一次 4 KiB 磁盘读取</a><ol><li><a href="#local-storage">本地盘的三代实现</a></li></ol></li><li><a href="#evaluation">七、性能定位与设备迁移</a></li><li><a href="#summary">八、总结</a></li><li><a href="#sources">九、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose"><section id="preface" class="mechanism-section">
 <h2><span class="mechanism-heading-number">一、</span>序言</h2>
-<p>设备虚拟化给客户机提供网卡、磁盘等设备接口，并把驱动提交的请求交给宿主软件或物理设备执行。以发送报文为例，应用仍调用 <code>sendmsg()</code>；到了驱动，同一帧可以交给 QEMU 模拟的网卡、使用共享队列的 virtio 网卡，也可以交给分配给虚机的物理网卡功能。跟踪这帧报文，可以看到三条路径在队列处理、内存访问权限和完成通知上的差别。</p>
+<p>虚拟机中的网卡和磁盘有三个基本问题：驱动向哪里提交请求，哪个组件有权读取缓冲区，请求完成后由谁通知驱动。以一台带虚拟网卡和本地盘的服务器为例，网卡可以由宿主内核转发报文，磁盘可以把请求直接交给存储硬件。两条路径在同一台虚机中独立配置。</p>
 <h3 id="evolution">设备 I/O 虚拟化的演进</h3>
 <p>早期系统模拟的目标是让现成的操作系统和驱动启动起来。随着虚机承载网络和存储服务，开销逐渐集中在寄存器访问、逐包处理和跨进程唤醒上。由此发展出两条并行路线：一条保留虚拟设备接口，把队列交给更合适的后端；另一条把真实设备的功能直接分给虚机。</p>
 <table>
@@ -130,6 +142,40 @@
 </table>
 <p>virtio 约定客户机和设备之间的接口，vhost 是处理该接口的一种分工。vhost-net 在宿主内核中处理 virtqueue；vhost-user 通过 Unix socket 协商内存区域、队列位置和通知用的文件描述符，独立后端进程从共享内存读取描述符和报文。vDPA 则把 virtio 数据队列交给相应后端，例如支持卸载的网卡。更换这些后端时，客户机仍使用 virtio-net 驱动。</p>
 <p>设备启动时，驱动通过 PCI 配置空间找到设备及 BAR，在配置寄存器中启用功能、选择队列、写入队列地址，并配置中断。这是控制路径。进入稳定收发后，驱动主要在内存里填写描述符，按需写一次门铃唤醒后端。门铃写入的是“这里有新请求”，报文和磁盘数据位于描述符指向的缓冲区。把处理门铃的代码移进内核，与把数据搬运交给硬件，是两种不同的优化。</p>
+<h3 id="offload">硬件功能、分配接口与设备后端</h3>
+<p>一张物理网卡可以同时提供多个独立的 PCI 功能。启用 SR-IOV 后，宿主通过物理功能（PF）创建虚拟功能（VF），为每个 VF 分配队列等资源。把一个 VF 交给虚机，还需要限制它能访问的内存，并把设备中断路由到对应的 vCPU。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">技术</th>
+<th scope="col">控制对象</th>
+<th scope="col">网卡实例中的作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SR-IOV</td>
+<td>PF 与 VF</td>
+<td>从一张网卡划分出可以独立枚举和分配的 PCI 功能</td>
+</tr>
+<tr>
+<td>VFIO 与 IOMMU</td>
+<td>设备访问、DMA 映射与隔离</td>
+<td>把选定的 VF 分给虚机，限定设备可访问的地址范围</td>
+</tr>
+<tr>
+<td>vDPA</td>
+<td>virtio 队列及设备配置</td>
+<td>客户机沿用 virtio 驱动，硬件消费描述符，宿主负责队列配置</td>
+</tr>
+<tr>
+<td>SmartNIC 与 DPU</td>
+<td>可编程处理器和专用加速单元</td>
+<td>在卡上执行转发、策略匹配、存储协议等任务</td>
+</tr>
+</tbody>
+</table>
+<p>例如，面向客户机的接口可以是 virtio-net，宿主通过 vDPA 配置设备，实际转发由 DPU 完成。另一种组合是把 SR-IOV VF 通过 VFIO 分给虚机，客户机直接加载 VF 驱动。比较两种方案时，要分别检查驱动兼容性、包处理位置以及迁移时能够保存的队列状态。</p>
 </section>
 <section id="example" class="mechanism-section">
 <h2><span class="mechanism-heading-number">三、</span>一个报文的三条发送路径</h2>
@@ -139,7 +185,7 @@
 </section>
 <span id="queue-part-1" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="queue" class="mechanism-section">
-<h2><span class="mechanism-heading-number">四、</span>缓冲区与完成通知</h2>
+<h2><span class="mechanism-heading-number">四、</span>报文发送路径对比</h2>
 <p>发布发送请求后，驱动要保留缓冲区，直到设备交还它。对 split virtqueue，驱动写好描述符和 available ring 条目，再按规范要求的内存顺序推进索引；设备写好完成项后才推进 used 索引。驱动看到完成项即可回收相应缓冲区。对端应用收到报文则是网络协议层面的另一个事件。</p>
 <p>队列索引记录进度，通知负责唤醒处理方。后端正在轮询时，驱动可以按双方协商的规则省略 kick；客户机也可以在一轮处理中回收多个完成项。批量处理减少通知次数，轮询消耗 CPU，等待批次凑齐还会增加单个请求的延迟。排查发送停顿时，available 索引、used 索引和驱动回收位置可以分别定位到提交、后端处理和完成回收三个环节。</p>
 <p>以队列长度 8 为例，设备消费位置是 7，驱动将链头 3 写入 <code>avail.ring[7]</code> 并发布 <code>avail.idx = 8</code>。后端发现一个新请求，按描述符长度取走数据，在 used 区归还链头 3。下个请求的 avail 槽回到 0，索引继续推进。队列槽位、链头和累计索引各有用途。同一个 kick 可以覆盖多次发布，同一次完成中断也可以让驱动回收多条链。在 vhost 配置中，kickfd 对应“驱动通知后端”，callfd 对应“后端通知驱动”。</p>
@@ -185,9 +231,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看4 KiB 读请求的提交与完成" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="4 KiB 读请求的提交与完成">
-    <img src="../assets/device-io-read-handoff.svg?v=1b35da490c57" width="918" height="512" alt="成功路径中，数据写入缓冲区在前，状态字节和 used 项在后。驱动既可轮询完成队列，也可等待通知再读取它。" loading="lazy">
+    <img src="../assets/device-io-read-handoff.svg?v=d197a6661dce" width="918" height="512" alt="成功路径中，数据写入缓冲区在前，状态字节和 used 项在后。驱动既可轮询完成队列，也可等待通知再读取它。" loading="lazy">
   </div>
-  <figcaption>成功路径中，数据写入缓冲区在前，状态字节和 used 项在后。驱动既可轮询完成队列，也可等待通知再读取它。 <a href="../assets/device-io-read-handoff.svg?v=1b35da490c57" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>成功路径中，数据写入缓冲区在前，状态字节和 used 项在后。驱动既可轮询完成队列，也可等待通知再读取它。 <a href="../assets/device-io-read-handoff.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>sequenceDiagram
   accTitle: virtio-blk 读取 4 KiB 时的缓冲区交接
   accDescr: 客户机发布读请求，QEMU 从宿主块后端读取数据。数据就绪后，QEMU 写回状态并发布完成项，客户机随后可以使用数据并回收描述符。
@@ -209,6 +255,9 @@
 </figure>
 <p>以 QEMU 自身作为后端时，<code>virtio_blk_handle_request()</code> 解析请求，把读操作提交给块层。虚拟盘若由宿主文件提供，数据可能来自宿主页缓存，也可能需要底层存储完成读取，具体取决于缓存配置和命中情况。读操作返回后，QEMU 写状态字节，将请求放入完成队列，按通知配置唤醒客户机。客户机块驱动据此结束请求，成功时上层即可使用这 4096 B 数据。</p>
 <p>换成写请求，数据区变为设备读取，状态字节仍由设备填写。启用了写回缓存时，一次写完成可以表示数据已进入缓存；有持久化要求的客户机会在相应的写入之后提交已协商的 <code>VIRTIO_BLK_T_FLUSH</code>，等待此前的写到达后端承诺的持久化边界。比较两套存储配置的写延迟，需要同时说明缓存策略和测量的是普通写还是 flush。</p>
+<h3 id="local-storage">本地盘的三代实现</h3>
+<p>阿里云在 FAST 2026 介绍了三代本地盘。ESPRESSO 用 SPDK 线程轮询请求，虚机通过 vhost-user 连接后端。DOPPIO 将控制器卸载至 DPU，向虚机分配 NVMe VF。软件轮询占用的宿主核得到释放，固定硬件逻辑却增加了功能升级的成本。RISTRETTO 将高频队列处理留给 ASIC，把需要迭代的存储逻辑交给卡上的 Arm 处理器。</p>
+<p>这一演进改变了排查路径：软件后端可以查看轮询线程与请求积压；卸载后要对照虚机 NVMe 队列、卡上处理能力与物理 SSD 的服务时间。宿主 CPU 利用率降低时，瓶颈可能已经转移到卡上。</p>
 </section>
 <section id="evaluation" class="mechanism-section">
 <h2><span class="mechanism-heading-number">七、</span>性能定位与设备迁移</h2>
@@ -223,6 +272,8 @@
 <section id="sources" class="mechanism-section">
 <h2><span class="mechanism-heading-number">九、</span>参考资料</h2>
 <ul>
+<li><a href="https://www.usenix.org/system/files/fast26-yang.pdf">FAST 2026：阿里云本地盘的三代架构与测试</a></li>
+<li><a href="https://developer.volcengine.com/articles/7133167631380512782">火山引擎：BVS 网络转发与硬件卸载</a></li>
 <li><a href="https://www.usenix.org/conference/2005-usenix-annual-technical-conference/qemu-fast-and-portable-dynamic-translator">USENIX 2005：QEMU 的系统模拟与动态翻译</a></li>
 <li><a href="https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/hw/net/e1000.c#L752-L812">QEMU：e1000 如何取出发送描述符</a></li>
 <li><a href="https://docs.oasis-open.org/virtio/virtio/v1.2/cs01/virtio-v1.2-cs01.html">VIRTIO 1.2：共享队列、网卡与块设备</a></li>
@@ -238,17 +289,16 @@
 </section>
 </div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#device-virtualization">设备与 I/O 虚拟化</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-24">2026-11-24</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=1b35da490c57" defer></script>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
 </body>
 </html>

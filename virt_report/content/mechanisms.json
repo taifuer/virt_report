@@ -26,52 +26,32 @@
       "overview": "virtualization-basics"
     },
     {
-      "slug": "libvirt-internals",
-      "overview": "libvirt-internals",
-      "group": "architecture",
-      "title": "Libvirt 原理",
-      "summary": "守护进程启动、连接与驱动选择、RPC 编解码和调用分发。"
-    },
-    {
       "slug": "qemu-internals",
       "overview": "qemu-internals",
       "group": "architecture",
       "title": "QEMU 原理",
-      "summary": "进程初始化、QOM / qdev、内存模型、TCG 翻译与执行，以及事件循环。"
+      "summary": "整机模型、设备生命周期、内存地址空间与指令翻译。"
     },
     {
       "slug": "kvm-internals",
       "group": "architecture",
       "title": "KVM 原理",
-      "summary": "虚拟机创建、vCPU 执行与跨 CPU 协作，以及内存映射、脏页跟踪、时钟和嵌套虚拟化。",
-      "overview": "kvm-vcpu-run",
-      "clusters": [
-        {
-          "title": "执行与协作",
-          "articles": [
-            "kvm-vm-creation",
-            "kvm-vcpu-requests",
-            "kvm-vcpu-halt",
-            "kvm-virtual-time",
-            "kvm-nested-vmx"
-          ]
-        },
-        {
-          "title": "内存管理",
-          "articles": [
-            "kvm-ept-fault",
-            "kvm-hugepages",
-            "kvm-dirty-ring"
-          ]
-        }
-      ]
+      "summary": "从创建 VM 到运行 vCPU，分析内核接口、退出处理、设备通知和跨核同步。",
+      "overview": "kvm-vcpu-run"
+    },
+    {
+      "slug": "libvirt-internals",
+      "overview": "libvirt-internals",
+      "group": "architecture",
+      "title": "Libvirt 原理",
+      "summary": "追踪一次管理请求，理解连接、RPC、驱动分发与虚拟机状态。"
     },
     {
       "slug": "cpu-virtualization",
       "overview": "cpu-virtualization",
       "group": "mechanisms",
       "title": "CPU 虚拟化",
-      "summary": "客户机的执行方式与权限隔离，以及从固件、内核到应用的多 vCPU 协同。",
+      "summary": "从指令执行到多核调度，分析退出、空闲等待、虚拟时钟与嵌套运行。",
       "aliases": [
         "cpu-execution-walkthrough"
       ]
@@ -81,70 +61,9 @@
       "overview": "memory-virtualization",
       "group": "mechanisms",
       "title": "内存虚拟化",
-      "summary": "客户机地址转换、内存映射与页面回收，以及硬件、QEMU、KVM 和客户机的协作。",
-      "related": [
-        {
-          "label": "热迁移原理",
-          "path": "mechanisms.html#migration"
-        }
-      ],
+      "summary": "从一次访存理解两级地址转换，分析缺页、大页、脏页跟踪和内存超分。",
       "aliases": [
         "memory-access-walkthrough"
-      ]
-    },
-    {
-      "slug": "device-virtualization",
-      "overview": "device-virtualization",
-      "aliases": [
-        "io-virtualization",
-        "block-io-walkthrough",
-        "network-io-walkthrough",
-        "gpu-execution-walkthrough",
-        "virtio-gpu-walkthrough"
-      ],
-      "group": "mechanisms",
-      "title": "设备与 I/O 虚拟化",
-      "summary": "比较设备模拟、半虚拟化与直通的 I/O 路径，专题涵盖队列、网络、存储、图形和地址转换。",
-      "clusters": [
-        {
-          "title": "Virtio 与队列",
-          "articles": [
-            "virtio-device-initialization",
-            "packed-virtqueue"
-          ]
-        },
-        {
-          "title": "网络",
-          "articles": [
-            "network-io",
-            "qemu-vhost-net",
-            "dpdk-vhost-user-net",
-            "vhost-vdpa"
-          ]
-        },
-        {
-          "title": "存储",
-          "articles": [
-            "qemu-virtio-blk",
-            "spdk-vhost-user-blk"
-          ]
-        },
-        {
-          "title": "图形与 GPU",
-          "articles": [
-            "virtio-gpu",
-            "gpu-execution"
-          ]
-        },
-        {
-          "title": "直通与地址转换",
-          "articles": [
-            "iommu-dma",
-            "qemu-vfio-dma",
-            "iommufd",
-            "qemu-viommu"
-          ]
-        }
       ]
     },
     {
@@ -152,17 +71,77 @@
       "overview": "interrupt-virtualization",
       "group": "mechanisms",
       "title": "中断虚拟化",
-      "summary": "从设备完成事件到客户机中断处理，分析路由、注入与硬件加速。",
+      "summary": "跟踪网卡收包后的通知，区分设备路由、vCPU 唤醒和硬件中断递送。",
       "aliases": [
         "interrupt-delivery-walkthrough"
       ]
+    },
+    {
+      "slug": "device-virtualization",
+      "overview": "device-virtualization",
+      "aliases": [
+        "io-virtualization"
+      ],
+      "group": "mechanisms",
+      "title": "设备与 I/O 虚拟化",
+      "summary": "对比模拟、半虚拟化与直通，解释队列、DMA 隔离和设备卸载。",
+      "clusters": [
+        {
+          "title": "设备协议与队列",
+          "articles": [
+            "virtio-device-initialization",
+            "packed-virtqueue",
+            "vhost-vdpa"
+          ]
+        },
+        {
+          "title": "直通与 DMA 隔离",
+          "articles": [
+            "qemu-vfio-dma",
+            "iommu-dma",
+            "iommufd",
+            "qemu-viommu"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "storage-io",
+      "title": "存储虚拟化",
+      "group": "mechanisms",
+      "overview": "qemu-virtio-blk",
+      "aliases": [
+        "block-io-walkthrough"
+      ],
+      "summary": "以一次磁盘写入为例，分析请求合并、多队列并行、完成通知与持久化。"
+    },
+    {
+      "slug": "network-virtualization",
+      "title": "网络虚拟化",
+      "group": "mechanisms",
+      "overview": "network-io",
+      "aliases": [
+        "network-io-walkthrough"
+      ],
+      "summary": "跟踪报文收发、队列通知与内存共享，比较 QEMU、内核和用户态网络后端。"
+    },
+    {
+      "slug": "gpu-virtualization",
+      "title": "GPU 虚拟化",
+      "group": "mechanisms",
+      "overview": "gpu-execution",
+      "aliases": [
+        "gpu-execution-walkthrough",
+        "virtio-gpu-walkthrough"
+      ],
+      "summary": "比较整卡直通、分区、时间片共享和虚拟图形设备的命令执行路径。"
     },
     {
       "slug": "vm-startup",
       "overview": "libvirt-domain-start",
       "group": "operations",
       "title": "虚拟机启动",
-      "summary": "从 Libvirt 请求到 QEMU 创建机器、KVM 初始化和客户机开始执行。"
+      "summary": "从管理请求到首条指令与客户机引导，比较常规启动、快照恢复与沙箱预热。"
     },
     {
       "slug": "migration",
@@ -172,8 +151,8 @@
       "summary": "预拷贝内存迭代、停机控制、迁移流、多通道同步，以及设备与管理层的交接。",
       "related": [
         {
-          "label": "热迁移动态",
-          "path": "topics/migration/index.html"
+          "path": "topics/migration/index.html",
+          "label": "热迁移动态"
         }
       ]
     },
@@ -189,13 +168,13 @@
       "group": "operations",
       "title": "热升级",
       "summary": "QEMU 进程替换、KVM 实现接管与直通设备交接，区分资源保留、暂停窗口和支持条件。",
-      "overview": "live-upgrade-overview"
+      "overview": "qemu-cpr-transfer"
     },
     {
       "slug": "linux-foundations",
       "group": "linux",
       "title": "Linux 内核",
-      "summary": "用户与内核空间、启动流程、进程调度、内存和设备 I/O 的协作，以及 Linux 的发展演变。",
+      "summary": "对照客户机与宿主的资源视图，按启动、调度、内存、中断、块设备与网络查阅 Linux 内核机制。",
       "overview": "linux-kernel-evolution"
     }
   ],
@@ -218,7 +197,7 @@
       "slug": "linux-kernel-evolution",
       "topic": "linux-foundations",
       "title": "Linux 内核基础",
-      "summary": "从用户空间、内核权限和系统调用，到进程、内存、设备 I/O 的协作，再回顾 Linux 的发展演变。",
+      "summary": "以文件读取为例，对照客户机与宿主的调度、内存和设备 I/O，说明系统调用、资源隔离与内核版本的关系。",
       "reviewed_on": "2026-11-24",
       "template": "_linux_kernel_evolution_article.html",
       "search_terms": [
@@ -260,7 +239,7 @@
         },
         {
           "id": "scaling",
-          "title": "多核与高速设备带来的改变"
+          "title": "客户机与宿主的资源视图"
         },
         {
           "id": "isolation",
@@ -268,7 +247,7 @@
         },
         {
           "id": "request",
-          "title": "一次文件读取串起五个子系统"
+          "title": "文件读取与内核子系统协作"
         },
         {
           "id": "development",
@@ -276,7 +255,7 @@
         },
         {
           "id": "reading",
-          "title": "只读观察内核与资源状态"
+          "title": "只读观察：内核版本与资源状态查询"
         },
         {
           "id": "summary",
@@ -284,7 +263,7 @@
         },
         {
           "id": "sources",
-          "title": "源码与参考资料"
+          "title": "参考资料"
         }
       ]
     },
@@ -314,27 +293,27 @@
         },
         {
           "id": "early",
-          "title": "内核早期入口：让内核代码能够运行"
+          "title": "内核早期初始化"
         },
         {
           "id": "kernel",
-          "title": "start_kernel：建立通用内核环境"
+          "title": "start_kernel 与内核环境初始化"
         },
         {
           "id": "devices",
-          "title": "驱动发现设备，准备访问根文件系统"
+          "title": "设备探测与根文件系统准备"
         },
         {
           "id": "root",
-          "title": "initramfs、真实根与首个用户程序"
+          "title": "initramfs 与根文件系统切换"
         },
         {
           "id": "services",
-          "title": "PID 1 与服务、应用的启动"
+          "title": "PID 1 与用户空间服务"
         },
         {
           "id": "observation",
-          "title": "按阶段定位启动问题"
+          "title": "启动故障的分阶段诊断"
         },
         {
           "id": "summary",
@@ -342,7 +321,7 @@
         },
         {
           "id": "sources",
-          "title": "源码与参考资料"
+          "title": "参考资料"
         }
       ]
     },
@@ -396,7 +375,7 @@
         },
         {
           "id": "lifecycle",
-          "title": "创建、执行新程序与退出"
+          "title": "进程创建、执行与退出"
         },
         {
           "id": "states",
@@ -412,11 +391,11 @@
         },
         {
           "id": "placement",
-          "title": "选择任务、选择 CPU 与限制资源"
+          "title": "任务选择与 CPU 分配"
         },
         {
           "id": "observe",
-          "title": "只读观察与虚拟化对照"
+          "title": "只读观察：调度指标与虚拟机调度"
         },
         {
           "id": "summary",
@@ -424,7 +403,7 @@
         },
         {
           "id": "sources",
-          "title": "源码与参考资料"
+          "title": "参考资料"
         }
       ]
     },
@@ -502,7 +481,7 @@
         },
         {
           "id": "observe",
-          "title": "只读观察：映射、驻留与回收"
+          "title": "只读观察：映射、驻留与回收指标"
         },
         {
           "id": "summary",
@@ -510,7 +489,7 @@
         },
         {
           "id": "sources",
-          "title": "源码与参考资料"
+          "title": "参考资料"
         }
       ]
     },
@@ -562,11 +541,11 @@
         },
         {
           "id": "races",
-          "title": "屏蔽、重开与通知竞态"
+          "title": "中断屏蔽、恢复与通知竞态"
         },
         {
           "id": "observe",
-          "title": "只读观察与客户机中断"
+          "title": "只读观察：主机与客户机中断统计"
         },
         {
           "id": "summary",
@@ -574,7 +553,7 @@
         },
         {
           "id": "sources",
-          "title": "源码与参考资料"
+          "title": "参考资料"
         }
       ]
     },
@@ -620,7 +599,7 @@
         },
         {
           "id": "read",
-          "title": "一次读请求及其完成"
+          "title": "读请求的提交与完成"
         },
         {
           "id": "writes",
@@ -632,7 +611,7 @@
         },
         {
           "id": "observe",
-          "title": "只读观察与虚拟磁盘"
+          "title": "只读观察：块设备统计与虚拟磁盘"
         },
         {
           "id": "summary",
@@ -640,7 +619,7 @@
         },
         {
           "id": "sources",
-          "title": "源码与参考资料"
+          "title": "参考资料"
         }
       ]
     },
@@ -688,19 +667,19 @@
         },
         {
           "id": "rx",
-          "title": "外部数据到应用"
+          "title": "网络接收路径"
         },
         {
           "id": "tx",
-          "title": "从 sendto 到缓冲区回收"
+          "title": "报文发送与缓冲区回收"
         },
         {
           "id": "scaling",
-          "title": "批处理、多核与缓冲区生命期"
+          "title": "批处理、多核与缓冲区生命周期"
         },
         {
           "id": "observe",
-          "title": "只读观察与 virtio-net"
+          "title": "只读观察：网络收发指标与 virtio-net"
         },
         {
           "id": "summary",
@@ -708,7 +687,7 @@
         },
         {
           "id": "sources",
-          "title": "源码与参考资料"
+          "title": "参考资料"
         }
       ]
     },
@@ -752,7 +731,7 @@
         },
         {
           "id": "example",
-          "title": "虚拟机启动与网络发送示例"
+          "title": "QEMU、KVM 与 libvirt 的分工"
         },
         {
           "id": "tradeoffs",
@@ -775,9 +754,9 @@
       "slug": "cpu-virtualization",
       "topic": "cpu-virtualization",
       "demo_anchor": "walkthrough",
-      "title": "CPU 虚拟化：执行方式、隔离与调度",
+      "title": "CPU 虚拟化：指令执行与 vCPU 调度",
       "summary": "介绍客户机执行与权限隔离，比较解释执行、TCG 与硬件辅助，跟踪普通指令、设备访问和空闲等待。",
-      "reviewed_on": "2026-11-24",
+      "reviewed_on": "2026-12-12",
       "template": "_cpu_overview_article.html",
       "baselines": [
         {
@@ -808,7 +787,11 @@
         },
         {
           "id": "comparison",
-          "title": "执行路径的差异"
+          "title": "模拟执行与硬件辅助执行"
+        },
+        {
+          "id": "scheduling",
+          "title": "空闲等待与 vCPU 调度"
         },
         {
           "id": "evolution",
@@ -843,7 +826,7 @@
       "demo_anchor": "walkthrough",
       "title": "内存虚拟化：地址转换、影子页表与两级映射",
       "summary": "用同一次内存读取推导 GVA、GPA、HVA 与 HPA，说明影子页表、EPT/NPT、缺页和映射失效的关系。",
-      "reviewed_on": "2026-11-24",
+      "reviewed_on": "2026-12-12",
       "template": "_memory_overview_article.html",
       "baselines": [
         {
@@ -874,7 +857,7 @@
         },
         {
           "id": "access",
-          "title": "一次读取中的建图、访问与映射失效"
+          "title": "内存读取与映射失效"
         },
         {
           "id": "walkthrough",
@@ -890,15 +873,15 @@
         },
         {
           "id": "evaluation",
-          "title": "转换、后备与跟踪应分别评价"
+          "title": "地址转换与内存回收的成本"
         },
         {
           "id": "verification",
-          "title": "排查入口：内存容量与缺页的分层观察"
+          "title": "内存容量与缺页统计"
         },
         {
           "id": "experiment",
-          "title": "小实验：对照首次触碰与重复访问"
+          "title": "首次访问与重复访问对比"
         },
         {
           "id": "summary",
@@ -958,7 +941,7 @@
         },
         {
           "id": "queue",
-          "title": "缓冲区与完成通知"
+          "title": "报文发送路径对比"
         },
         {
           "id": "dma",
@@ -1015,7 +998,7 @@
         },
         {
           "id": "transport",
-          "title": "通过 PCI 能力找到控制与通知区域"
+          "title": "PCI 能力与寄存器布局"
         },
         {
           "id": "negotiation",
@@ -1023,11 +1006,11 @@
         },
         {
           "id": "queue-layout",
-          "title": "把 4 个描述符的队列放入客户机内存"
+          "title": "描述符与队列内存布局"
         },
         {
           "id": "first-request",
-          "title": "启用队列，再发出第一个读取请求"
+          "title": "队列启用与首次读取"
         },
         {
           "id": "failure-reset",
@@ -1035,7 +1018,7 @@
         },
         {
           "id": "implementation",
-          "title": "初始化路径的源码调用链"
+          "title": "设备初始化的源码实现"
         },
         {
           "id": "summary",
@@ -1051,9 +1034,9 @@
       "slug": "interrupt-virtualization",
       "topic": "interrupt-virtualization",
       "demo_anchor": "walkthrough",
-      "title": "QEMU/KVM 中断虚拟化：基本原理与演进",
+      "title": "x86 中断虚拟化：从设备通知到 vCPU 执行",
       "summary": "从中断线、MSI-X 到内核 irqchip 和硬件递送，沿一次网卡收包讲清设备通知、vCPU 接受中断与驱动处理。",
-      "reviewed_on": "2026-11-24",
+      "reviewed_on": "2026-12-12",
       "template": "_interrupt_overview_article.html",
       "baselines": [
         {
@@ -1076,19 +1059,23 @@
         },
         {
           "id": "controllers",
-          "title": "配置设备中断：队列、向量与目标 vCPU"
+          "title": "x86 中断控制器与设备路由"
         },
         {
           "id": "notification",
-          "title": "设备侧：发布接收结果，发出 MSI-X"
+          "title": "虚拟设备的完成通知与 MSI-X"
         },
         {
           "id": "delivery",
-          "title": "CPU 侧：从待处理向量到驱动收包"
+          "title": "KVM 中断注入与客户机响应"
         },
         {
           "id": "acceleration",
-          "title": "后端通知与硬件中断递送"
+          "title": "设备后端与 irqfd"
+        },
+        {
+          "id": "posting",
+          "title": "硬件辅助递送与直通设备中断重映射"
         },
         {
           "id": "walkthrough",
@@ -1163,15 +1150,15 @@
         },
         {
           "id": "state",
-          "title": "需要迁移的状态与外部资源"
+          "title": "迁移状态与外部资源"
         },
         {
           "id": "principle",
-          "title": "从目标准备到恢复执行"
+          "title": "目的端准备与执行恢复"
         },
         {
           "id": "example",
-          "title": "在途磁盘请求的衔接"
+          "title": "在途磁盘请求的处理"
         },
         {
           "id": "iteration",
@@ -1179,19 +1166,19 @@
         },
         {
           "id": "convergence",
-          "title": "带宽与写脏速率决定收敛"
+          "title": "预拷贝的收敛条件"
         },
         {
           "id": "downtime",
-          "title": "从剩余量估算停机时间"
+          "title": "停机时间估算"
         },
         {
           "id": "implementation",
-          "title": "源码：迭代与最终状态保存"
+          "title": "状态迭代与保存的源码实现"
         },
         {
           "id": "optimization",
-          "title": "并行、限速与收尾成本"
+          "title": "并行传输、限速与停机开销"
         },
         {
           "id": "summary",
@@ -1228,7 +1215,7 @@
         },
         {
           "id": "structure",
-          "title": "完整示例：从流头到状态恢复"
+          "title": "迁移流解析示例"
         },
         {
           "id": "headers",
@@ -1240,11 +1227,11 @@
         },
         {
           "id": "device-state",
-          "title": "暂停后保存 CPU 与设备状态"
+          "title": "CPU 与设备状态的保存"
         },
         {
           "id": "loading",
-          "title": "接收解析与恢复执行"
+          "title": "目的端解析与执行恢复"
         },
         {
           "id": "summary",
@@ -1281,7 +1268,7 @@
         },
         {
           "id": "principle",
-          "title": "主流控制与多通道传页"
+          "title": "主迁移流与并行通道"
         },
         {
           "id": "flow",
@@ -1293,7 +1280,7 @@
         },
         {
           "id": "implementation",
-          "title": "源码：任务交接与同步屏障"
+          "title": "任务分发与同步屏障的实现"
         },
         {
           "id": "evolution",
@@ -1311,7 +1298,7 @@
     },
     {
       "slug": "qemu-vhost-net",
-      "topic": "device-virtualization",
+      "topic": "network-virtualization",
       "demo_anchor": "vhost-lab-title",
       "title": "virtio-net 的后端处理：vhost-net 与 vhost-user",
       "summary": "对比 QEMU、内核 vhost-net 和独立用户态后端，分析队列初始化、kick/call 通知与报文处理路径。",
@@ -1344,19 +1331,19 @@
         },
         {
           "id": "flow",
-          "title": "建立队列关系，再发送报文 P1"
+          "title": "队列配置与报文发送"
         },
         {
           "id": "notification",
-          "title": "kick 唤醒后端，call 通知客户机"
+          "title": "kick 与 call 通知机制"
         },
         {
           "id": "implementation",
-          "title": "源码：配置队列与消费 TX 请求"
+          "title": "发送队列的源码实现"
         },
         {
           "id": "evolution",
-          "title": "后端线程、内存映射与通知的管理成本"
+          "title": "线程、内存与通知开销"
         },
         {
           "id": "summary",
@@ -1370,7 +1357,7 @@
     },
     {
       "slug": "dpdk-vhost-user-net",
-      "topic": "device-virtualization",
+      "topic": "network-virtualization",
       "title": "DPDK vhost-user 的报文转发与缓冲区管理",
       "summary": "从客户机 TX virtqueue 到 mbuf 和物理网卡，分析队列消费、复制边界、完成顺序与轮询成本。",
       "reviewed_on": "2026-11-24",
@@ -1396,19 +1383,19 @@
         },
         {
           "id": "architecture",
-          "title": "整体路径：控制连接、共享队列与 PMD"
+          "title": "控制连接、共享队列与 PMD"
         },
         {
           "id": "transmit",
-          "title": "发送实例：从链 0 → 2 到物理出口"
+          "title": "描述符链与报文发送示例"
         },
         {
           "id": "structures",
-          "title": "请求经过的结构与缓冲区归属"
+          "title": "请求结构与缓冲区归属"
         },
         {
           "id": "completion",
-          "title": "完成与背压：报文缓冲区的所有权"
+          "title": "完成通知与发送背压"
         },
         {
           "id": "evaluation",
@@ -1436,7 +1423,7 @@
     },
     {
       "slug": "spdk-vhost-user-blk",
-      "topic": "device-virtualization",
+      "topic": "storage-io",
       "title": "SPDK vhost-user-blk 的请求处理路径",
       "summary": "沿一次 4 KiB 写入，分析共享队列、控制器线程、bdev 和 NVMe 的请求交接，以及完成通知与资源释放。",
       "reviewed_on": "2026-11-24",
@@ -1462,19 +1449,19 @@
         },
         {
           "id": "architecture",
-          "title": "从客户机 RAM 到 NVMe 的三层队列"
+          "title": "客户机、后端与 NVMe 队列"
         },
         {
           "id": "write",
-          "title": "从 4 KiB 写入到 NVMe 命令"
+          "title": "块写入与 NVMe 命令提交"
         },
         {
           "id": "completion",
-          "title": "从 NVMe 完成到客户机回收"
+          "title": "完成通知与客户机回收"
         },
         {
           "id": "structures",
-          "title": "用请求结构关联三层完成"
+          "title": "各层请求与完成记录的关联"
         },
         {
           "id": "threads",
@@ -1496,7 +1483,7 @@
     },
     {
       "slug": "kvm-ept-fault",
-      "topic": "kvm-internals",
+      "topic": "memory-virtualization",
       "title": "KVM 内存映射与 EPT 缺页处理",
       "summary": "从内存槽注册和一页 RAM 的首次访问出发，分析 EPT 建图、权限处理、宿主页失效及 TDP MMU 的演进。",
       "reviewed_on": "2026-11-24",
@@ -1526,27 +1513,27 @@
         },
         {
           "id": "first-access",
-          "title": "首次读取：从 GPA 找到 PFN，再安装 EPT"
+          "title": "首次缺页与 EPT 映射建立"
         },
         {
           "id": "structures",
-          "title": "映射结构：内存槽、缺页状态与 EPT 表项"
+          "title": "内存槽、缺页状态与 EPT 表项"
         },
         {
           "id": "fault-types",
-          "title": "访问分支：RAM 缺页、写保护与设备地址"
+          "title": "RAM 缺页、写保护与设备访问"
         },
         {
           "id": "invalidation",
-          "title": "后备页变化：撤销旧映射，防止旧 PFN 回填"
+          "title": "后备页变更与映射失效"
         },
         {
           "id": "implementation",
-          "title": "源码调用链：解释访问、解析后备、提交映射"
+          "title": "缺页处理的源码调用链"
         },
         {
           "id": "evolution",
-          "title": "并行建图与缺页开销的测量"
+          "title": "并发映射与缺页开销"
         },
         {
           "id": "summary",
@@ -1560,7 +1547,7 @@
     },
     {
       "slug": "kvm-hugepages",
-      "topic": "kvm-internals",
+      "topic": "memory-virtualization",
       "demo_anchor": "hugepage-lab-title",
       "title": "KVM 大页映射的建立、拆分与恢复",
       "summary": "区分客户机、宿主与 EPT 的页大小，跟踪 2 MiB 映射的建立、逐页脏日志期间的拆分，以及关闭跟踪后的原位恢复。",
@@ -1597,7 +1584,7 @@
         },
         {
           "id": "structures",
-          "title": "将 2 MiB 映射拆分为 512 个 4 KiB 表项"
+          "title": "2 MiB 大页的拆分过程"
         },
         {
           "id": "split",
@@ -1605,11 +1592,11 @@
         },
         {
           "id": "recovery",
-          "title": "关闭记录后的恢复"
+          "title": "脏页记录结束后的大页恢复"
         },
         {
           "id": "implementation",
-          "title": "源码：级别选择、拆分与恢复"
+          "title": "映射级别选择与拆分实现"
         },
         {
           "id": "tradeoffs",
@@ -1627,7 +1614,7 @@
     },
     {
       "slug": "kvm-dirty-ring",
-      "topic": "kvm-internals",
+      "topic": "memory-virtualization",
       "demo_anchor": "dirty-ring-lab-title",
       "title": "KVM 脏页日志：位图与 Dirty Ring",
       "summary": "脏页记录的产生、收割与重置，以及重新保护、发布迁移位图和读取页面之间的顺序。",
@@ -1664,15 +1651,15 @@
         },
         {
           "id": "ring",
-          "title": "Dirty Ring：按 vCPU 交付地址记录"
+          "title": "Dirty Ring 与 vCPU 脏页记录"
         },
         {
           "id": "ordering",
-          "title": "收割、重置与并发写入"
+          "title": "记录收集、重置与并发写入"
         },
         {
           "id": "implementation",
-          "title": "源码：从环条目到迁移位图"
+          "title": "脏页日志与迁移位图的同步"
         },
         {
           "id": "evolution",
@@ -1739,7 +1726,7 @@
         },
         {
           "id": "multifd",
-          "title": "用 multifd 并行传输设备状态"
+          "title": "设备状态的 MultiFD 并行传输"
         },
         {
           "id": "amd-driver",
@@ -1755,14 +1742,14 @@
         },
         {
           "id": "sources",
-          "title": "核心源码"
+          "title": "参考资料"
         }
       ]
     },
     {
       "slug": "libvirt-live-migration",
       "topic": "migration",
-      "title": "Libvirt 热迁移流程",
+      "title": "libvirt 热迁移流程",
       "summary": "结合 virsh migrate 常用参数，解释双端资源准备、预拷贝、执行切换、结果确认与源端清理。",
       "search_terms": [
         "virsh migrate",
@@ -1795,7 +1782,7 @@
         },
         {
           "id": "preparation",
-          "title": "迁移前准备：计算、存储与网络"
+          "title": "计算、存储与网络准备"
         },
         {
           "id": "command",
@@ -1803,15 +1790,15 @@
         },
         {
           "id": "paths",
-          "title": "控制连接与状态传输走不同通道"
+          "title": "控制连接与状态传输通道"
         },
         {
           "id": "phases",
-          "title": "从准备目标到清理源端"
+          "title": "迁移阶段与两端资源管理"
         },
         {
           "id": "evaluation",
-          "title": "查看进度与迁移结果"
+          "title": "迁移进度与结果查询"
         },
         {
           "id": "failure",
@@ -1869,7 +1856,7 @@
         },
         {
           "id": "flow",
-          "title": "建立 IOMMU 映射，再提交 DMA"
+          "title": "IOMMU 映射与 DMA 提交"
         },
         {
           "id": "isolation",
@@ -1877,11 +1864,11 @@
         },
         {
           "id": "implementation",
-          "title": "源码：RAM 区域到 DMA 映射"
+          "title": "DMA 映射的源码实现"
         },
         {
           "id": "tradeoffs",
-          "title": "直通减少的开销与保留的成本"
+          "title": "设备直通的性能开销"
         },
         {
           "id": "evolution",
@@ -1899,15 +1886,19 @@
     },
     {
       "slug": "hotplug",
-      "title": "虚拟机热插拔",
-      "summary": "对照 PCIe 网卡、vCPU 和 DIMM 的热添加与移除，区分 QEMU 已受理、客户机可用和宿主可回收三个时点。",
+      "title": "虚拟机热插拔：资源管理与 PCIe 设备的增删",
+      "summary": "比较网卡、vCPU 和内存的上线与回收条件，再以 q35 上的 virtio-net 网卡为例，跟踪插槽通知、驱动停用与异步移除。",
       "search_terms": [
         "device_del",
         "DEVICE_DELETED",
         "pc-dimm",
         "query-memory-devices",
         "lsmem",
-        "query-hotpluggable-cpus"
+        "query-hotpluggable-cpus",
+        "pciehp",
+        "Root Port",
+        "PCIe 热插拔",
+        "DEVICE_UNPLUG_GUEST_ERROR"
       ],
       "template": "_hotplug_overview_article.html",
       "baselines": [
@@ -1940,51 +1931,16 @@
           "title": "网卡、CPU 与内存的完成条件"
         },
         {
-          "id": "evaluation",
-          "title": "总结"
-        },
-        {
-          "id": "sources",
-          "title": "参考资料"
-        }
-      ],
-      "updated_on": "2026-11-24",
-      "anchor_aliases": {
-        "state": "process",
-        "reading": "sources"
-      }
-    },
-    {
-      "slug": "qemu-pcie-hotplug",
-      "topic": "hotplug",
-      "title": "QEMU PCIe 设备热插拔与异步移除",
-      "summary": "从端口拓扑、插槽事件到客户机停用与对象回收，分析设备添加、异步删除和管理程序的完成判断。",
-      "reviewed_on": "2026-11-24",
-      "template": "_pcie_hotplug_article.html",
-      "baselines": [
-        {
-          "project": "QEMU",
-          "version": "10.2.0",
-          "commit": "698104725efad4b29079d857dfdebbd804e34c99",
-          "url": "https://github.com/qemu/qemu/tree/698104725efad4b29079d857dfdebbd804e34c99"
-        }
-      ],
-      "sections": [
-        {
-          "id": "preface",
-          "title": "序言"
-        },
-        {
           "id": "topology",
-          "title": "插槽拓扑与资源预留"
+          "title": "PCIe 网卡的插槽拓扑与资源预留"
         },
         {
           "id": "addition",
-          "title": "添加 net1：创建、通知与客户机枚举"
+          "title": "网卡添加与客户机枚举"
         },
         {
           "id": "removal",
-          "title": "删除 net1：客户机停用与完成事件"
+          "title": "网卡停用与热移除事件"
         },
         {
           "id": "structures",
@@ -1996,7 +1952,7 @@
         },
         {
           "id": "implementation",
-          "title": "源码：插槽通知与设备最终拆除"
+          "title": "插槽通知与设备移除的源码实现"
         },
         {
           "id": "summary",
@@ -2006,14 +1962,20 @@
           "id": "sources",
           "title": "参考资料"
         }
-      ]
+      ],
+      "updated_on": "2026-12-12",
+      "anchor_aliases": {
+        "state": "process",
+        "reading": "sources",
+        "evaluation": "summary"
+      }
     },
     {
       "slug": "libvirt-internals",
       "topic": "libvirt-internals",
-      "title": "Libvirt 架构与工作原理",
+      "title": "libvirt 架构与请求处理",
       "summary": "从管理多台虚拟机的需求出发，沿一次暂停与恢复解释 API、RPC、驱动和状态反馈，再分析配置、作业及守护进程演变。",
-      "reviewed_on": "2026-11-24",
+      "reviewed_on": "2026-12-12",
       "template": "_libvirt_overview_article.html",
       "baselines": [
         {
@@ -2039,8 +2001,12 @@
           "title": "API、连接、RPC 与驱动的分层"
         },
         {
+          "id": "rpc",
+          "title": "RPC 请求的编码与分发"
+        },
+        {
           "id": "example",
-          "title": "示例：暂停 demo，再从原处继续"
+          "title": "虚拟机的暂停与恢复"
         },
         {
           "id": "state",
@@ -2062,52 +2028,6 @@
       "anchor_aliases": {
         "reading": "sources"
       }
-    },
-    {
-      "slug": "libvirt-rpc",
-      "topic": "libvirt-internals",
-      "title": "Libvirt RPC 的编码与调用分发",
-      "summary": "以一次虚拟机信息查询为例，解析 RPC 报文、XDR 编码、服务端分发与响应匹配，并说明守护进程拆分后的调用边界。",
-      "reviewed_on": "2026-11-24",
-      "template": "_libvirt_rpc_article.html",
-      "baselines": [
-        {
-          "project": "Libvirt",
-          "version": "12.0.0",
-          "commit": "4d937284669ecf180abea087d0b3ad67d9476349",
-          "url": "https://github.com/libvirt/libvirt/tree/4d937284669ecf180abea087d0b3ad67d9476349"
-        }
-      ],
-      "sections": [
-        {
-          "id": "preface",
-          "title": "序言"
-        },
-        {
-          "id": "layers",
-          "title": "从驱动接口到 RPC 请求"
-        },
-        {
-          "id": "framing",
-          "title": "示例：56 字节请求与 60 字节响应"
-        },
-        {
-          "id": "dispatch",
-          "title": "服务端分发与对象查询"
-        },
-        {
-          "id": "responses",
-          "title": "响应匹配与错误分类"
-        },
-        {
-          "id": "summary",
-          "title": "总结"
-        },
-        {
-          "id": "sources",
-          "title": "参考资料"
-        }
-      ]
     },
     {
       "slug": "qemu-internals",
@@ -2135,7 +2055,7 @@
         },
         {
           "id": "example",
-          "title": "一次 4 KiB 读取的请求与完成路径"
+          "title": "磁盘读取与完成通知"
         },
         {
           "id": "objects",
@@ -2188,11 +2108,11 @@
         },
         {
           "id": "properties",
-          "title": "设置属性：从 vectors=5 到实例字段"
+          "title": "设备属性与实例字段"
         },
         {
           "id": "realize",
-          "title": "realize 与两层设备实现的连接"
+          "title": "设备实例化与 realize 回调"
         },
         {
           "id": "structures",
@@ -2200,7 +2120,7 @@
         },
         {
           "id": "type-init",
-          "title": "注册类型并继承初始化方法"
+          "title": "类型注册与初始化方法继承"
         },
         {
           "id": "cleanup",
@@ -2220,7 +2140,7 @@
       "slug": "libvirt-domain-start",
       "topic": "vm-startup",
       "demo_anchor": "lifecycle",
-      "title": "虚拟机启动：从 Libvirt 到客户机引导",
+      "title": "libvirt 启动虚拟机的管理流程",
       "summary": "串起宿主资源准备、QEMU 建机与客户机引导，并用交互总览对照启动、暂停恢复、正常关机和强制停止的状态与资源交接。",
       "reviewed_on": "2026-11-24",
       "template": "_libvirt_start_article.html",
@@ -2256,7 +2176,7 @@
         },
         {
           "id": "example",
-          "title": "暂停启动 demo，观察执行前后的区别"
+          "title": "暂停启动与执行状态对比"
         },
         {
           "id": "preparation",
@@ -2272,7 +2192,7 @@
         },
         {
           "id": "objects",
-          "title": "用运行定义与启动作业管理状态"
+          "title": "运行时配置与启动作业"
         },
         {
           "id": "failure",
@@ -2295,7 +2215,7 @@
     {
       "slug": "qemu-vm-startup",
       "topic": "vm-startup",
-      "title": "QEMU 虚拟机启动",
+      "title": "QEMU 虚拟机初始化与固件引导",
       "summary": "从机器配置、RAM 与固件、磁盘网卡和中断，到 KVM vCPU、整机复位、内核引导与用户程序，追踪完整启动过程。",
       "reviewed_on": "2026-11-24",
       "template": "_qemu_start_article.html",
@@ -2326,11 +2246,11 @@
         },
         {
           "id": "example",
-          "title": "包含系统盘与网卡的启动示例"
+          "title": "系统盘与网卡配置示例"
         },
         {
           "id": "phases",
-          "title": "创建机器、KVM 虚拟机与板级设备"
+          "title": "机器对象、KVM 实例与板级设备"
         },
         {
           "id": "devices",
@@ -2342,7 +2262,7 @@
         },
         {
           "id": "firmware",
-          "title": "固件文件与 Guest 物理地址映射"
+          "title": "固件映射与客户机物理地址"
         },
         {
           "id": "first-run",
@@ -2350,7 +2270,7 @@
         },
         {
           "id": "guest-boot",
-          "title": "同一个 vCPU：固件 → 内核 → 用户态"
+          "title": "vCPU 的固件引导与内核启动"
         },
         {
           "id": "objects",
@@ -2362,7 +2282,7 @@
         },
         {
           "id": "implementation",
-          "title": "源码：初始化与首次执行入口"
+          "title": "初始化与首次执行的源码入口"
         },
         {
           "id": "summary",
@@ -2377,68 +2297,10 @@
     {
       "slug": "qemu-cpr-transfer",
       "topic": "live-upgrade",
-      "title": "QEMU 热升级：CPR 的资源交接与状态恢复",
-      "summary": "分析 cpr-transfer 如何保留共享 RAM、传递宿主资源并恢复 CPU 和设备状态，区分资源准备、停机与执行接管。",
+      "title": "虚拟机热升级：QEMU 进程替换与设备交接",
+      "summary": "区分 QEMU 进程替换和 KVM 实现升级，沿 CPR-transfer 跟踪内存、文件描述符、设备和执行权的交接。",
       "reviewed_on": "2026-11-24",
       "template": "_cpr_article.html",
-      "baselines": [
-        {
-          "project": "QEMU",
-          "version": "10.2.0",
-          "commit": "698104725efad4b29079d857dfdebbd804e34c99",
-          "url": "https://github.com/qemu/qemu/tree/698104725efad4b29079d857dfdebbd804e34c99"
-        }
-      ],
-      "sections": [
-        {
-          "id": "preface",
-          "title": "序言"
-        },
-        {
-          "id": "principle",
-          "title": "共享 RAM，重建对象并恢复执行状态"
-        },
-        {
-          "id": "channels",
-          "title": "先传 CPR 资源，再连接主状态通道"
-        },
-        {
-          "id": "handoff",
-          "title": "停止旧 vCPU，再让新进程接管"
-        },
-        {
-          "id": "structures",
-          "title": "描述符清单与共享内存"
-        },
-        {
-          "id": "example",
-          "title": "双进程示例：观察资源交接与客户机连续执行"
-        },
-        {
-          "id": "boundaries",
-          "title": "兼容性、停机时间与失败边界"
-        },
-        {
-          "id": "evolution",
-          "title": "不同 CPR 模式的资源交接"
-        },
-        {
-          "id": "summary",
-          "title": "总结"
-        },
-        {
-          "id": "implementation",
-          "title": "源码与资料：资源清单和状态交接"
-        }
-      ]
-    },
-    {
-      "slug": "live-upgrade-overview",
-      "topic": "live-upgrade",
-      "title": "虚拟机热升级：QEMU、KVM 与直通设备交接",
-      "summary": "概述 QEMU 进程替换、KVM 实现接管与 VFIO 设备连续性，说明资源保留、暂停窗口和兼容条件。",
-      "reviewed_on": "2026-11-24",
-      "template": "_live_upgrade_overview_article.html",
       "baselines": [
         {
           "project": "QEMU",
@@ -2457,26 +2319,59 @@
           "title": "QEMU、KVM 与 VFIO 的升级范围"
         },
         {
+          "id": "evolution",
+          "title": "CPR 模式与资源交接"
+        },
+        {
+          "id": "principle",
+          "title": "共享内存与执行状态恢复"
+        },
+        {
+          "id": "channels",
+          "title": "CPR 资源通道与主迁移通道"
+        },
+        {
           "id": "handoff",
-          "title": "准备、冻结、接管与清理"
+          "title": "vCPU 停止与执行权交接"
+        },
+        {
+          "id": "structures",
+          "title": "文件描述符与共享内存"
+        },
+        {
+          "id": "example",
+          "title": "双进程热升级示例"
         },
         {
           "id": "vfio",
-          "title": "VFIO：保持 DMA 与完成通知连续"
+          "title": "直通设备的 DMA 与中断交接"
         },
         {
-          "id": "evaluation",
+          "id": "boundaries",
+          "title": "兼容性、停机与故障恢复"
+        },
+        {
+          "id": "summary",
           "title": "总结"
         },
         {
-          "id": "sources",
+          "id": "implementation",
           "title": "参考资料"
         }
       ],
       "anchor_aliases": {
         "qemu": "scope",
         "kvm": "scope"
-      }
+      },
+      "updated_on": "2026-12-12",
+      "search_terms": [
+        "cpr-transfer",
+        "CPR",
+        "IOMMUFD",
+        "SCM_RIGHTS",
+        "cpr-exec",
+        "cpr-reboot"
+      ]
     },
     {
       "slug": "kvm-live-upgrade",
@@ -2510,15 +2405,15 @@
         },
         {
           "id": "alternatives",
-          "title": "已有升级方式与同机接管的挑战"
+          "title": "同机升级的约束"
         },
         {
           "id": "dual-kvm",
-          "title": "Orthus 的整体设计与新旧 KVM 共存"
+          "title": "Orthus 架构与双 KVM 共存"
         },
         {
           "id": "grafting",
-          "title": "一台虚拟机的完整升级"
+          "title": "单台虚拟机的升级流程"
         },
         {
           "id": "device-handover",
@@ -2530,11 +2425,11 @@
         },
         {
           "id": "evolution",
-          "title": "字节跳动：设备连续性与暂停窗口优化"
+          "title": "字节跳动的设备交接与停机优化"
         },
         {
           "id": "hyperfresh",
-          "title": "HyperFresh：通过嵌套虚拟化接管"
+          "title": "HyperFresh 的嵌套接管机制"
         },
         {
           "id": "compatibility",
@@ -2546,7 +2441,7 @@
         },
         {
           "id": "sources",
-          "title": "论文与相关资料"
+          "title": "参考资料"
         }
       ]
     },
@@ -2587,7 +2482,7 @@
         },
         {
           "id": "flatten",
-          "title": "生成 FlatView、注册 KVM 与访问高端 RAM"
+          "title": "FlatView 生成与内存槽注册"
         },
         {
           "id": "mmio",
@@ -2595,11 +2490,11 @@
         },
         {
           "id": "topology",
-          "title": "局部映射示例：别名、覆盖与空洞"
+          "title": "内存别名、覆盖与地址空洞"
         },
         {
           "id": "lookup",
-          "title": "交互演示：窗口开关与地址解析"
+          "title": "内存窗口与地址解析演示"
         },
         {
           "id": "updates",
@@ -2607,7 +2502,7 @@
         },
         {
           "id": "evolution",
-          "title": "地址视图的更新成本与观察"
+          "title": "地址视图的更新开销"
         },
         {
           "id": "summary",
@@ -2647,11 +2542,11 @@
         },
         {
           "id": "address-path",
-          "title": "一个接收缓冲区的地址路径"
+          "title": "接收缓冲区的 DMA 地址转换"
         },
         {
           "id": "translation",
-          "title": "从设备上下文到页表与 IOTLB"
+          "title": "设备上下文、页表与 IOTLB"
         },
         {
           "id": "receive",
@@ -2713,11 +2608,11 @@
         },
         {
           "id": "objects",
-          "title": "两个文件描述符与三类对象"
+          "title": "文件描述符与内核对象"
         },
         {
           "id": "setup",
-          "title": "一块 VF 从打开到可用"
+          "title": "VF 的绑定与地址空间关联"
         },
         {
           "id": "lifecycle",
@@ -2725,7 +2620,7 @@
         },
         {
           "id": "sharing",
-          "title": "共享与失败处理"
+          "title": "地址空间共享与异常处理"
         },
         {
           "id": "implementation",
@@ -2779,15 +2674,15 @@
         },
         {
           "id": "addresses",
-          "title": "一个缓冲区对应三种地址"
+          "title": "缓冲区的地址对应关系"
         },
         {
           "id": "mapping",
-          "title": "从客户机页表更新到可用的 DMA 映射"
+          "title": "客户机页表与 DMA 映射同步"
         },
         {
           "id": "invalidation",
-          "title": "撤销映射与复用 IOVA 的顺序"
+          "title": "映射撤销与 IOVA 复用"
         },
         {
           "id": "interactive",
@@ -2813,7 +2708,7 @@
     },
     {
       "slug": "virtio-gpu",
-      "topic": "device-virtualization",
+      "topic": "gpu-virtualization",
       "demo_anchor": "virtio-gpu-lab-title",
       "title": "virtio-gpu：资源、渲染与编解码",
       "summary": "从资源与队列出发，跟踪二维画面更新、OpenGL 绘制和视频编解码，说明 Guest、QEMU 与宿主 GPU 的分工、接入条件和同步边界。",
@@ -2858,15 +2753,15 @@
         },
         {
           "id": "resources",
-          "title": "共享基础：资源、队列与命令交接"
+          "title": "设备资源、队列与命令"
         },
         {
           "id": "update-flow",
-          "title": "二维显示：建立画面与更新矩形"
+          "title": "二维显示与矩形区域更新"
         },
         {
           "id": "render",
-          "title": "三维渲染：从 OpenGL 调用到宿主执行"
+          "title": "三维渲染与宿主执行"
         },
         {
           "id": "video-support",
@@ -2886,7 +2781,7 @@
         },
         {
           "id": "completion",
-          "title": "同步与回收：按完成边界管理资源"
+          "title": "资源同步与回收"
         },
         {
           "id": "evolution",
@@ -2898,7 +2793,7 @@
         },
         {
           "id": "sources",
-          "title": "源码、规范与进一步阅读"
+          "title": "参考资料"
         }
       ],
       "execution_demo": "virtio-gpu-rendering",
@@ -2920,9 +2815,9 @@
     },
     {
       "slug": "network-io",
-      "topic": "device-virtualization",
+      "topic": "network-virtualization",
       "demo_anchor": "walkthrough",
-      "title": "虚拟网卡收发流程",
+      "title": "virtio-net 报文收发与完成通知",
       "summary": "沿同一报文串起发送、接收、队列通知与驱动回收，结合交互演示比较 QEMU、vhost-net、DPDK 与硬件 vDPA，并解释 NAPI 与缓冲区生命周期。",
       "search_terms": [
         "网络 I/O 收发过程",
@@ -2977,15 +2872,15 @@
         },
         {
           "id": "interfaces",
-          "title": "接口选择：e1000 寄存器与 virtio 队列"
+          "title": "e1000 与 virtio 的设备接口"
         },
         {
           "id": "virtqueue",
-          "title": "发送与接收共用的队列约定"
+          "title": "收发队列的共同约定"
         },
         {
           "id": "flow",
-          "title": "从驱动提交到后端发送"
+          "title": "报文提交与后端发送"
         },
         {
           "id": "walkthrough",
@@ -3001,7 +2896,7 @@
         },
         {
           "id": "notification",
-          "title": "通知边界：kick、完成记录与中断"
+          "title": "队列通知与完成中断"
         },
         {
           "id": "races",
@@ -3009,7 +2904,7 @@
         },
         {
           "id": "implementation",
-          "title": "源码路径：从网卡接口到 TAP"
+          "title": "网卡接口与 TAP 的源码路径"
         },
         {
           "id": "evolution",
@@ -3017,7 +2912,7 @@
         },
         {
           "id": "verification",
-          "title": "排查入口：沿收发方向逐段确认"
+          "title": "报文收发的分段诊断"
         },
         {
           "id": "summary",
@@ -3032,7 +2927,7 @@
     },
     {
       "slug": "gpu-execution",
-      "topic": "device-virtualization",
+      "topic": "gpu-virtualization",
       "demo_anchor": "walkthrough",
       "title": "GPU 命令执行：直通与共享虚拟化",
       "summary": "对照整卡直通、mdev、SR-IOV 及组合方案，区分门铃直映与 MMIO 捕获、GPU 数据访问和完成通知，配合实例关系与 libvirt XML 理解设备分配。",
@@ -3075,7 +2970,7 @@
         },
         {
           "id": "comparison",
-          "title": "提交、数据与完成的边界"
+          "title": "命令提交、数据传输与完成通知"
         },
         {
           "id": "mapping",
@@ -3087,7 +2982,7 @@
         },
         {
           "id": "walkthrough",
-          "title": "逐步演示"
+          "title": "GPU 命令执行演示"
         },
         {
           "id": "configuration",
@@ -3099,15 +2994,15 @@
         },
         {
           "id": "sources",
-          "title": "源码与相关内容"
+          "title": "参考资料"
         }
       ]
     },
     {
       "slug": "qemu-virtio-blk",
-      "topic": "device-virtualization",
+      "topic": "storage-io",
       "demo_anchor": "walkthrough",
-      "title": "虚拟磁盘读写流程",
+      "title": "virtio-blk 请求处理与数据持久化",
       "summary": "沿一次 4 KiB 读写串起 Guest 块层、共享队列、后端处理与完成通知，交互比较 virtio-blk、virtio-scsi 和不同后端，区分普通写入、FLUSH 与 FUA。",
       "search_terms": [
         "virtio-blk 的请求处理与写入完成",
@@ -3154,7 +3049,7 @@
         },
         {
           "id": "submission",
-          "title": "合并相邻请求并异步提交块后端"
+          "title": "请求合并与异步提交"
         },
         {
           "id": "walkthrough",
@@ -3170,7 +3065,7 @@
         },
         {
           "id": "objects",
-          "title": "用 VirtIOBlockReq 保留请求与回调关联"
+          "title": "VirtIOBlockReq 与完成回调"
         },
         {
           "id": "errors",
@@ -3182,7 +3077,7 @@
         },
         {
           "id": "verification",
-          "title": "排查入口：磁盘 I/O 的分段定位"
+          "title": "磁盘 I/O 的分段诊断"
         },
         {
           "id": "summary",
@@ -3241,15 +3136,15 @@
         },
         {
           "id": "split-layout",
-          "title": "Split：描述缓冲区，分别发布请求和完成"
+          "title": "Split 队列结构与索引"
         },
         {
           "id": "split-lifecycle",
-          "title": "一次 Split 请求的发布、完成与回收"
+          "title": "Split 请求的发布与回收"
         },
         {
           "id": "layout",
-          "title": "Packed：一个描述符环，加两个事件抑制结构"
+          "title": "Packed 描述符环与事件抑制"
         },
         {
           "id": "wrap",
@@ -3257,15 +3152,15 @@
         },
         {
           "id": "chains",
-          "title": "描述符链沿相邻槽位前进，ID 负责找回请求"
+          "title": "描述符链与请求标识"
         },
         {
           "id": "events",
-          "title": "事件位置减少通知，复查关闭竞态窗口"
+          "title": "事件抑制与通知竞态"
         },
         {
           "id": "interactive",
-          "title": "四槽演示：发布、完成与回收"
+          "title": "队列发布与回收演示"
         },
         {
           "id": "implementation",
@@ -3317,7 +3212,7 @@
         },
         {
           "id": "configuration",
-          "title": "队列启动前，需要建立三类关系"
+          "title": "队列启动与资源绑定"
         },
         {
           "id": "shadow",
@@ -3325,11 +3220,11 @@
         },
         {
           "id": "migration",
-          "title": "能记录脏页，还要解决状态与兼容性"
+          "title": "设备迁移状态与兼容性"
         },
         {
           "id": "implementation",
-          "title": "源码：配置、映射与完成转发"
+          "title": "设备配置与完成转发的源码实现"
         },
         {
           "id": "summary",
@@ -3343,7 +3238,7 @@
     },
     {
       "slug": "qemu-aio-iothread",
-      "topic": "qemu-internals",
+      "topic": "storage-io",
       "title": "QEMU AioContext、协程与 IOThread",
       "summary": "沿一次文件写请求，分析事件分发、协程挂起与恢复、队列到 IOThread 的映射，以及多线程块层的同步边界。",
       "reviewed_on": "2026-11-24",
@@ -3429,15 +3324,15 @@
         },
         {
           "id": "states",
-          "title": "最大数量、设备存在与客户机在线"
+          "title": "vCPU 容量、设备与在线状态"
         },
         {
           "id": "example",
-          "title": "从 2 个 vCPU 扩到 3 个"
+          "title": "vCPU 热添加示例"
         },
         {
           "id": "handoff",
-          "title": "ACPI 通知与客户机上线、下线"
+          "title": "ACPI 通知与 CPU 上下线"
         },
         {
           "id": "removal",
@@ -3445,7 +3340,7 @@
         },
         {
           "id": "implementation",
-          "title": "源码：拓扑位置、通知和拆除"
+          "title": "拓扑与热插拔的源码实现"
         },
         {
           "id": "summary",
@@ -3460,15 +3355,15 @@
     {
       "slug": "kvm-vcpu-run",
       "topic": "kvm-internals",
-      "title": "KVM vCPU 运行流程",
-      "summary": "从 VM 与 vCPU 创建出发，跟踪 CPUID 和设备寄存器读取，解释内核处理、用户态交接与 ioeventfd、irqfd 的优化边界。",
+      "title": "KVM vCPU 运行与跨核同步",
+      "summary": "从 QEMU 的 vCPU 线程进入 KVM_RUN，对比 CPUID 和设备寄存器读取的退出路径，分析跨核请求、ioeventfd 与 irqfd。",
       "search_terms": [
         "KVM_RUN",
         "KVM_EXIT_MMIO",
         "kvm_userspace_exit",
         "vcpu_run"
       ],
-      "reviewed_on": "2026-11-24",
+      "reviewed_on": "2026-12-12",
       "template": "_kvm_run_article.html",
       "baselines": [
         {
@@ -3491,7 +3386,7 @@
         },
         {
           "id": "objects",
-          "title": "从 /dev/kvm 建立 VM 与 vCPU"
+          "title": "vCPU 线程与 KVM_RUN"
         },
         {
           "id": "principle",
@@ -3499,23 +3394,27 @@
         },
         {
           "id": "paths",
-          "title": "跟踪实例：CPUID 后读取一个设备寄存器"
+          "title": "CPUID 与设备寄存器访问示例"
         },
         {
           "id": "structures",
-          "title": "交接载体：kvm_run 的 I/O 字段"
+          "title": "kvm_run 的 I/O 字段"
         },
         {
           "id": "completion",
-          "title": "暂停边界：完成当前 I/O 后停止执行"
+          "title": "vCPU 暂停与在途 I/O"
         },
         {
           "id": "notifications",
-          "title": "通知优化：ioeventfd 与 irqfd 的处理路径"
+          "title": "ioeventfd 与 irqfd 通知机制"
+        },
+        {
+          "id": "requests",
+          "title": "vCPU 请求与跨核同步"
         },
         {
           "id": "implementation",
-          "title": "源码调用链：运行、分派与继续执行"
+          "title": "vCPU 运行循环的源码实现"
         },
         {
           "id": "evolution",
@@ -3563,11 +3462,11 @@
         },
         {
           "id": "memory",
-          "title": "内存：分配后备，再登记 GPA 范围"
+          "title": "内存分配与 GPA 区间注册"
         },
         {
           "id": "interrupts",
-          "title": "中断：创建控制器，再连接事件源"
+          "title": "中断控制器与事件源配置"
         },
         {
           "id": "vcpus",
@@ -3575,11 +3474,11 @@
         },
         {
           "id": "run",
-          "title": "从整机复位到第一次执行"
+          "title": "虚拟机复位与首次执行"
         },
         {
           "id": "example",
-          "title": "最小实例：创建并执行一个 vCPU"
+          "title": "单 vCPU 虚拟机示例"
         },
         {
           "id": "lifetime",
@@ -3591,7 +3490,7 @@
         },
         {
           "id": "sources",
-          "title": "源码与接口依据"
+          "title": "参考资料"
         }
       ]
     },
@@ -3645,7 +3544,7 @@
         },
         {
           "id": "machine",
-          "title": "创建四个 vCPU 与共享机器资源"
+          "title": "vCPU 创建与共享资源"
         },
         {
           "id": "discovery",
@@ -3665,7 +3564,7 @@
         },
         {
           "id": "scheduling",
-          "title": "Guest 与宿主的双层调度"
+          "title": "客户机与宿主的双层调度"
         },
         {
           "id": "application",
@@ -3673,7 +3572,7 @@
         },
         {
           "id": "verification",
-          "title": "对照宿主线程与 Guest CPU"
+          "title": "宿主线程与客户机 CPU 的对应关系"
         },
         {
           "id": "summary",
@@ -3681,13 +3580,13 @@
         },
         {
           "id": "sources",
-          "title": "源码与参考资料"
+          "title": "参考资料"
         }
       ]
     },
     {
       "slug": "kvm-vcpu-halt",
-      "topic": "kvm-internals",
+      "topic": "cpu-virtualization",
       "demo_anchor": "halt-poll-title",
       "title": "KVM vCPU 的阻塞、轮询与唤醒",
       "summary": "从 HLT 截获跟踪轮询、阻塞与中断唤醒，分析丢失唤醒的防护、自适应预算及与 Idle Passthrough 的区别。",
@@ -3716,31 +3615,31 @@
         },
         {
           "id": "example",
-          "title": "一次 30 µs 的等待"
+          "title": "vCPU 短时等待示例"
         },
         {
           "id": "experiment",
-          "title": "演示：调整事件到达时间和轮询预算"
+          "title": "事件到达时间与轮询预算演示"
         },
         {
           "id": "halt",
-          "title": "进入等待：HLT 处理与有限轮询"
+          "title": "HLT 处理与有限轮询"
         },
         {
           "id": "wakeup",
-          "title": "事件到达：从休眠、唤醒到重新运行"
+          "title": "事件唤醒与任务调度"
         },
         {
           "id": "race",
-          "title": "正确性：阻塞前的事件复查与唤醒"
+          "title": "阻塞前的事件复查"
         },
         {
           "id": "structures",
-          "title": "等待状态：客户机活动状态与宿主任务状态"
+          "title": "客户机状态与宿主任务状态"
         },
         {
           "id": "polling",
-          "title": "自适应预算：短等待增长，长等待缩小"
+          "title": "轮询预算的自适应调整"
         },
         {
           "id": "evaluation",
@@ -3762,7 +3661,7 @@
     },
     {
       "slug": "kvm-virtual-time",
-      "topic": "kvm-internals",
+      "topic": "cpu-virtualization",
       "title": "KVM 虚拟时钟与定时器",
       "summary": "从一次 1 毫秒定时任务出发，分析 TSC 变换、pvclock 共享时间基准、deadline 中断，以及暂停和迁移中的时间接续。",
       "reviewed_on": "2026-11-24",
@@ -3788,19 +3687,19 @@
         },
         {
           "id": "tsc",
-          "title": "TSC 偏移与缩放建立客户机的计数坐标"
+          "title": "TSC 偏移与缩放"
         },
         {
           "id": "example",
-          "title": "从 5.002 秒安排一次 1 毫秒后的通知"
+          "title": "定时器到期时间计算示例"
         },
         {
           "id": "pvclock",
-          "title": "pvclock 用共享时间基准减少读取开销"
+          "title": "pvclock 的共享时间基准"
         },
         {
           "id": "timer",
-          "title": "从定时截止时刻到客户机中断"
+          "title": "定时器到期与中断注入"
         },
         {
           "id": "state",
@@ -3849,35 +3748,35 @@
         },
         {
           "id": "main-path",
-          "title": "从当前 PC 到下一个翻译块"
+          "title": "程序计数器与翻译块查找"
         },
         {
           "id": "pipeline",
-          "title": "第一次执行 A：从指令译码到宿主机器码"
+          "title": "指令译码与宿主代码生成"
         },
         {
           "id": "cache",
-          "title": "重复执行 A、B：缓存查找与直接链接"
+          "title": "翻译块复用与直接链接"
         },
         {
           "id": "structures",
-          "title": "缓存依据：TB 保存代码，CPU 状态保存运行值"
+          "title": "翻译块缓存与 CPU 运行状态"
         },
         {
           "id": "memory",
-          "title": "A 读取内存：软件 TLB、RAM 与设备慢路径"
+          "title": "软件 TLB 与访存慢路径"
         },
         {
           "id": "exceptions",
-          "title": "A 的读取发生异常：恢复准确的客户机位置"
+          "title": "访存异常与客户机状态恢复"
         },
         {
           "id": "invalidation",
-          "title": "A 的指令被改写：失效旧 TB 并撤销链接"
+          "title": "代码修改与翻译块失效"
         },
         {
           "id": "parallel",
-          "title": "扩展到多 vCPU：共享代码与同步边界"
+          "title": "多 vCPU 的代码共享与同步"
         },
         {
           "id": "evolution",
@@ -3895,7 +3794,7 @@
     },
     {
       "slug": "kvm-nested-vmx",
-      "topic": "kvm-internals",
+      "topic": "cpu-virtualization",
       "demo_anchor": "nested-vmx-lab-title",
       "title": "KVM 嵌套虚拟化：VMCS 合成与退出转发",
       "summary": "沿 L1 启动 L2 和一次端口写，解释 VMCS01、VMCS12、VMCS02 的状态合成，比较向 L1 转发、L0 内核处理和外层 QEMU 模拟三条路径。",
@@ -3927,15 +3826,15 @@
         },
         {
           "id": "levels",
-          "title": "三个软件层次与三份控制结构"
+          "title": "嵌套层级与控制结构"
         },
         {
           "id": "entry",
-          "title": "从 VMLAUNCH 到 L2 的第一条指令"
+          "title": "VMLAUNCH 与 L2 首次执行"
         },
         {
           "id": "exit-path",
-          "title": "一次 I/O 退出的两条处理路径"
+          "title": "I/O 退出处理与转发"
         },
         {
           "id": "memory",
@@ -3960,12 +3859,12 @@
       ]
     },
     {
-      "slug": "kvm-vcpu-requests",
-      "topic": "kvm-internals",
-      "title": "KVM vCPU 请求与跨 CPU 同步",
-      "summary": "跟踪一次远端 TLB 刷新，解释请求位图、vCPU kick、进入竞争，以及 IPI 确认与操作完成之间的边界。",
-      "reviewed_on": "2026-11-24",
-      "template": "_kvm_requests_article.html",
+      "slug": "resource-overcommit",
+      "topic": "cpu-virtualization",
+      "title": "虚拟机资源超分：CPU 调度与内存回收",
+      "summary": "比较错峰负载、空闲核复用和内存回收，估算满足延迟目标时的虚机密度。",
+      "reviewed_on": "2026-12-12",
+      "source": "resource-overcommit.md",
       "baselines": [
         {
           "project": "Linux",
@@ -3980,28 +3879,20 @@
           "title": "序言"
         },
         {
-          "id": "design",
-          "title": "用请求记录工作，用 kick 推动处理"
+          "id": "capacity",
+          "title": "配额、需求与争用"
         },
         {
-          "id": "example",
-          "title": "一次写保护更新的完整交接"
+          "id": "idle",
+          "title": "空闲核的识别与复用"
         },
         {
-          "id": "kick",
-          "title": "不同 vCPU 状态下的通知路径"
+          "id": "reclaim",
+          "title": "内存超分与回收"
         },
         {
-          "id": "ordering",
-          "title": "两组内存顺序约束关闭竞争窗口"
-        },
-        {
-          "id": "completion",
-          "title": "等待退出确认与等待操作完成的区别"
-        },
-        {
-          "id": "evaluation",
-          "title": "同步开销与性能观测"
+          "id": "placement",
+          "title": "负载放置与效果验证"
         },
         {
           "id": "summary",
@@ -4009,7 +3900,53 @@
         },
         {
           "id": "sources",
-          "title": "源码与进一步阅读"
+          "title": "参考资料"
+        }
+      ]
+    },
+    {
+      "slug": "microvm-sandbox",
+      "topic": "vm-startup",
+      "title": "MicroVM 沙箱：启动、快照与写时复制",
+      "summary": "比较冷启动、预热池和快照恢复，测量首命令延迟、共享内存与并发实例成本。",
+      "reviewed_on": "2026-12-12",
+      "source": "microvm-sandbox.md",
+      "baselines": [
+        {
+          "project": "Linux",
+          "version": "6.18",
+          "commit": "7d0a66e4bb9081d75c82ec4957c50034cb0ea449",
+          "url": "https://github.com/torvalds/linux/tree/7d0a66e4bb9081d75c82ec4957c50034cb0ea449"
+        }
+      ],
+      "sections": [
+        {
+          "id": "preface",
+          "title": "序言"
+        },
+        {
+          "id": "boot",
+          "title": "冷启动、预热与快照"
+        },
+        {
+          "id": "cow",
+          "title": "模板内存与写时复制"
+        },
+        {
+          "id": "restore",
+          "title": "按需取页与第一次执行"
+        },
+        {
+          "id": "isolation",
+          "title": "实例隔离与状态恢复"
+        },
+        {
+          "id": "summary",
+          "title": "总结"
+        },
+        {
+          "id": "sources",
+          "title": "参考资料"
         }
       ]
     }
@@ -4102,6 +4039,35 @@
         "evolution": "optimization",
         "evaluation": "downtime",
         "reading": "sources"
+      }
+    },
+    "libvirt-rpc": {
+      "target": "libvirt-internals",
+      "anchors": {
+        "layers": "rpc"
+      }
+    },
+    "kvm-vcpu-requests": {
+      "target": "kvm-vcpu-run",
+      "anchors": {
+        "design": "requests",
+        "example": "requests",
+        "evaluation": "requests"
+      }
+    },
+    "qemu-pcie-hotplug": {
+      "target": "hotplug",
+      "anchors": {
+        "evolution": "preface"
+      }
+    },
+    "live-upgrade-overview": {
+      "target": "qemu-cpr-transfer",
+      "anchors": {
+        "qemu": "scope",
+        "kvm": "scope",
+        "evaluation": "boundaries",
+        "sources": "implementation"
       }
     }
   }

@@ -18,7 +18,7 @@
   <h2>4 KiB 写入：提交、挂起与恢复</h2>
   <p>假设队列 0 已映射到 IOThread A，请求 R1 是客户机提交的一次 4 KiB 写入，数据经映射得到一个连续 iovec，后端使用 raw 普通文件、writeback 缓存和 aio=threads。请求到达后，IOThread A 处理队列，调用 <code>blk_aio_pwritev()</code>。</p>
   {{ diagram('aio-request-lifecycle', '写请求在 IOThread 与 worker 之间的往返', '协程在 IOThread 中提交并挂起，worker 执行阻塞文件操作；完成结果通过 BH 返回原上下文，再恢复协程和设备回调。') }}
-  <h3>提交任务，保留请求栈后挂起</h3>
+  <h3>任务提交与协程挂起</h3>
   <p><code>blk_aio_prwv()</code> 创建 <code>BlkAioEmAIOCB</code>，保存偏移、向量、完成函数等信息，再创建并进入写协程。协程沿块图下行到 <code>raw_co_prw()</code>，构造栈上的 <code>RawPosixAIOData</code>，交给线程池：</p>
   <pre><code>RawPosixAIOData
   aio_fildes = 文件 fd
@@ -79,7 +79,7 @@ ThreadPoolElementAio
 <section id="synchronization" class="mechanism-section">
   <h2>并行读写、drain 与块图修改的协调</h2>
   <p>IOThread 的数据路径通常不持有 BQL。设备配置、复位和管理操作仍有各自的同步要求。块层的 I/O API 可以跨线程调用，块图的修改需要图锁与相应的全局状态上下文；设备的共享请求链表等状态则由自己的锁保护。多个线程可并发遍历块图，修改节点关系仍需遵守块图的写入同步规则。</p>
-  <p>管理侧需要停止接收并等待已有请求完成时使用 drain。virtio-blk 的 drained_begin 会暂时摘下各队列的 host notifier，drained_end 再挂回。已有请求仍需由事件循环推进到完成，不能简单把 IOThread 停住再等它完成工作。drain 也不等于磁盘 flush，两者分别处理活动请求与持久化语义。</p>
+  <p>管理侧需要停止接收并等待已有请求完成时使用 drain。virtio-blk 的 drained_begin 会暂时摘下各队列的 host notifier，drained_end 再挂回。已有请求仍需由事件循环推进到完成，不能简单把 IOThread 停住再等它完成工作。drain 等待活动请求结束，flush 将缓存写入持久介质。</p>
   <p>容量变更提供了一个具体的跨线程例子：<code>virtio_blk_resize()</code> 用 BH 把配置通知安排到主 AioContext，后者调用 <code>virtio_notify_config()</code>。把需要 BQL 的控制操作直接塞进普通 IOThread 回调，会破坏既有锁和上下文约束。</p>
 </section>
 

@@ -32,7 +32,7 @@
 </section>
 
 <section id="structures" class="mechanism-section">
-  <h2>将 2 MiB 映射拆分为 512 个 4 KiB 表项</h2>
+  <h2>2 MiB 大页的拆分过程</h2>
   <p>先看拆分的结果：原来一项权限作用于整个 2 MiB 范围，拆分后每个 4 KiB 子页有自己的表项。迁移器可以只跟踪其中被写过的 P3，而不用把同一大页内其他 511 页一起视为被修改。数据仍在原来的宿主物理页，增加的是页表层级与管理粒度。</p>
   <table><thead><tr><th scope="col">对象</th><th scope="col">字段或操作</th></tr></thead><tbody>
     <tr><td><code>kvm_page_fault</code></td><td><code>max_level</code> 给出本次缺页上限；<code>req_level</code> 结合后备条件；<code>goal_level</code> 加入限制后决定实际安装级别。</td></tr>
@@ -53,7 +53,7 @@
 </section>
 
 <section id="recovery" class="mechanism-section">
-  <h2>关闭记录后的恢复</h2>
+  <h2>脏页记录结束后的大页恢复</h2>
   <p>迁移取消后，源虚拟机可能继续运行。关闭槽的脏页记录会调用 <code>kvm_mmu_recover_huge_pages()</code>。Linux 6.18 的 TDP 分支遍历候选非叶子项，重新检查槽和宿主允许的映射级别，找到已有叶子项后构造大页项，原子替换父项并完成所需的 TLB 刷新。后备条件仍不满足的范围保持小页映射。</p>
   {{ diagram('kvm-hugepage-lifecycle', 'EPT 大页的拆分与原位恢复', '示例采用预先拆分和软件写保护。2 MiB 叶子拆成 512 个 4 KiB 叶子，关闭跟踪后核验条件并原位恢复。宿主后备范围与子页 PFN 始终不变。') }}
   <p>恢复函数从已有子项构造新叶子，保留其权限；它没有逐一要求 512 个子项的临时 W 位相同。关闭跟踪后，这些临时差异可以消失。若取到的子项 W=0，新大页暂时仍不可写，后续写缺页可在允许写入的前提下恢复权限。示例保留 P0 的 W=0，便于观察这一阶段。<a href="{{ linux_source }}arch/x86/kvm/mmu/tdp_mmu.c#L1773-L1878">TDP 原位恢复</a>、<a href="{{ linux_source }}arch/x86/kvm/mmu/spte.c#L366-L384">构造大页项</a></p>
@@ -61,7 +61,7 @@
 </section>
 
 <section id="implementation" class="mechanism-section">
-  <h2>源码：级别选择、拆分与恢复</h2>
+  <h2>映射级别选择与拆分实现</h2>
   <table><thead><tr><th scope="col">处理环节</th><th scope="col">固定版本入口</th></tr></thead><tbody>
     <tr><td>缺页映射级别选择</td><td><a href="{{ linux_source }}arch/x86/kvm/mmu/mmu_internal.h#L254-L276"><code>max_level / req_level / goal_level</code></a>；<a href="{{ linux_source }}arch/x86/kvm/mmu/mmu.c#L3342-L3409"><code>kvm_mmu_hugepage_adjust()</code></a></td></tr>
     <tr><td>512 个子项的构造与发布</td><td><a href="{{ linux_source }}arch/x86/kvm/mmu/tdp_mmu.c#L1522-L1558"><code>tdp_mmu_split_huge_page()</code></a>；<a href="{{ linux_source }}arch/x86/kvm/mmu/spte.c#L330-L364"><code>make_small_spte()</code></a></td></tr>

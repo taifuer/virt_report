@@ -11,9 +11,9 @@ from virt_report.render import render
 
 
 @pytest.mark.parametrize('slug,title', [
-    ('network-io', '虚拟网卡收发流程'),
-    ('qemu-vm-startup', 'QEMU 虚拟机启动'),
-    ('libvirt-live-migration', 'Libvirt 热迁移流程'),
+    ('network-io', 'virtio-net 报文收发与完成通知'),
+    ('qemu-vm-startup', 'QEMU 虚拟机初始化与固件引导'),
+    ('libvirt-live-migration', 'libvirt 热迁移流程'),
 ])
 def test_renamed_articles_keep_their_urls_and_match_directory(slug, title):
     assert mechanisms.get_article(slug)['title'] == title
@@ -59,21 +59,31 @@ def test_kvm_creation_covers_objects_and_dependency_order():
                  'KVM_SET_CPUID2', 'KVM_SET_SREGS', 'KVM_SET_MP_STATE',
                  '须在创建 vCPU 之前', '宿主线程由 QEMU 创建', '首次进入 Guest'):
         assert term in page
-    assert '不是一次性分配全部物理页' in page
+    assert '物理页与二级页表可按需建立' in page
     assert '完整寄存器状态使用专门的 vCPU ioctl' in page
+
+
+def test_vcpu_execution_starts_from_the_host_thread_and_links_creation():
+    page = render.render_mechanisms_html(Config(), 'kvm-vcpu-run')
+    start = page.split('id="objects"', 1)[1].split('</section>', 1)[0]
+    assert 'href="kvm-vm-creation.html#handles"' in start
+    assert 'kvm_vcpu_thread_fn()' in start and 'kvm_cpu_exec' in start
+    # The object graph still names the creation ioctls; the duplicated fd table is gone.
+    assert 'data-diagram="kvm-internal-objects"' in start
+    assert '<table' not in start
 
 
 def test_upgrade_has_its_own_overview_and_explicit_vfio_scope():
     topic = mechanisms.get_topic('live-upgrade')
-    assert topic['overview_article']['slug'] == 'live-upgrade-overview'
+    assert topic['overview_article']['slug'] == 'qemu-cpr-transfer'
     assert {a['slug'] for a in topic['detail_articles']} == {
-        'qemu-cpr-transfer', 'kvm-live-upgrade',
+        'kvm-live-upgrade',
     }
-    page = render.render_mechanisms_html(Config(), 'live-upgrade-overview')
+    page = render.render_mechanisms_html(Config(), 'qemu-cpr-transfer')
     for term in ('CPR-transfer', 'Dual KVM', 'IOMMUFD', 'DMA', '暂停',
                  '替换厂商驱动或设备固件', '新实例已修改共享 RAM', '回退到旧寄存器'):
         assert term in page
-    assert len(re.findall(r'href="[a-z-]+\.html"', page)) == 2
+    assert 'href="kvm-live-upgrade.html#device-handover"' in page
 
 
 def test_linux_boot_follows_firmware_kernel_and_userspace_handoffs():
@@ -91,7 +101,7 @@ def test_linux_boot_follows_firmware_kernel_and_userspace_handoffs():
 
 def test_overviews_do_not_repeat_directory_as_reading_lists():
     for slug in ('virtualization-basics', 'libvirt-internals', 'qemu-internals',
-                 'qemu-memory-migration', 'hotplug', 'live-upgrade-overview'):
+                 'qemu-memory-migration', 'hotplug', 'qemu-cpr-transfer'):
         page = render.render_mechanisms_html(Config(), slug)
         assert '<section id="reading"' not in page
         assert 'id="sources"' in page

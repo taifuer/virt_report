@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>虚拟机资源超分：CPU 调度与内存回收 - virt-report</title>
+  <meta name="description" content="比较错峰负载、空闲核复用和内存回收，估算满足延迟目标时的虚机密度。">
+  <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
+<link rel="canonical" href="https://virt.taifua.com/mechanisms/resource-overcommit.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/resource-overcommit.html"><meta property="og:title" content="虚拟机资源超分：CPU 调度与内存回收 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="比较错峰负载、空闲核复用和内存回收，估算满足延迟目标时的虚机密度。"></head>
+<body id="top">
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header class="site-head"><div class="wrap head-row">
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
+    <div class="mobile-head-tools">
+      <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+      <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="head-actions" id="site-navigation">
+      <nav class="main-nav" aria-label="主导航">
+        <a href="../index.html" class="">首页</a>
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
+            <a href="../daily/index.html" class="">日报</a>
+            <a href="../weekly/index.html" class="">周报</a>
+            <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
+        <a href="../about.html" class="">关于</a>
+        <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+      </nav>
+    </div>
+  </div></header>
+  <main id="main"><div class="wrap"><article class="mechanism-article">
+  <header class="mechanism-header">
+    <div class="mechanism-breadcrumb"><a href="../mechanisms.html">原理</a><span aria-hidden="true">/</span><a href="../mechanisms.html#cpu-virtualization">CPU 虚拟化</a></div>
+    <h1>虚拟机资源超分：CPU 调度与内存回收</h1>
+    <p class="mechanism-authorship">本文由 OpenAI Codex (GPT-6-Astra) 辅助编写。</p>
+  </header>
+  <div class="mechanism-layout">
+    <nav class="mechanism-toc" aria-label="文章目录">
+      <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#history">从固定比例到按时段放置</a></li></ol></li><li><a href="#capacity">二、配额、需求与争用</a><ol><li><a href="#demand">1. 8 核宿主的计算需求与积压</a></li><li><a href="#quota">2. vCPU 数量、绑核范围和带宽上限</a></li></ol></li><li><a href="#idle">三、空闲核的识别与复用</a><ol><li><a href="#halt">1. HLT 之后的轮询与阻塞</a></li><li><a href="#mwait">2. MWAIT 下的空闲识别</a></li></ol></li><li><a href="#reclaim">四、内存超分与回收</a><ol><li><a href="#fault">1. 按需分配与写入峰值</a></li><li><a href="#reclaim-rate">2. 回收量和回收速率</a></li></ol></li><li><a href="#placement">五、负载放置与效果验证</a><ol><li><a href="#coach">1. Coach 的分时段容量检查</a></li><li><a href="#diagnosis">2. 区分排队、限流和回收</a></li></ol></li><li><a href="#summary">六、总结</a></li><li><a href="#sources">七、参考资料</a></li></ol>
+    </nav>
+    <div class="mechanism-prose"><section id="preface" class="mechanism-section">
+<h2><span class="mechanism-heading-number">一、</span>序言</h2>
+<p>资源超分是指宿主机分配给虚拟机的资源总量超过可用物理容量。例如，8 个物理核运行两台各有 8 个 vCPU 的虚拟机，CPU 超分比为 2∶1。每台虚机都能看到 8 个可调度的虚拟处理器，两台虚机合计每秒却只有 8 核秒的执行时间。</p>
+<p>CPU 和内存的短缺有不同的后果。CPU 忙时，暂时得不到物理核的线程进入运行队列。内存满时，宿主必须为下一次写入找到可用页框；要是被选中的页仍有有效内容，就得先把内容转移到别处。一台虚机的低谷能否容纳另一台的高峰，取决于需求出现的时刻和回收资源所需的时间。</p>
+<h3 id="history">从固定比例到按时段放置</h3>
+<p>固定比例适合在创建虚机时快速检查规格总量。按利用率放置进一步区分空闲实例和持续满载的实例。2025 年的 Coach 把一天拆成多个窗口，分别预测各类资源的用量。2026 年的 mwait-sched 则处理宿主上的一个具体问题：绑核虚机在等待时仍被记为运行。调度器需要识别这部分空闲时间，并在客户机重新有工作时及时唤醒它。</p>
+<p class="mechanism-baselines">源码版本：Linux 6.18。</p>
+</section>
+<section id="capacity" class="mechanism-section">
+<h2><span class="mechanism-heading-number">二、</span>配额、需求与争用</h2>
+<h3 id="demand"><span class="mechanism-heading-number">1. </span>8 核宿主的计算需求与积压</h3>
+<p>取一台关闭 SMT 的宿主，扣除系统、I/O 线程和管理服务的预算后，还剩 8 个物理核供两台虚机共享。假设任务可以并行，每个窗口持续 1 秒。下表的需求来自相同任务独立运行时测得的 CPU 时间。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">窗口</th>
+<th scope="col">A 的需求</th>
+<th scope="col">B 的需求</th>
+<th scope="col">合计</th>
+<th scope="col">窗口结束时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一秒</td>
+<td>6 核秒</td>
+<td>1 核秒</td>
+<td>7 核秒</td>
+<td>剩余 1 核秒</td>
+</tr>
+<tr>
+<td>第二秒</td>
+<td>6 核秒</td>
+<td>5 核秒</td>
+<td>11 核秒</td>
+<td>积压 3 核秒</td>
+</tr>
+<tr>
+<td>第三秒</td>
+<td>2 核秒</td>
+<td>5 核秒</td>
+<td>7 核秒</td>
+<td>加上前一秒积压，仍有 2 核秒待执行</td>
+</tr>
+</tbody>
+</table>
+<p>第一秒用不完的时间到了第二秒就失效了。第三秒的新请求只需要 7 个核，仍要和积压的任务一起排队。这也解释了为何业务峰值已经过去，尾延迟还在上升。对需要多个 vCPU 同步的任务，持锁线程被抢占会让其他线程停在同一个临界区入口，进一步延长请求耗时。</p>
+<h3 id="quota"><span class="mechanism-heading-number">2. </span>vCPU 数量、绑核范围和带宽上限</h3>
+<p>沿着一条请求看，客户机先把任务分派给 vCPU，宿主再把对应的 QEMU 线程调到物理核。三项配置分别限制这个过程的不同环节。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">配置</th>
+<th scope="col">示例</th>
+<th scope="col">直接效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>虚机拓扑</td>
+<td>8 个 vCPU</td>
+<td>客户机最多能让 8 个 vCPU 同时执行</td>
+</tr>
+<tr>
+<td>线程亲和性</td>
+<td>所有 vCPU 只允许在 CPU 0–3 运行</td>
+<td>这组线程最多同时占用 4 个逻辑 CPU</td>
+</tr>
+<tr>
+<td>cgroup v2 带宽</td>
+<td><code>cpu.max = 200000 100000</code></td>
+<td>每 100 毫秒为组内普通调度线程合计提供至多 200 毫秒 CPU 时间</td>
+</tr>
+</tbody>
+</table>
+<p>在最后两项同时生效、未配置额外突发预算时，4 个持续忙碌的线程可在约 50 毫秒内用完本周期配额。此后即使 CPU 4–7 都空闲，线程仍需等待预算补充。此时把虚机迁往另一台同样配置的空闲主机，限流现象也会随之出现。</p>
+</section>
+<section id="idle" class="mechanism-section">
+<h2><span class="mechanism-heading-number">三、</span>空闲核的识别与复用</h2>
+<h3 id="halt"><span class="mechanism-heading-number">1. </span>HLT 之后的轮询与阻塞</h3>
+<p>以 x86 上配置了 <code>HLT</code> 退出、且没有待处理中断的 vCPU 为例。客户机进入空闲循环，执行 <code>HLT</code> 后控制权回到 KVM。Linux 6.18 的 <code>kvm_vcpu_halt()</code> 根据本 vCPU 的轮询预算和宿主是否需要调度，决定是否先在当前核上等待片刻。</p>
+<figure class="mechanism-diagram" data-diagram="kvm-halt-wakeup" data-mechanism-view="diagram">
+  <div class="mechanism-view-heading">
+    <span data-mechanism-title>从客户机空闲到 vCPU 恢复</span>
+    <button type="button" data-mechanism-expand aria-label="放大查看从客户机空闲到 vCPU 恢复" hidden>放大查看</button>
+  </div>
+  <div class="mechanism-diagram-scroll" role="region" aria-label="从客户机空闲到 vCPU 恢复">
+    <img src="../assets/kvm-halt-wakeup.svg?v=d197a6661dce" width="736" height="1005" alt="中断在轮询期间到达，vCPU 可直接继续执行。进入睡眠后，中断把线程改为可运行，等待宿主重新分配 CPU。" loading="lazy">
+  </div>
+  <figcaption>中断在轮询期间到达，vCPU 可直接继续执行。进入睡眠后，中断把线程改为可运行，等待宿主重新分配 CPU。 <a href="../assets/kvm-halt-wakeup.svg?v=d197a6661dce" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TD
+    accTitle: KVM vCPU 的 HLT、轮询与事件唤醒
+    accDescr: x86 内核 LAPIC 路径。HLT 模拟先检查已有事件。没有事件时可短暂轮询，然后发布 rcuwait 等待者、设置任务状态并重新检查。仍无事件才休眠。事件发布与唤醒配合，避免轮询到休眠之间丢失唤醒。线程重新取得 CPU 后继续检查并处理客户机事件。
+    H[HLT 被截获&lt;br/&gt;kvm_emulate_halt] --&gt; E{已有可运行事件？}
+    E --&gt;|是| R[返回架构运行循环&lt;br/&gt;复查事件与 mp_state]
+    E --&gt;|否| P[记录 HALTED&lt;br/&gt;kvm_vcpu_halt 短暂轮询]
+    P --&gt;|观察到事件| R
+    P --&gt;|预算耗尽或需调度| W[发布 rcuwait 等待者&lt;br/&gt;设置 TASK_INTERRUPTIBLE]
+    W --&gt; C{再次检查&lt;br/&gt;可以停止等待？}
+    C --&gt;|是| R
+    C --&gt;|否| S[schedule&lt;br/&gt;宿主线程休眠]
+    I[中断或定时器事件&lt;br/&gt;先发布 pending / request] --&gt; K[kvm_vcpu_kick&lt;br/&gt;唤醒等待者]
+    I -.-&gt; C
+    K --&gt; Q[线程可运行&lt;br/&gt;等待宿主调度]
+    S --&gt; Q
+    Q --&gt; C
+    classDef active fill:#e9f4ef,stroke:#3b7c65,color:#203d31
+    classDef wait fill:#f5efe2,stroke:#9d8152,color:#514328
+    classDef event fill:#eaf0f9,stroke:#6684ab,color:#263c56
+    class H,P,R active
+    class W,C,S,Q wait
+    class I,K event
+</code></pre></details>
+</figure>
+<p>轮询耗尽后，<code>kvm_vcpu_block()</code> 先登记等待者，再检查 vCPU 是否需要运行。有事件就结束等待，仍然空闲才调用 <code>schedule()</code>。这个顺序覆盖了中断恰好发生在准备睡眠期间的情况。调度器此时可以切换到虚机 B，等 A 的定时器到期或设备中断到达，再让 A 参与调度。</p>
+<p>如果中断通常很快到达，短轮询能省下一次休眠与唤醒。若 B 已经排队，轮询占用的时间也会计入 A 的执行时间。KVM 依据历次等待调整各自的预算，<code>halt_poll_ns</code> 控制上限。</p>
+<h3 id="mwait"><span class="mechanism-heading-number">2. </span>MWAIT 下的空闲识别</h3>
+<p>客户机可用 <code>MONITOR</code> 监控一条缓存行，再用 <code>MWAIT</code> 等待写入或中断。在允许这组指令直接执行的绑核配置里，处理器已经进入等待，宿主线程却没有经过 <code>schedule()</code>。单看线程运行时间，会把这段空闲算进客户机的计算需求。</p>
+<p>如果宿主选择截获指令并让 vCPU 休眠，就要接手唤醒工作。假设 A 的 vCPU 0 正在等待运行队列中的标志，vCPU 1 把任务加入队列并修改标志。这次普通内存写入通常由处理器直接完成，KVM 收不到一次专门的退出通知。仅依靠虚拟中断唤醒会把等待拖到下一个无关中断到来。</p>
+<p>mwait-sched 论文中的 <code>mwait-proxy</code> 把同一物理核上多个 vCPU 等待的地址交给共享监控机制，减少为每个 vCPU 单独设置轮询定时器引起的切换。轮询比较的是两个时刻的内存值，硬件监控响应的则是写操作。写入相同值，或两次检查之间先修改再恢复，都会让两种路径出现差异。论文考察的 Linux 空闲路径用 <code>need_resched</code> 从 0 变为 1 表示需要调度，只有目标 vCPU 自己会清除该标志，因此请求能保留到检查时。验证这种优化时，除了统计回收了多少时间，还要测从写入唤醒标志到目标 vCPU 继续执行的延迟。</p>
+</section>
+<section id="reclaim" class="mechanism-section">
+<h2><span class="mechanism-heading-number">四、</span>内存超分与回收</h2>
+<h3 id="fault"><span class="mechanism-heading-number">1. </span>按需分配与写入峰值</h3>
+<p>假设这台宿主可供虚机使用的内存为 64 GiB，两台虚机各配置 48 GiB 普通匿名内存，按需分配，名义超分比为 1.5∶1。某一时刻 A、B 各有 30 GiB 和 24 GiB 私有内存驻留。此后两台虚机各向此前未触及的 8 GiB 内存写入数据，总需求升到 70 GiB。</p>
+<p>客户机为进程分配虚拟地址后，第一次写入需要建立客户机页表映射。若对应的客户机物理页还缺少宿主后备，处理器在第二阶段地址转换时退出。KVM 根据内存槽定位 QEMU 的用户态虚拟地址，取得后备页并建立映射。连续写入超过剩余的 10 GiB 后，后续 6 GiB 要靠回收或转移负载腾出空间。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">宿主与客户机看到的页面</th>
+<th scope="col">释放过程</th>
+<th scope="col">再次使用时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>客户机空闲链表中的页</td>
+<td>空闲页报告暂时从分配器取走一批页，宿主可丢弃其后备，处理完再交还客户机</td>
+<td>客户机可以重新分配，宿主按需补页</td>
+</tr>
+<tr>
+<td>气球驱动持有的页</td>
+<td>管理端提高气球目标，驱动向客户机分配器申请页并报告页框号，宿主释放合适的后备</td>
+<td>调低气球目标后，驱动把页交还客户机</td>
+</tr>
+<tr>
+<td>仍有有效数据的冷匿名页</td>
+<td>宿主启用交换时，可把内容写到交换区，再释放物理页</td>
+<td>访问时读回，发起访问的线程可能等待 I/O</td>
+</tr>
+<tr>
+<td>已固定给设备做 DMA 的页</td>
+<td>保留映射和后备，待设备停止访问、驱动解除固定</td>
+<td>重建映射后设备才可继续访问</td>
+</tr>
+</tbody>
+</table>
+<h3 id="reclaim-rate"><span class="mechanism-heading-number">2. </span>回收量和回收速率</h3>
+<p>空闲页报告缩小当前驻留量，气球膨胀则持续减少客户机分配器可使用的页数。若 A 刚向宿主报告了 4 GiB 空闲页，下一轮分配就可能再次写回这 4 GiB。把这批页长期计入另一台虚机的保底容量，会高估宿主可用内存。</p>
+<p>回到上例。若 16 GiB 新写入集中在 2 秒内，按匀速写入计算，初始余量只能维持 1.25 秒。要在这 2 秒内释放 6 GiB，从起点开始就需要平均 3 GiB/s 的有效回收速率。若第 1 秒才启动回收，剩余一秒的平均要求升至 6 GiB/s。系统需要在余量耗尽前持续补足页框，回收启动延迟也要计入容量预算。</p>
+</section>
+<section id="placement" class="mechanism-section">
+<h2><span class="mechanism-heading-number">五、</span>负载放置与效果验证</h2>
+<h3 id="coach"><span class="mechanism-heading-number">1. </span>Coach 的分时段容量检查</h3>
+<p>Coach 论文图 16 用两台各配置 32 GB 内存的虚机和一台 48 GB 服务器说明放置算法。按三段时间分别预测内存峰值，再为每台虚机计算跨窗口固定的保底部分。保底值取各窗口利用量高分位预测中的最大值，论文以 P95 为例。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">放置检查</th>
+<th scope="col">窗口 1</th>
+<th scope="col">窗口 2</th>
+<th scope="col">窗口 3</th>
+<th scope="col">固定保底</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>虚机 A</td>
+<td>28 GB</td>
+<td>8 GB</td>
+<td>22 GB</td>
+<td>16 GB</td>
+</tr>
+<tr>
+<td>虚机 B</td>
+<td>10 GB</td>
+<td>18 GB</td>
+<td>24 GB</td>
+<td>12 GB</td>
+</tr>
+<tr>
+<td>同列相加</td>
+<td>38 GB</td>
+<td>26 GB</td>
+<td>46 GB</td>
+<td>28 GB</td>
+</tr>
+</tbody>
+</table>
+<p>若将两台虚机各自最高的预测值相加，结果是 52 GB；按窗口相加，最大值降为 46 GB。保底部分已包含在各台虚机的容量设计里，单独检查 28 GB 能否常驻。若 B 的 24 GB 峰值提前到第一段，同一对虚机在第一段就需要 52 GB，需要另选宿主。调度器对每种资源都执行相应检查，任一项容量不足都会改变放置结果。</p>
+<h3 id="diagnosis"><span class="mechanism-heading-number">2. </span>区分排队、限流和回收</h3>
+<p>固定实例规格、亲和性和请求轨迹，先让两台虚机分别运行，记录每秒吞吐与延迟；再合并运行，依次回放错峰、重叠和峰值延长三组轨迹。用同一时钟对齐以下计数器的相邻采样差值。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">现象</th>
+<th scope="col">宿主侧检查</th>
+<th scope="col">对照实验</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>vCPU 就绪后等待变长</td>
+<td>从 QMP 的 <code>query-cpus-fast</code> 取得 <code>thread-id</code>，读取 <code>/proc/PID/task/TID/schedstat</code> 的第二列，单位为纳秒</td>
+<td>将两台虚机分到不同核，比较运行队列等待和请求 p99</td>
+</tr>
+<tr>
+<td>吞吐周期性下降</td>
+<td>查看虚机及其父组 <code>cpu.stat</code> 的 <code>nr_throttled</code> 和 <code>throttled_usec</code> 增量</td>
+<td>保持绑核不变，单独提高 CPU 带宽上限</td>
+</tr>
+<tr>
+<td>首次写入变慢</td>
+<td>将 <code>memory.pressure</code> 的停顿时间与 <code>memory.stat</code> 中的 <code>pgscan</code>、<code>pgsteal</code>、<code>pgmajfault</code> 对齐</td>
+<td>减少并发写入或提前回收，比较停顿与超时率</td>
+</tr>
+</tbody>
+</table>
+<p>开启调度统计后，<code>schedstat</code> 反映线程已就绪但尚未上核运行的时间。线程阻塞等待磁盘读回时，应结合 I/O 停顿、交换读入量和缺页记录分析。最终以满足吞吐、p99 和超时率目标的最大并发实例数比较策略。</p>
+</section>
+<section id="summary" class="mechanism-section">
+<h2><span class="mechanism-heading-number">六、</span>总结</h2>
+<p>CPU 超分要看相同时间窗口里有多少线程需要运行，内存超分还要看宿主能多快腾出物理页。放置时检查共同峰值和保底容量；运行时区分 vCPU 等待、限流与缺页停顿。业务的尾延迟和超时率决定这台宿主还能接纳多少负载。</p>
+</section>
+<section id="sources" class="mechanism-section">
+<h2><span class="mechanism-heading-number">七、</span>参考资料</h2>
+<ul>
+<li><a href="https://github.com/torvalds/linux/blob/7d0a66e4bb9081d75c82ec4957c50034cb0ea449/virt/kvm/kvm_main.c#L3644-L3798">kvm_vcpu_halt 与 kvm_vcpu_block</a></li>
+<li><a href="https://docs.kernel.org/virt/kvm/halt-polling.html">Linux KVM：空闲轮询与等待预算</a></li>
+<li><a href="https://platformxlab.github.io/papers/coach-asplos25.pdf">Coach：按时间窗口管理多种资源</a></li>
+<li><a href="https://www.usenix.org/system/files/osdi26-wang-yun.pdf">OSDI 2026：云平台中的 MWAIT 与空闲核复用</a></li>
+<li><a href="https://docs.kernel.org/6.18/admin-guide/cgroup-v2.html">Linux：cgroup v2 的 CPU 带宽、内存统计与压力指标</a></li>
+<li><a href="https://docs.kernel.org/6.18/scheduler/sched-stats.html">Linux：线程调度统计与运行队列等待时间</a></li>
+<li><a href="https://docs.kernel.org/mm/free_page_reporting.html">Linux：空闲页报告与页面归还</a></li>
+<li><a href="https://github.com/qemu/qemu/blob/v10.2.0/hw/virtio/virtio-balloon.c">QEMU：气球膨胀、收缩与空闲页报告处理</a></li>
+<li><a href="https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html#command-query-cpus-fast">QEMU：query-cpus-fast 与宿主线程编号</a></li>
+</ul>
+</section>
+</div>
+  </div>
+</article>
+</div></main>
+  <footer class="site-foot"><div class="wrap foot-row">
+    <div class="foot-brand">
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
+    </div>
+  </div></footer>
+  <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
+</body>
+</html>

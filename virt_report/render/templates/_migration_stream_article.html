@@ -12,7 +12,7 @@
 </section>
 
 <section id="structure" class="mechanism-section">
-  <h2>完整示例：从流头到状态恢复</h2>
+  <h2>迁移流解析示例</h2>
   <p>以四个内存页为例：前三页初始内容为 A1、B1、C1，第四页全零；运行期间前三页先后变为 A2、B2、C2。A2 在迭代批次重传，B2、C2 留到最终停机阶段发送。接收端顺序读主流，并把载荷交给相应处理器：</p>
   <pre><code>MAGIC + VERSION → CONFIGURATION
 → RAM START：块名与长度，建立内存布局关联
@@ -64,7 +64,7 @@
 
 <section id="ram-records" class="mechanism-section">
   <h2>内存记录的编码</h2>
-  <h3>布局先于页面</h3>
+  <h3>内存布局与页面记录</h3>
   <p><code>ram_save_setup()</code>先写 BE64 的“总 RAM 字节数 OR <code>MEM_SIZE 0x004</code>”，随后逐块写名称长度（1 B）、名称、块长度（BE64）。目的端用块名寻找本机 RAMBlock，并按长度累计扣减总量，读完布局后遇到 RAM EOS。后续页记录通过“块＋块内偏移”定位，使用目的端对应 RAMBlock 的本地映射。<a href="{{ qemu_source }}migration/ram.c#L3114-L3158">布局发送</a>、<a href="{{ qemu_source }}migration/ram.c#L4265-L4291">布局接收</a></p>
   <p>RAMBlock 是各自 QEMU 进程里的对象，其 <code>host</code> 指向本机映射。假设源端 <code>pc.ram</code> 映射在 <code>0x10000000</code>，目的端映射在 <code>0x50000000</code>，四页例子中的第三页会这样定位：</p>
   <pre><code>源 QEMU 读取：0x10000000 + 0x2000
@@ -88,14 +88,14 @@
   <table><thead><tr><th>边界</th><th>具体含义</th></tr></thead><tbody>
     <tr><td>RAM EOS · BE64 <code>0x10</code></td><td>RAM 处理器结束本批载荷，返回外层解析器。</td></tr>
     <tr><td>SECTION_END · 类型 <code>0x03</code></td><td>本条外层记录是可迭代处理器的最终阶段，载荷仍在其后。</td></tr>
-    <tr><td>Section Footer · <code>0x7e</code>＋ID</td><td>校验刚消费完的 section；每批都可以有，不等于整个 RAM 完成。</td></tr>
-    <tr><td>EOF · <code>0x00</code></td><td>结束主状态记录循环，不等于网络连接立即关闭。</td></tr>
+    <tr><td>Section Footer · <code>0x7e</code>＋ID</td><td>校验刚处理完的 section。一次 RAM 迁移可以包含多批记录。</td></tr>
+    <tr><td>EOF · <code>0x00</code></td><td>结束主状态记录循环。网络连接在后续清理阶段关闭。</td></tr>
   </tbody></table>
   <p><code>ram_save_iterate()</code>每次调用可以只传输部分待传页，首次扫描本身就可能跨多个 PART。停机后 <code>ram_save_complete()</code>做最终脏页同步，再用相同的页编码发送余页。流里没有统一的轮次序号；一个 RAM 扫描轮次可跨多个 PART，统计轮次应识别扫描边界。</p>
 </section>
 
 <section id="device-state" class="mechanism-section">
-  <h2>暂停后保存 CPU 与设备状态</h2>
+  <h2>CPU 与设备状态的保存</h2>
   <p>源端暂停后，默认还会发送切换通知：<code>08 00 0b 00 00</code>，分别是 COMMAND、<code>SWITCHOVER_START = 11</code>和长度 0。接收端据此分派 <code>switchover_start</code>回调，后续仍需完成内存与设备状态装载，才能进入运行状态检查。COMMAND 的长度属于这种记录自身的格式，普通设备 section 仍没有统一载荷长度。<a href="{{ qemu_source }}migration/savevm.c#L1075-L1097">命令编码</a>、<a href="{{ qemu_source }}migration/migration.c#L3000-L3031">发送时机</a></p>
   <p>完成 RAM 后，<code>cpu_synchronize_all_states()</code>把 KVM 维护的寄存器状态同步进 QEMU 对象，再保存非迭代状态。CPU、设备及其他处理器按注册顺序写 FULL，不保证“全部 CPU 在前、全部设备在后”。标记 <code>early_setup</code>的状态还可以在初始化阶段提前保存。</p>
   <p><code>VMStateDescription</code>规定要保存的字段、类型、版本条件以及保存前和装载后回调。它与状态处理器和字段定义共同完成序列化：</p>
@@ -115,7 +115,7 @@ VMSTATE_UINTTL(env.eflags, X86CPU),</code></pre>
 </section>
 
 <section id="loading" class="mechanism-section">
-  <h2>接收解析与恢复执行</h2>
+  <h2>目的端解析与执行恢复</h2>
   <p><code>qemu_loadvm_state_main()</code>先取一个外层类型字节。START/FULL 读取名称和实例，找到目的端处理器并检查版本；PART/END 复用之前建立的 section ID 关联。然后进入 RAM、VMState 或旧式设备的专用装载函数。对象缺失或状态版本不受支持时，装载返回错误。</p>
   {{ diagram('migration-load-dispatch', '接收端的处理器分发与恢复边界', '普通预拷贝主路径：处理器按自己的格式消费载荷，返回后检查外层 footer；错误会中断装载。EOF 结束记录循环，后续仍需完成状态同步与运行条件检查。') }}
   <p>EOF 后可能跟随 <code>VMDESCRIPTION 0x06</code>＋JSON 字节长度（BE32）＋JSON，供调试工具分析状态字段；实际恢复使用前面已装载的二进制状态。普通预拷贝接收端按条件读完诊断描述，再完成装载收尾与 CPU 状态同步。<a href="{{ qemu_source }}migration/savevm.c#L2597-L2697">处理器匹配</a>、<a href="{{ qemu_source }}migration/savevm.c#L3033-L3133">装载收尾</a></p>

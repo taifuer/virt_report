@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>虚拟网卡收发流程 - virt-report</title>
+  <title>virtio-net 报文收发与完成通知 - virt-report</title>
   <meta name="description" content="沿同一报文串起发送、接收、队列通知与驱动回收，结合交互演示比较 QEMU、vhost-net、DPDK 与硬件 vDPA，并解释 NAPI 与缓冲区生命周期。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=5ca28448cc93">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=5ca28448cc93">
-<link rel="stylesheet" href="../assets/execution-demo.css?v=5ca28448cc93"><link rel="stylesheet" href="../assets/walkthrough.css?v=5ca28448cc93"><link rel="canonical" href="https://virt.taifua.com/mechanisms/network-io.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/network-io.html"><meta property="og:title" content="虚拟网卡收发流程 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="沿同一报文串起发送、接收、队列通知与驱动回收，结合交互演示比较 QEMU、vhost-net、DPDK 与硬件 vDPA，并解释 NAPI 与缓冲区生命周期。"></head>
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=5800eab9a371">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=5800eab9a371">
+<link rel="stylesheet" href="../assets/execution-demo.css?v=5800eab9a371"><link rel="stylesheet" href="../assets/walkthrough.css?v=5800eab9a371"><link rel="canonical" href="https://virt.taifua.com/mechanisms/network-io.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/network-io.html"><meta property="og:title" content="virtio-net 报文收发与完成通知 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="沿同一报文串起发送、接收、队列通知与驱动回收，结合交互演示比较 QEMU、vhost-net、DPDK 与硬件 vDPA，并解释 NAPI 与缓冲区生命周期。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -24,18 +24,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -43,14 +55,14 @@
   </div></header>
   <main id="main"><div class="wrap"><article class="mechanism-article">
   <header class="mechanism-header">
-    <div class="mechanism-breadcrumb"><a href="../mechanisms.html">原理</a><span aria-hidden="true">/</span><a href="../mechanisms.html#device-virtualization">设备与 I/O 虚拟化</a></div>
-    <h1>虚拟网卡收发流程</h1>
+    <div class="mechanism-breadcrumb"><a href="../mechanisms.html">原理</a><span aria-hidden="true">/</span><a href="../mechanisms.html#network-virtualization">网络虚拟化</a></div>
+    <h1>virtio-net 报文收发与完成通知</h1>
     <p class="mechanism-authorship">本文由 OpenAI Codex (GPT-6-Astra) 辅助编写。</p>
   </header>
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#history">从模拟网卡到共享队列</a></li></ol></li><li><a href="#interfaces">二、接口选择：e1000 寄存器与 virtio 队列</a><ol><li><a href="#interfaces-part-1">1. e1000：实现硬件定义的接口</a></li><li><a href="#interfaces-part-2">2. virtio-net：通用队列与网络设备格式</a></li></ol></li><li><a href="#virtqueue">三、发送与接收共用的队列约定</a><ol><li><a href="#virtqueue-private-state">1. 共享队列与两侧私有对象</a></li><li><a href="#virtqueue-part-2">2. 从描述符到后端访问</a></li></ol></li><li><a href="#flow">四、从驱动提交到后端发送</a><ol><li><a href="#flow-part-1">1. e1000 的发送路径</a></li><li><a href="#flow-part-2">2. virtio-net 的发送路径</a></li></ol></li><li><a href="#walkthrough">五、收发与后端处理演示</a></li><li><a href="#completion">六、缓冲区与完成语义</a></li><li><a href="#napi">七、NAPI 的中断与批量轮询切换</a></li><li><a href="#notification">八、通知边界：kick、完成记录与中断</a><ol><li><a href="#notification-part-1">发布队列与发送 kick</a></li></ol></li><li><a href="#races">九、通知恢复与接收缓冲区补充</a><ol><li><a href="#races-part-1">1. 队列刚空时，可能又来了新报文</a></li><li><a href="#races-part-2">2. 接收空间耗尽后的背压与补充</a></li></ol></li><li><a href="#implementation">十、源码路径：从网卡接口到 TAP</a><ol><li><a href="#tap-host-rx">1. TAP 文件描述符连接宿主网卡接收路径</a></li><li><a href="#implementation-part-2">2. 源码中的准备、完成与重新补充</a></li></ol></li><li><a href="#evolution">十一、网络后端的执行位置与成本</a></li><li><a href="#verification">十二、排查入口：沿收发方向逐段确认</a></li><li><a href="#summary">十三、总结</a></li><li><a href="#sources">十四、参考资料</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、序言</a><ol><li><a href="#history">从模拟网卡到共享队列</a></li></ol></li><li><a href="#interfaces">二、e1000 与 virtio 的设备接口</a><ol><li><a href="#interfaces-part-1">1. e1000：实现硬件定义的接口</a></li><li><a href="#interfaces-part-2">2. virtio-net：通用队列与网络设备格式</a></li></ol></li><li><a href="#virtqueue">三、收发队列的共同约定</a><ol><li><a href="#virtqueue-private-state">1. 共享队列与两侧私有对象</a></li><li><a href="#virtqueue-part-2">2. 从描述符到后端访问</a></li></ol></li><li><a href="#flow">四、报文提交与后端发送</a><ol><li><a href="#flow-part-1">1. e1000 的发送路径</a></li><li><a href="#flow-part-2">2. virtio-net 的发送路径</a></li></ol></li><li><a href="#walkthrough">五、收发与后端处理演示</a></li><li><a href="#completion">六、缓冲区与完成语义</a></li><li><a href="#napi">七、NAPI 的中断与批量轮询切换</a></li><li><a href="#notification">八、队列通知与完成中断</a><ol><li><a href="#notification-part-1">发布队列与发送 kick</a></li></ol></li><li><a href="#races">九、通知恢复与接收缓冲区补充</a><ol><li><a href="#races-part-1">1. 队列清空与报文到达的竞态</a></li><li><a href="#races-part-2">2. 接收空间耗尽后的背压与补充</a></li></ol></li><li><a href="#implementation">十、网卡接口与 TAP 的源码路径</a><ol><li><a href="#tap-host-rx">1. TAP 文件描述符连接宿主网卡接收路径</a></li><li><a href="#implementation-part-2">2. 源码中的准备、完成与重新补充</a></li></ol></li><li><a href="#evolution">十一、网络后端的执行位置与成本</a></li><li><a href="#verification">十二、报文收发的分段诊断</a></li><li><a href="#summary">十三、总结</a></li><li><a href="#sources">十四、参考资料</a></li></ol>
     </nav>
     <div class="mechanism-prose">
 <section id="preface" class="mechanism-section">
@@ -58,7 +70,7 @@
   <p>发送由客户机应用调用 <code>sendto()</code>，UDP/IP 协议栈封装网络帧，再由 virtio-net 驱动交给后端。接收由驱动预置可写 RX 缓冲区；外部报文到达后，经设备、驱动和协议栈进入已绑定的 socket，应用用 <code>recvfrom()</code> 取走数据或等待后续报文。</p>
   <p>QEMU、内核 vhost-net、DPDK vhost-user 与硬件 vDPA 使用相同的客户机设备接口，但数据处理位置和缓冲区交接方式不同。本页分别观察应用调用、Guest 队列、完成中断与宿主处理；每一层都有自己的完成条件。</p>
   <p>示例发送 ASCII 字符串 <code>virt-report-demo01</code>，共 18 B。加上 8 B UDP 头、20 B IPv4 头和 14 B Ethernet 头，得到 60 B 帧 P1；virtio-net 另外使用 12 B 网络头，设备 RX 的实际写入量为 72 B。接收应用提供 128 B 缓冲区，成功时 <code>recvfrom()</code> 返回 18。</p>
-  <p>队列按 8 个槽位展示，使用直接描述符。发送选取头部不能直接压入 skb 的分支，<code>desc[0] → desc[2]</code> 分别指向 12 B 网络头和 60 B 帧；接收采用 <code>add_recvbuf_small()</code>，<code>desc[2]</code> 提供 <code>12 + GOOD_PACKET_LEN = 1530 B</code> 可写空间。本次实际写入仍为 72 B。页片段还会分配 headroom 和 skb 元数据，分配大小不等于描述符向设备暴露的长度。</p>
+  <p>队列按 8 个槽位展示，使用直接描述符。发送选取头部不能直接压入 skb 的分支，<code>desc[0] → desc[2]</code> 分别指向 12 B 网络头和 60 B 帧；接收采用 <code>add_recvbuf_small()</code>，<code>desc[2]</code> 提供 <code>12 + GOOD_PACKET_LEN = 1530 B</code> 可写空间。本次实际写入仍为 72 B。页片段还会分配 headroom 和 skb 元数据，设备可写范围由描述符长度限定。</p>
   <p>演示采用 x86 + KVM、QEMU 10.2.0、Linux 6.18；DPDK 路径采用 24.11。设备为 modern virtio-net，使用 split ring 和一个队列对：队列 0 接收，队列 1 发送。路由、邻居、设备协商与内存映射已经就绪；使用普通 UDP 复制路径，关闭分段、校验和卸载、合并 RX 缓冲区、UDP cork 和零拷贝发送。报文不带 IP 选项或 VLAN，也无需分片。</p>
 <p class="mechanism-baselines">源码版本：QEMU 10.2.0、Linux 6.18、DPDK 24.11。</p><p class="mechanism-baselines">规范依据：VIRTIO 1.2 CS01。<a href="../versions.html#virtio-specifications">规范版本记录</a></p>  <p>先选择后端及 TX / RX，再沿一条成功路径观察处理者与字段变化。TX 从应用发送开始；RX 展示驱动预置空间、外部到包、socket 排队、应用随后读取。关键结构分别展示描述符表、内存缓冲区、available ring 和 used ring；点击描述符地址可对照相应缓冲区。填写环项与发布索引分成不同步骤，源码路径按执行上下文列出关键函数。</p>
   <h3 id="history">从模拟网卡到共享队列</h3>
@@ -66,7 +78,7 @@
 </section>
 
 <section id="interfaces" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">二、</span>接口选择：e1000 寄存器与 virtio 队列</h2>
+  <h2><span class="mechanism-heading-number">二、</span>e1000 与 virtio 的设备接口</h2>
   <p>网络发送包含三类交互：客户机在内存中准备报文和队列元数据，通过设备接口提交工作，再从完成记录中判断哪些缓冲区可以回收。报文内容、提交通知和完成通知承担不同职责，追踪时应分别观察。</p>
   <h3 id="interfaces-part-1"><span class="mechanism-heading-number">1. </span>e1000：实现硬件定义的接口</h3>
   <p>e1000 驱动在客户机内存中分配 TX 描述符环。描述符记录缓冲区地址、长度以及命令和状态位；<code>EOP</code>标记一个报文的结束，<code>RS</code>请求状态回写。设备寄存器 <code>TDBAL/TDBAH</code>保存环地址，<code>TDLEN</code>保存长度，<code>TDH</code>和 <code>TDT</code>表示消费位置与驱动提交的尾位置。</p>
@@ -90,7 +102,7 @@
 <span id="virtqueue-part-1" class="mechanism-topic-alias" aria-hidden="true"></span>
 <span id="ownership" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="virtqueue" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">三、</span>发送与接收共用的队列约定</h2>
+  <h2><span class="mechanism-heading-number">三、</span>收发队列的共同约定</h2>
   <p>split virtqueue 用描述符保存缓冲区地址与访问方向，available 发布链头，used 归还已处理的链。TX 提交已填好的设备可读数据；RX 预先提交设备可写空间。驱动和设备分别维护自己的消费进度，通过共享索引发布状态。</p>
   <h3 id="virtqueue-private-state"><span class="mechanism-heading-number">1. </span>共享队列与两侧私有对象</h3>
   <p>Guest 的 <code>struct vring_virtqueue</code> 与 QEMU 的 <code>VirtQueue</code> 位于各自的软件地址空间。驱动通过 <code>split.avail_idx_shadow</code> 累积提交位置，通过 <code>last_used_idx</code> 跟踪回收位置；QEMU 通过 <code>last_avail_idx</code> 跟踪消费位置。共享的 <code>avail.idx</code> 和 <code>used.idx</code> 发布进度，两侧私有索引分别记录自己已经处理到的位置。</p>
@@ -100,9 +112,9 @@
     <button type="button" data-mechanism-expand aria-label="放大查看共享队列与两侧管理对象" hidden>放大查看</button>
   </div>
   <div class="mechanism-diagram-scroll" role="region" aria-label="共享队列与两侧管理对象">
-    <img src="../assets/virtqueue-private-shared.svg?v=5ca28448cc93" width="699" height="708" alt="描述符、环槽和数据缓冲区位于 Guest RAM；Guest 驱动与后端各自维护私有索引和对象，不把对方的软件结构当作协议格式。" loading="lazy">
+    <img src="../assets/virtqueue-private-shared.svg?v=5800eab9a371" width="699" height="708" alt="描述符、环槽和数据缓冲区位于 Guest RAM；Guest 驱动与后端各自维护私有索引和对象，不把对方的软件结构当作协议格式。" loading="lazy">
   </div>
-  <figcaption>描述符、环槽和数据缓冲区位于 Guest RAM；Guest 驱动与后端各自维护私有索引和对象，不把对方的软件结构当作协议格式。 <a href="../assets/virtqueue-private-shared.svg?v=5ca28448cc93" target="_blank" rel="noopener">打开原图</a></figcaption>
+  <figcaption>描述符、环槽和数据缓冲区位于 Guest RAM；Guest 驱动与后端各自维护私有索引和对象，不把对方的软件结构当作协议格式。 <a href="../assets/virtqueue-private-shared.svg?v=5800eab9a371" target="_blank" rel="noopener">打开原图</a></figcaption>
   <details class="mechanism-diagram-source"><summary>Mermaid 源码</summary><pre><code>flowchart TB
   accTitle: Linux 与 QEMU 的私有队列对象及共享区域
   accDescr: Linux 的 vring_virtqueue 位于客户机 RAM，记录驱动私有状态。共享描述符表、可用环和已用环也位于客户机 RAM。QEMU 的 VirtQueue 位于宿主进程内存，保存共享区域地址及设备私有状态。驱动发布描述符和可用项，设备读取后发布已用项；双方各自保存消费索引。
@@ -127,7 +139,7 @@
 </section>
 
 <section id="flow" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">四、</span>从驱动提交到后端发送</h2>
+  <h2><span class="mechanism-heading-number">四、</span>报文提交与后端发送</h2>
   <p>先沿 QEMU + TAP 路径对照 e1000 和 virtio-net。两种网卡连接相同后端，驱动提交与设备消费使用各自的寄存器或队列约定。</p>
   <h3 id="flow-part-1"><span class="mechanism-heading-number">1. </span>e1000 的发送路径</h3>
   <ol>
@@ -207,18 +219,18 @@
         <div data-execution-structures class="execution-structures" hidden></div>
         <div data-execution-sequence hidden></div>
         <div data-execution-sources class="execution-source-path" hidden></div>
-        <p class="execution-key">实线：数据 · 虚线：通知 · 点线：控制切换 · 双色映射：地址转换。高亮表示本步操作后的状态，动画不表示真实耗时。</p>
+        <p class="execution-key">实线：数据 · 虚线：通知 · 点线：控制切换 · 双色映射：地址转换。高亮表示本步操作后的状态。</p>
       </div>
     </div>
     <details class="walkthrough-configuration"><summary>当前场景配置与源码版本</summary><ul data-execution-assumptions></ul><p class="mechanism-baselines">源码版本：QEMU 10.2.0、Linux 6.18、DPDK 24.11。</p><p class="mechanism-baselines">规范依据：VIRTIO 1.2 CS01。<a href="../versions.html#virtio-specifications">规范版本记录</a></p></details>
     <p class="sr-only" role="status" aria-live="polite" data-execution-status></p>
   </div>
   <div class="execution-fallback" data-execution-fallback>
-    <p>以下列出各场景的处理路径。启用 JavaScript 后可逐步观察结构与状态变化；演示顺序不表示独立执行上下文必须互相等待。</p>
+    <p>以下列出各场景的处理路径。启用 JavaScript 后可逐步观察结构与状态变化；不同执行上下文可并行推进。</p>
     <details open>
       <summary>QEMU + TAP · TX</summary>
       <p>18 B UDP 载荷形成 60 B 帧，提交宿主网络栈后归还 TX 链；完成通知表示缓冲区可回收，不是对端收包确认。</p>
-      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>QEMU 设备与 TAP FD 已连接。</li><li>Guest 回收与宿主后续转发可以并行；播放顺序展示一种可观察的执行顺序。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通 sendto(..., 18, 0, ...)，无 UDP_CORK、MSG_MORE 或 MSG_ZEROCOPY；路由、邻居及 socket 已就绪，发送预算与客户机 TX 队列均有空间，本次直接走到驱动。</li><li>virtqueue 发布后，Guest 返回与后端处理可并发。本次先展示 sendto 返回；后端也可能更早消费队列，TX used、线路发送与返回没有固定总顺序。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B，不等于页片段的实际分配大小。</li><li>通知路径启用 KVM ioeventfd；本例首次发布新链时后端请求 kick，未协商 VIRTIO_F_NOTIFICATION_DATA。notify 区写入队列编号，由 KVM 触发预先注册的 eventfd；发送载荷保存在 Guest RAM。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。Guest 开启 TX NAPI，TX 回调安排后续 NAPI 回收。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
+      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>QEMU 设备与 TAP FD 已连接。</li><li>Guest 回收与宿主后续转发可以并行；播放顺序展示一种可观察的执行顺序。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通 sendto(..., 18, 0, ...)，无 UDP_CORK、MSG_MORE 或 MSG_ZEROCOPY；路由、邻居及 socket 已就绪，发送预算与客户机 TX 队列均有空间，本次直接走到驱动。</li><li>virtqueue 发布后，Guest 返回与后端处理可并发。本次先展示 sendto 返回；后端也可能更早消费队列，TX used、线路发送与返回没有固定总顺序。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B。页片段还需容纳头部预留空间等数据。</li><li>通知路径启用 KVM ioeventfd；本例首次发布新链时后端请求 kick，未协商 VIRTIO_F_NOTIFICATION_DATA。notify 区写入队列编号，由 KVM 触发预先注册的 eventfd；发送载荷保存在 Guest RAM。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。Guest 开启 TX NAPI，TX 回调安排后续 NAPI 回收。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
       <ol><li><strong>初始状态</strong> · 队列与后端<p>应用持有 18 B 载荷，网络设备和队列已就绪，本次 sendto 尚未调用。 队列、socket 与用户缓冲区分别显示初始状态；没有处理者正在推进本次数据报。</p>
 VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>调用 sendto</strong> · Guest 用户态应用<p>应用用 U0 提交 18 B UDP 载荷，目标地址交给 socket 层。 __sys_sendto() 导入用户缓冲区并构造 msghdr，随后分派到 IPv4 UDP。系统调用改变客户机内的执行特权级；本步不要求退出到 QEMU 处理。</p>
 Linux · __sys_sendto()</li><li><strong>构造 UDP/IP 报文</strong> · Guest UDP/IP 协议栈<p>普通复制路径把 18 B 用户数据复制入 skb，并完成 UDP、IPv4 与链路层封装。 UDP 无 cork 路径通过 ip_make_skb() 构建 skb；ip_generic_getfrag() 执行用户数据复制。邻居已解析，本例在客户机发送路径形成 14 + 20 + 8 + 18 = 60 B 帧。U0 与 skb 数据是不同的存储对象。</p>
@@ -242,7 +254,7 @@ Linux · __free_old_xmit() · Linux · virtqueue_get_buf() · Linux · virtqueue
     <details>
       <summary>QEMU + TAP · RX</summary>
       <p>驱动预置 RX 空间，外部报文到达后进入 Guest socket；应用随后用 recvfrom 读取 18 B 载荷，收包不由 recvfrom 发起。</p>
-      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>QEMU 设备与 TAP FD 已连接。</li><li>用一条 1530 B 可写描述符链表示接收空间；实际驱动可把头与数据分散在多个描述符中。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通阻塞 recvfrom(..., 128, 0, ...)，无 MSG_PEEK、MSG_TRUNC；socket 已绑定，路由、校验与接收内存预算满足本次报文，应用缓冲区容量足够。</li><li>本例只收一帧，received 小于 NAPI budget；GRO_NORMAL 普通列表尚未达到提前刷新条件。驱动先 refill，随后在 NAPI 完成阶段将列表交给协议栈；补充空间无需等待 recvfrom 返回。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B，不等于页片段的实际分配大小。</li><li>通知路径启用 KVM ioeventfd；本例首次发布新链时后端请求 kick，未协商 VIRTIO_F_NOTIFICATION_DATA。notify 区写入队列编号，由 KVM 触发预先注册的 eventfd；发送载荷保存在 Guest RAM。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。RX 回调安排 NAPI；NAPI 获得调度后再消费完成项。</li><li>本例采用先到包、后调用 recvfrom 的顺序；socket 已绑定且接收预算充足。空队列上的阻塞等待不是收包前提。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
+      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>QEMU 设备与 TAP FD 已连接。</li><li>用一条 1530 B 可写描述符链表示接收空间；实际驱动可把头与数据分散在多个描述符中。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通阻塞 recvfrom(..., 128, 0, ...)，无 MSG_PEEK、MSG_TRUNC；socket 已绑定，路由、校验与接收内存预算满足本次报文，应用缓冲区容量足够。</li><li>本例只收一帧，received 小于 NAPI budget；GRO_NORMAL 普通列表尚未达到提前刷新条件。驱动先 refill，随后在 NAPI 完成阶段将列表交给协议栈；补充空间无需等待 recvfrom 返回。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B。页片段还需容纳头部预留空间等数据。</li><li>通知路径启用 KVM ioeventfd；本例首次发布新链时后端请求 kick，未协商 VIRTIO_F_NOTIFICATION_DATA。notify 区写入队列编号，由 KVM 触发预先注册的 eventfd；发送载荷保存在 Guest RAM。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。RX 回调安排 NAPI；NAPI 获得调度后再消费完成项。</li><li>本例采用先到包、后调用 recvfrom 的顺序；socket 已绑定且接收预算充足。空队列上的阻塞等待不是收包前提。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
       <ol><li><strong>初始状态</strong> · 队列与后端<p>socket 已绑定，应用尚未调用 recvfrom。驱动先准备空 RX 缓冲区，供随后到达的外部报文使用。 接收空间由驱动维护，不由某次 recvfrom 临时创建。本例展示先到包、后读取的一条正常路径。</p>
 VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>准备 RX 描述符</strong> · Guest virtio-net 驱动<p>desc[2] 指向一块 1530 B 设备可写空间。 固定 non-mergeable small-buffer 路径，长度为 12 B virtio 头 + GOOD_PACKET_LEN（1518 B）。页片段的分配容量还包括 headroom 和 skb 元数据，描述符长度记录可用的数据范围。此时尚未发布 available。</p>
 Linux · add_recvbuf_small() · Linux · virtqueue_add_inbuf_premapped() · Linux · virtqueue_add_split()</li><li><strong>填写 available 环项</strong> · Guest virtio-net 驱动<p>avail.ring[0] = 2，索引仍为 0。 环项保存描述符链头，不保存报文。尚未推进 avail.idx，设备不能仅因槽位已有数字就消费这条链。</p>
@@ -271,7 +283,7 @@ Linux · __sys_recvfrom() · Linux · udp_recvmsg() · Linux recv(2)：阻塞接
     <details>
       <summary>vhost-net + TAP · TX</summary>
       <p>18 B UDP 载荷形成 60 B 帧，提交宿主网络栈后归还 TX 链；完成通知表示缓冲区可回收，不是对端收包确认。</p>
-      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>QEMU 已向 vhost-net 配置内存、队列、kick/call 和 TAP 后端；使用普通复制路径。</li><li>Guest 回收与宿主后续转发可以并行；播放顺序展示一种可观察的执行顺序。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通 sendto(..., 18, 0, ...)，无 UDP_CORK、MSG_MORE 或 MSG_ZEROCOPY；路由、邻居及 socket 已就绪，发送预算与客户机 TX 队列均有空间，本次直接走到驱动。</li><li>virtqueue 发布后，Guest 返回与后端处理可并发。本次先展示 sendto 返回；后端也可能更早消费队列，TX used、线路发送与返回没有固定总顺序。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B，不等于页片段的实际分配大小。</li><li>通知路径启用 KVM ioeventfd；本例首次发布新链时后端请求 kick，未协商 VIRTIO_F_NOTIFICATION_DATA。notify 区写入队列编号，由 KVM 触发预先注册的 eventfd；发送载荷保存在 Guest RAM。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。Guest 开启 TX NAPI，TX 回调安排后续 NAPI 回收。</li><li>call eventfd 已绑定 KVM irqfd；本次 MSI 快速路由成功，不进入工作队列回退。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
+      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>QEMU 已向 vhost-net 配置内存、队列、kick/call 和 TAP 后端；使用普通复制路径。</li><li>Guest 回收与宿主后续转发可以并行；播放顺序展示一种可观察的执行顺序。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通 sendto(..., 18, 0, ...)，无 UDP_CORK、MSG_MORE 或 MSG_ZEROCOPY；路由、邻居及 socket 已就绪，发送预算与客户机 TX 队列均有空间，本次直接走到驱动。</li><li>virtqueue 发布后，Guest 返回与后端处理可并发。本次先展示 sendto 返回；后端也可能更早消费队列，TX used、线路发送与返回没有固定总顺序。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B。页片段还需容纳头部预留空间等数据。</li><li>通知路径启用 KVM ioeventfd；本例首次发布新链时后端请求 kick，未协商 VIRTIO_F_NOTIFICATION_DATA。notify 区写入队列编号，由 KVM 触发预先注册的 eventfd；发送载荷保存在 Guest RAM。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。Guest 开启 TX NAPI，TX 回调安排后续 NAPI 回收。</li><li>call eventfd 已绑定 KVM irqfd；本次 MSI 快速路由成功，不进入工作队列回退。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
       <ol><li><strong>初始状态</strong> · 队列与后端<p>应用持有 18 B 载荷，网络设备和队列已就绪，本次 sendto 尚未调用。 队列、socket 与用户缓冲区分别显示初始状态；没有处理者正在推进本次数据报。</p>
 VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>调用 sendto</strong> · Guest 用户态应用<p>应用用 U0 提交 18 B UDP 载荷，目标地址交给 socket 层。 __sys_sendto() 导入用户缓冲区并构造 msghdr，随后分派到 IPv4 UDP。系统调用改变客户机内的执行特权级；本步不要求退出到 QEMU 处理。</p>
 Linux · __sys_sendto()</li><li><strong>构造 UDP/IP 报文</strong> · Guest UDP/IP 协议栈<p>普通复制路径把 18 B 用户数据复制入 skb，并完成 UDP、IPv4 与链路层封装。 UDP 无 cork 路径通过 ip_make_skb() 构建 skb；ip_generic_getfrag() 执行用户数据复制。邻居已解析，本例在客户机发送路径形成 14 + 20 + 8 + 18 = 60 B 帧。U0 与 skb 数据是不同的存储对象。</p>
@@ -295,7 +307,7 @@ Linux · __free_old_xmit() · Linux · virtqueue_get_buf() · Linux · virtqueue
     <details>
       <summary>vhost-net + TAP · RX</summary>
       <p>驱动预置 RX 空间，外部报文到达后进入 Guest socket；应用随后用 recvfrom 读取 18 B 载荷，收包不由 recvfrom 发起。</p>
-      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>QEMU 已向 vhost-net 配置内存、队列、kick/call 和 TAP 后端；使用普通复制路径。</li><li>用一条 1530 B 可写描述符链表示接收空间；实际驱动可把头与数据分散在多个描述符中。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通阻塞 recvfrom(..., 128, 0, ...)，无 MSG_PEEK、MSG_TRUNC；socket 已绑定，路由、校验与接收内存预算满足本次报文，应用缓冲区容量足够。</li><li>本例只收一帧，received 小于 NAPI budget；GRO_NORMAL 普通列表尚未达到提前刷新条件。驱动先 refill，随后在 NAPI 完成阶段将列表交给协议栈；补充空间无需等待 recvfrom 返回。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B，不等于页片段的实际分配大小。</li><li>通知路径启用 KVM ioeventfd；本例首次发布新链时后端请求 kick，未协商 VIRTIO_F_NOTIFICATION_DATA。notify 区写入队列编号，由 KVM 触发预先注册的 eventfd；发送载荷保存在 Guest RAM。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。RX 回调安排 NAPI；NAPI 获得调度后再消费完成项。</li><li>call eventfd 已绑定 KVM irqfd；本次 MSI 快速路由成功，不进入工作队列回退。</li><li>本例采用先到包、后调用 recvfrom 的顺序；socket 已绑定且接收预算充足。空队列上的阻塞等待不是收包前提。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
+      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>QEMU 已向 vhost-net 配置内存、队列、kick/call 和 TAP 后端；使用普通复制路径。</li><li>用一条 1530 B 可写描述符链表示接收空间；实际驱动可把头与数据分散在多个描述符中。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通阻塞 recvfrom(..., 128, 0, ...)，无 MSG_PEEK、MSG_TRUNC；socket 已绑定，路由、校验与接收内存预算满足本次报文，应用缓冲区容量足够。</li><li>本例只收一帧，received 小于 NAPI budget；GRO_NORMAL 普通列表尚未达到提前刷新条件。驱动先 refill，随后在 NAPI 完成阶段将列表交给协议栈；补充空间无需等待 recvfrom 返回。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B。页片段还需容纳头部预留空间等数据。</li><li>通知路径启用 KVM ioeventfd；本例首次发布新链时后端请求 kick，未协商 VIRTIO_F_NOTIFICATION_DATA。notify 区写入队列编号，由 KVM 触发预先注册的 eventfd；发送载荷保存在 Guest RAM。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。RX 回调安排 NAPI；NAPI 获得调度后再消费完成项。</li><li>call eventfd 已绑定 KVM irqfd；本次 MSI 快速路由成功，不进入工作队列回退。</li><li>本例采用先到包、后调用 recvfrom 的顺序；socket 已绑定且接收预算充足。空队列上的阻塞等待不是收包前提。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
       <ol><li><strong>初始状态</strong> · 队列与后端<p>socket 已绑定，应用尚未调用 recvfrom。驱动先准备空 RX 缓冲区，供随后到达的外部报文使用。 接收空间由驱动维护，不由某次 recvfrom 临时创建。本例展示先到包、后读取的一条正常路径。</p>
 VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>准备 RX 描述符</strong> · Guest virtio-net 驱动<p>desc[2] 指向一块 1530 B 设备可写空间。 固定 non-mergeable small-buffer 路径，长度为 12 B virtio 头 + GOOD_PACKET_LEN（1518 B）。页片段的分配容量还包括 headroom 和 skb 元数据，描述符长度记录可用的数据范围。此时尚未发布 available。</p>
 Linux · add_recvbuf_small() · Linux · virtqueue_add_inbuf_premapped() · Linux · virtqueue_add_split()</li><li><strong>填写 available 环项</strong> · Guest virtio-net 驱动<p>avail.ring[0] = 2，索引仍为 0。 环项保存描述符链头，不保存报文。尚未推进 avail.idx，设备不能仅因槽位已有数字就消费这条链。</p>
@@ -324,7 +336,7 @@ Linux · __sys_recvfrom() · Linux · udp_recvmsg() · Linux recv(2)：阻塞接
     <details>
       <summary>DPDK vhost-user · TX</summary>
       <p>Guest 帧复制为独立的宿主 mbuf 后即可归还 TX 链；PMD 继续发送该副本。Guest 完成中断不是物理发送或远端收包确认。</p>
-      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>DPDK 24.11 同步复制路径；共享 RAM、virtqueue、PMD 队列已配置，vhost-user socket 仅承担控制面。</li><li>Guest 回收与宿主后续转发可以并行；播放顺序展示一种可观察的执行顺序。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通 sendto(..., 18, 0, ...)，无 UDP_CORK、MSG_MORE 或 MSG_ZEROCOPY；路由、邻居及 socket 已就绪，发送预算与客户机 TX 队列均有空间，本次直接走到驱动。</li><li>virtqueue 发布后，Guest 返回与后端处理可并发。本次先展示 sendto 返回；后端也可能更早消费队列，TX used、线路发送与返回没有固定总顺序。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B，不等于页片段的实际分配大小。</li><li>DPDK 数据线程持续轮询，本例已通过 split-ring 通知抑制规则请求 Guest 不发 kick；驱动仍执行通知条件检查。完成通知使用普通 callfd 路径，未使用 guest_notify offload。vhost-user socket 用于配置，稳态报文不经该 socket 发送。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。Guest 开启 TX NAPI，TX 回调安排后续 NAPI 回收。</li><li>call eventfd 已绑定 KVM irqfd；本次 MSI 快速路由成功，不进入工作队列回退。</li><li>选择 rte_vhost_dequeue_burst() 返回后再观察 Guest 接受中断的一种调度。实际目标 vCPU 也可能更早响应已经挂起的中断；演示中的分支内部保持各自依赖。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
+      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>DPDK 24.11 同步复制路径；共享 RAM、virtqueue、PMD 队列已配置，vhost-user socket 仅承担控制面。</li><li>Guest 回收与宿主后续转发可以并行；播放顺序展示一种可观察的执行顺序。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通 sendto(..., 18, 0, ...)，无 UDP_CORK、MSG_MORE 或 MSG_ZEROCOPY；路由、邻居及 socket 已就绪，发送预算与客户机 TX 队列均有空间，本次直接走到驱动。</li><li>virtqueue 发布后，Guest 返回与后端处理可并发。本次先展示 sendto 返回；后端也可能更早消费队列，TX used、线路发送与返回没有固定总顺序。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B。页片段还需容纳头部预留空间等数据。</li><li>DPDK 数据线程持续轮询，本例已通过 split-ring 通知抑制规则请求 Guest 不发 kick；驱动仍执行通知条件检查。完成通知使用普通 callfd 路径，未使用 guest_notify offload。vhost-user socket 用于配置，稳态报文不经该 socket 发送。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。Guest 开启 TX NAPI，TX 回调安排后续 NAPI 回收。</li><li>call eventfd 已绑定 KVM irqfd；本次 MSI 快速路由成功，不进入工作队列回退。</li><li>选择 rte_vhost_dequeue_burst() 返回后再观察 Guest 接受中断的一种调度。实际目标 vCPU 也可能更早响应已经挂起的中断；演示中的分支内部保持各自依赖。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
       <ol><li><strong>初始状态</strong> · 队列与后端<p>应用持有 18 B 载荷，网络设备和队列已就绪，本次 sendto 尚未调用。 队列、socket 与用户缓冲区分别显示初始状态；没有处理者正在推进本次数据报。</p>
 VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>调用 sendto</strong> · Guest 用户态应用<p>应用用 U0 提交 18 B UDP 载荷，目标地址交给 socket 层。 __sys_sendto() 导入用户缓冲区并构造 msghdr，随后分派到 IPv4 UDP。系统调用改变客户机内的执行特权级；本步不要求退出到 QEMU 处理。</p>
 Linux · __sys_sendto()</li><li><strong>构造 UDP/IP 报文</strong> · Guest UDP/IP 协议栈<p>普通复制路径把 18 B 用户数据复制入 skb，并完成 UDP、IPv4 与链路层封装。 UDP 无 cork 路径通过 ip_make_skb() 构建 skb；ip_generic_getfrag() 执行用户数据复制。邻居已解析，本例在客户机发送路径形成 14 + 20 + 8 + 18 = 60 B 帧。U0 与 skb 数据是不同的存储对象。</p>
@@ -340,7 +352,7 @@ DPDK · virtio_dev_tx_split() · DPDK · desc_to_mbuf()</li><li><strong>填写 u
 DPDK · do_flush_shadow_used_ring_split()</li><li><strong>发布 TX 完成</strong> · DPDK 数据线程<p>先完成数据与 used 环项写入，再发布 used.idx = 1；驱动现在可以消费。 used = {id: 0, len: 0} 表示设备已经结束对本链的使用。驱动观察到完成后可以回收原缓冲区。对端是否收到 P1，要看接收端记录或应答。 TX used 表示设备不再使用这份 Guest 缓冲区；驱动还需回收资源，不是物理网卡或远端的发送确认。</p>
 DPDK · flush_shadow_used_ring_split()</li><li><strong>发起本次完成中断</strong> · DPDK 数据线程<p>DPDK vhost 库检查队列通知条件，向 callfd 写入 eventfd 事件，交给 KVM irqfd。 DPDK 轮询的是 Guest 提交队列；Guest 本例仍依靠完成中断安排回收。callfd 由 vhost-user 控制面事先传递，本次通知不通过控制 socket 传送报文。 这是本次 used 完成的提示；随后 KVM 注入与 Guest 处理的是同一次中断，不是再次通知。</p>
 DPDK · virtio_dev_tx_split() · QEMU 10.2：vhost-user 控制协议职责 · Linux · irqfd_wakeup()</li><li><strong>本次中断等待 vCPU 接受</strong> · KVM · MSI 路由与 vLAPIC<p>KVM 按 MSI 地址与数据选中目标 vCPU，在其虚拟 LAPIC 中记录向量 0x51。 本例 irqfd 快速路由在 eventfd 写调用内记录 IRR，随后 vhost 接口返回。目标 vCPU 尚未接受这次中断；下一步跟踪宿主调用者，随后继续观察同一次中断。</p>
-Linux · kvm_arch_set_irq_inatomic() · Linux · vmx_deliver_interrupt()</li><li><strong>提交 PMD</strong> · DPDK 应用<p>dequeue 返回后，应用调用 rte_eth_tx_burst()；本例返回 1，PMD 接受 M。 Guest TX 链已归还，M 是独立副本；PMD 接受不等于网卡发完。此处不再发起 Guest 完成通知，vCPU 可在此前或此后处理已挂起的那次中断。本例只选择先提交 PMD 的一种执行交错，不表示 Guest 必须等待 PMD。</p>
+Linux · kvm_arch_set_irq_inatomic() · Linux · vmx_deliver_interrupt()</li><li><strong>提交 PMD</strong> · DPDK 应用<p>dequeue 返回后，应用调用 rte_eth_tx_burst()；本例返回 1，PMD 接受 M。 Guest TX 链已归还，M 是独立副本；PMD 接收请求后，网卡异步发送。此处不再发起 Guest 完成通知，vCPU 可在此前或此后处理已挂起的那次中断。本例只选择先提交 PMD 的一种执行交错，不表示 Guest 必须等待 PMD。</p>
 DPDK 24.11：ethdev TX 接受数量与 mbuf 生命周期</li><li><strong>准备注入同一次中断</strong> · KVM · 目标 vCPU 线程<p>目标 vCPU 线程检查中断接受条件，应答 LAPIC 请求，并准备下一次 VM-entry 的中断注入字段。 本例 IF、优先级和中断阴影检查均通过。vmx_inject_irq() 填写 VMCS；设置注入字段还没有执行 Guest 指令。若当前不可接受，KVM 保留待处理状态，等待合适窗口。</p>
 Linux · vmx_interrupt_allowed() · Linux · kvm_apic_ack_interrupt() · Linux · vmx_inject_irq()</li><li><strong>Guest 接受本次完成中断</strong> · Guest 内核 · IRQ 与 virtio 回调<p>VM-entry 成功后，CPU 按 Guest IDT 转入中断入口；virtio 队列回调安排 NAPI。 本例开启 TX NAPI，skb_xmit_done() 安排发送完成清理。中断入口的 APIC 应答只更新中断服务状态；NAPI 随后依据 used.idx 回收队列，两个进度各自维护。</p>
 Linux · vmx_inject_irq() · Linux · handle_edge_irq() · Linux · vring_interrupt()</li><li><strong>回收 TX 链</strong> · Guest virtio-net 驱动<p>驱动依据 used.idx 取得链头 0，回收描述符并释放发送 skb 的设备引用。 回收位置推进到 1，缓冲区可复用；槽位旧值可保留。应用 U0 在 sendto 返回时已独立可用；socket 计账可能在 skb_orphan() 时提前解除，与 TX used 无固定对应关系。</p>
@@ -350,7 +362,7 @@ DPDK 24.11：ethdev TX 接受数量与 mbuf 生命周期</li></ol>
     <details>
       <summary>DPDK vhost-user · RX</summary>
       <p>驱动预置 RX 空间，外部报文到达后进入 Guest socket；应用随后用 recvfrom 读取 18 B 载荷，收包不由 recvfrom 发起。</p>
-      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>DPDK 24.11 同步复制路径；共享 RAM、virtqueue、PMD 队列已配置，vhost-user socket 仅承担控制面。</li><li>用一条 1530 B 可写描述符链表示接收空间；实际驱动可把头与数据分散在多个描述符中。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通阻塞 recvfrom(..., 128, 0, ...)，无 MSG_PEEK、MSG_TRUNC；socket 已绑定，路由、校验与接收内存预算满足本次报文，应用缓冲区容量足够。</li><li>本例只收一帧，received 小于 NAPI budget；GRO_NORMAL 普通列表尚未达到提前刷新条件。驱动先 refill，随后在 NAPI 完成阶段将列表交给协议栈；补充空间无需等待 recvfrom 返回。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B，不等于页片段的实际分配大小。</li><li>DPDK 数据线程持续轮询，本例已通过 split-ring 通知抑制规则请求 Guest 不发 kick；驱动仍执行通知条件检查。完成通知使用普通 callfd 路径，未使用 guest_notify offload。vhost-user socket 用于配置，稳态报文不经该 socket 发送。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。RX 回调安排 NAPI；NAPI 获得调度后再消费完成项。</li><li>call eventfd 已绑定 KVM irqfd；本次 MSI 快速路由成功，不进入工作队列回退。</li><li>选择 rte_vhost_enqueue_burst() 返回后再观察 Guest 接受中断的一种调度。实际目标 vCPU 也可能更早响应已经挂起的中断；演示中的分支内部保持各自依赖。</li><li>本例采用先到包、后调用 recvfrom 的顺序；socket 已绑定且接收预算充足。空队列上的阻塞等待不是收包前提。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
+      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>DPDK 24.11 同步复制路径；共享 RAM、virtqueue、PMD 队列已配置，vhost-user socket 仅承担控制面。</li><li>用一条 1530 B 可写描述符链表示接收空间；实际驱动可把头与数据分散在多个描述符中。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通阻塞 recvfrom(..., 128, 0, ...)，无 MSG_PEEK、MSG_TRUNC；socket 已绑定，路由、校验与接收内存预算满足本次报文，应用缓冲区容量足够。</li><li>本例只收一帧，received 小于 NAPI budget；GRO_NORMAL 普通列表尚未达到提前刷新条件。驱动先 refill，随后在 NAPI 完成阶段将列表交给协议栈；补充空间无需等待 recvfrom 返回。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B。页片段还需容纳头部预留空间等数据。</li><li>DPDK 数据线程持续轮询，本例已通过 split-ring 通知抑制规则请求 Guest 不发 kick；驱动仍执行通知条件检查。完成通知使用普通 callfd 路径，未使用 guest_notify offload。vhost-user socket 用于配置，稳态报文不经该 socket 发送。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。RX 回调安排 NAPI；NAPI 获得调度后再消费完成项。</li><li>call eventfd 已绑定 KVM irqfd；本次 MSI 快速路由成功，不进入工作队列回退。</li><li>选择 rte_vhost_enqueue_burst() 返回后再观察 Guest 接受中断的一种调度。实际目标 vCPU 也可能更早响应已经挂起的中断；演示中的分支内部保持各自依赖。</li><li>本例采用先到包、后调用 recvfrom 的顺序；socket 已绑定且接收预算充足。空队列上的阻塞等待不是收包前提。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
       <ol><li><strong>初始状态</strong> · 队列与后端<p>socket 已绑定，应用尚未调用 recvfrom。驱动先准备空 RX 缓冲区，供随后到达的外部报文使用。 接收空间由驱动维护，不由某次 recvfrom 临时创建。本例展示先到包、后读取的一条正常路径。</p>
 VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>准备 RX 描述符</strong> · Guest virtio-net 驱动<p>desc[2] 指向一块 1530 B 设备可写空间。 固定 non-mergeable small-buffer 路径，长度为 12 B virtio 头 + GOOD_PACKET_LEN（1518 B）。页片段的分配容量还包括 headroom 和 skb 元数据，描述符长度记录可用的数据范围。此时尚未发布 available。</p>
 Linux · add_recvbuf_small() · Linux · virtqueue_add_inbuf_premapped() · Linux · virtqueue_add_split()</li><li><strong>填写 available 环项</strong> · Guest virtio-net 驱动<p>avail.ring[0] = 2，索引仍为 0。 环项保存描述符链头，不保存报文。尚未推进 avail.idx，设备不能仅因槽位已有数字就消费这条链。</p>
@@ -380,7 +392,7 @@ Linux · __sys_recvfrom() · Linux · udp_recvmsg() · Linux recv(2)：阻塞接
     <details>
       <summary>硬件 vhost-vDPA · TX</summary>
       <p>硬件直接读取 Guest TX 缓冲区，结束使用后发布 used；Guest 可回收发送资源；远端接收要看协议或应用应答。</p>
-      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>硬件 vhost-vDPA direct 模式，不启用 SVQ；DMA 映射和队列已经建立，无客户机 vIOMMU。</li><li>Guest 回收与宿主后续转发可以并行；播放顺序展示一种可观察的执行顺序。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通 sendto(..., 18, 0, ...)，无 UDP_CORK、MSG_MORE 或 MSG_ZEROCOPY；路由、邻居及 socket 已就绪，发送预算与客户机 TX 队列均有空间，本次直接走到驱动。</li><li>virtqueue 发布后，Guest 返回与后端处理可并发。本次先展示 sendto 返回；后端也可能更早消费队列，TX used、线路发送与返回没有固定总顺序。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B，不等于页片段的实际分配大小。</li><li>本例设备支持 host-notifier mmap，QEMU 已把硬件门铃页映射到 Guest notify 区；未协商 VIRTIO_F_NOTIFICATION_DATA，发布时需要 kick。direct 数据面本身不保证门铃可直接映射。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。Guest 开启 TX NAPI，TX 回调安排后续 NAPI 回收。</li><li>call eventfd 已绑定 KVM irqfd；本次 MSI 快速路由成功，不进入工作队列回退。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
+      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>硬件 vhost-vDPA direct 模式，不启用 SVQ；DMA 映射和队列已经建立，无客户机 vIOMMU。</li><li>Guest 回收与宿主后续转发可以并行；播放顺序展示一种可观察的执行顺序。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通 sendto(..., 18, 0, ...)，无 UDP_CORK、MSG_MORE 或 MSG_ZEROCOPY；路由、邻居及 socket 已就绪，发送预算与客户机 TX 队列均有空间，本次直接走到驱动。</li><li>virtqueue 发布后，Guest 返回与后端处理可并发。本次先展示 sendto 返回；后端也可能更早消费队列，TX used、线路发送与返回没有固定总顺序。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B。页片段还需容纳头部预留空间等数据。</li><li>本例设备支持 host-notifier mmap，QEMU 已把硬件门铃页映射到 Guest notify 区；未协商 VIRTIO_F_NOTIFICATION_DATA，发布时需要 kick。direct 数据面本身不保证门铃可直接映射。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。Guest 开启 TX NAPI，TX 回调安排后续 NAPI 回收。</li><li>call eventfd 已绑定 KVM irqfd；本次 MSI 快速路由成功，不进入工作队列回退。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
       <ol><li><strong>初始状态</strong> · 队列与后端<p>应用持有 18 B 载荷，网络设备和队列已就绪，本次 sendto 尚未调用。 队列、socket 与用户缓冲区分别显示初始状态；没有处理者正在推进本次数据报。</p>
 VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>调用 sendto</strong> · Guest 用户态应用<p>应用用 U0 提交 18 B UDP 载荷，目标地址交给 socket 层。 __sys_sendto() 导入用户缓冲区并构造 msghdr，随后分派到 IPv4 UDP。系统调用改变客户机内的执行特权级；本步不要求退出到 QEMU 处理。</p>
 Linux · __sys_sendto()</li><li><strong>构造 UDP/IP 报文</strong> · Guest UDP/IP 协议栈<p>普通复制路径把 18 B 用户数据复制入 skb，并完成 UDP、IPv4 与链路层封装。 UDP 无 cork 路径通过 ip_make_skb() 构建 skb；ip_generic_getfrag() 执行用户数据复制。邻居已解析，本例在客户机发送路径形成 14 + 20 + 8 + 18 = 60 B 帧。U0 与 skb 数据是不同的存储对象。</p>
@@ -394,7 +406,7 @@ Linux · udp_sendmsg() · Linux · xmit_skb() · Linux send(2)：成功返回不
 VIRTIO 1.2：split virtqueue（§2.7） · VIRTIO 1.2：网络设备与收发队列（§5.1） · QEMU · vhost_vdpa_dma_map()</li><li><strong>硬件处理 TX</strong> · vDPA 硬件设备<p>设备通过 DMA 访问头和 P1，由硬件发送数据面处理这条请求。 DMA 访问受已建立的映射和权限约束。内部缓存、流水线和发送策略由设备实现决定；只有结束对该 Guest 链及缓冲区的使用，才满足发布 used 的条件。</p>
 VIRTIO 1.2：split virtqueue（§2.7） · VIRTIO 1.2：网络设备与收发队列（§5.1）</li><li><strong>填写 used 完成项</strong> · vDPA 硬件设备<p>设备已结束对 Guest 链和缓冲区的使用，填写 used.ring[0] = { id: 0, len: 0 }。 只有满足缓冲区归还条件，设备才会填写完成项并随后发布 used.idx。此后驱动可以回收该缓冲区；内部发送流水线何时完成由设备决定。</p>
 VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>发布 TX 完成</strong> · vDPA 硬件设备<p>先完成数据与 used 环项写入，再发布 used.idx = 1；驱动现在可以消费。 used = {id: 0, len: 0} 表示设备已经结束对本链的使用。驱动观察到完成后可以回收原缓冲区。对端是否收到 P1，要看接收端记录或应答。 TX used 表示设备不再使用这份 Guest 缓冲区；驱动还需回收资源，不是物理网卡或远端的发送确认。</p>
-VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>发起本次完成中断</strong> · vDPA 硬件设备<p>vDPA 硬件发布完成后产生设备中断，宿主 vDPA 回调触发 call eventfd，再进入 KVM irqfd。 本例选择宿主回调与 irqfd 的软件递送路径；硬件直接处理 virtqueue 不等于中断也直投 Guest。厂商中断寄存器与固件内部实现不在图中展开。 这是本次 used 完成的提示；随后 KVM 注入与 Guest 处理的是同一次中断，不是再次通知。</p>
+VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>发起本次完成中断</strong> · vDPA 硬件设备<p>vDPA 硬件发布完成后产生设备中断，宿主 vDPA 回调触发 call eventfd，再进入 KVM irqfd。 本例由硬件处理 virtqueue，完成中断经宿主回调和 irqfd 递送给客户机。 这是本次 used 完成的提示；随后 KVM 注入与 Guest 处理的是同一次中断，不是再次通知。</p>
 VIRTIO 1.2：split virtqueue（§2.7） · QEMU · vhost_virtqueue_start() · Linux · irqfd_wakeup()</li><li><strong>本次中断等待 vCPU 接受</strong> · KVM · MSI 路由与 vLAPIC<p>KVM 按 MSI 地址与数据选中目标 vCPU，在其虚拟 LAPIC 中记录向量 0x51。 IRR 记录待处理状态，并请求目标 vCPU 处理事件；必要时唤醒或踢出正在运行的 vCPU。此时尚未跳转到 Guest 中断入口。</p>
 Linux · kvm_arch_set_irq_inatomic() · Linux · vmx_deliver_interrupt()</li><li><strong>准备注入同一次中断</strong> · KVM · 目标 vCPU 线程<p>目标 vCPU 线程检查中断接受条件，应答 LAPIC 请求，并准备下一次 VM-entry 的中断注入字段。 本例 IF、优先级和中断阴影检查均通过。vmx_inject_irq() 填写 VMCS；设置注入字段还没有执行 Guest 指令。若当前不可接受，KVM 保留待处理状态，等待合适窗口。</p>
 Linux · vmx_interrupt_allowed() · Linux · kvm_apic_ack_interrupt() · Linux · vmx_inject_irq()</li><li><strong>Guest 接受本次完成中断</strong> · Guest 内核 · IRQ 与 virtio 回调<p>VM-entry 成功后，CPU 按 Guest IDT 转入中断入口；virtio 队列回调安排 NAPI。 本例开启 TX NAPI，skb_xmit_done() 安排发送完成清理。中断入口的 APIC 应答只更新中断服务状态；NAPI 随后依据 used.idx 回收队列，两个进度各自维护。</p>
@@ -404,7 +416,7 @@ Linux · __free_old_xmit() · Linux · virtqueue_get_buf() · Linux · virtqueue
     <details>
       <summary>硬件 vhost-vDPA · RX</summary>
       <p>驱动预置 RX 空间，外部报文到达后进入 Guest socket；应用随后用 recvfrom 读取 18 B 载荷，收包不由 recvfrom 发起。</p>
-      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>硬件 vhost-vDPA direct 模式，不启用 SVQ；DMA 映射和队列已经建立，无客户机 vIOMMU。</li><li>用一条 1530 B 可写描述符链表示接收空间；实际驱动可把头与数据分散在多个描述符中。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通阻塞 recvfrom(..., 128, 0, ...)，无 MSG_PEEK、MSG_TRUNC；socket 已绑定，路由、校验与接收内存预算满足本次报文，应用缓冲区容量足够。</li><li>本例只收一帧，received 小于 NAPI budget；GRO_NORMAL 普通列表尚未达到提前刷新条件。驱动先 refill，随后在 NAPI 完成阶段将列表交给协议栈；补充空间无需等待 recvfrom 返回。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B，不等于页片段的实际分配大小。</li><li>本例设备支持 host-notifier mmap，QEMU 已把硬件门铃页映射到 Guest notify 区；未协商 VIRTIO_F_NOTIFICATION_DATA，发布时需要 kick。direct 数据面本身不保证门铃可直接映射。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。RX 回调安排 NAPI；NAPI 获得调度后再消费完成项。</li><li>call eventfd 已绑定 KVM irqfd；本次 MSI 快速路由成功，不进入工作队列回退。</li><li>本例采用先到包、后调用 recvfrom 的顺序；socket 已绑定且接收预算充足。空队列上的阻塞等待不是收包前提。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
+      <ul><li>x86 + KVM；QEMU 10.2.0 / Linux 6.18；modern virtio-net、split ring、单队列对。</li><li>P1 为 60 B 以太网帧（不含 FCS），virtio-net 基础头为 12 B；不启用分段、校验和卸载、合并 RX 缓冲区或间接描述符。</li><li>硬件 vhost-vDPA direct 模式，不启用 SVQ；DMA 映射和队列已经建立，无客户机 vIOMMU。</li><li>用一条 1530 B 可写描述符链表示接收空间；实际驱动可把头与数据分散在多个描述符中。</li><li>UDP/IPv4 小数据报：用户载荷 virt-report-demo01 为 18 B；8 B UDP + 20 B IPv4 + 14 B Ethernet，共 60 B 帧；virtio-net 另加 12 B 头。无 IP 选项、VLAN 或分片。</li><li>普通阻塞 recvfrom(..., 128, 0, ...)，无 MSG_PEEK、MSG_TRUNC；socket 已绑定，路由、校验与接收内存预算满足本次报文，应用缓冲区容量足够。</li><li>本例只收一帧，received 小于 NAPI budget；GRO_NORMAL 普通列表尚未达到提前刷新条件。驱动先 refill，随后在 NAPI 完成阶段将列表交给协议栈；补充空间无需等待 recvfrom 返回。</li><li>队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false 且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，设备可写长度 12 + GOOD_PACKET_LEN = 1530 B。页片段还需容纳头部预留空间等数据。</li><li>本例设备支持 host-notifier mmap，QEMU 已把硬件门铃页映射到 Guest notify 区；未协商 VIRTIO_F_NOTIFICATION_DATA，发布时需要 kick。direct 数据面本身不保证门铃可直接映射。</li><li>完成中断固定为 MSI-X，表项未屏蔽，队列允许本次通知；未协商 EVENT_IDX。使用 KVM 内核 LAPIC 与 VMX 软件注入，未启用 APICv / posted interrupt；目标 vCPU 的 IF=1、无中断阴影且优先级允许接受向量 0x51。RX 回调安排 NAPI；NAPI 获得调度后再消费完成项。</li><li>call eventfd 已绑定 KVM irqfd；本次 MSI 快速路由成功，不进入工作队列回退。</li><li>本例采用先到包、后调用 recvfrom 的顺序；socket 已绑定且接收预算充足。空队列上的阻塞等待不是收包前提。</li><li>本例展示一次队列完成提示从发起到 Guest 接受的过程，不把 eventfd、vLAPIC 待处理与注入计为多次通知。实际中断可以合并或抑制，驱动也可轮询完成记录；一份报文不保证对应一次中断。</li></ul>
       <ol><li><strong>初始状态</strong> · 队列与后端<p>socket 已绑定，应用尚未调用 recvfrom。驱动先准备空 RX 缓冲区，供随后到达的外部报文使用。 接收空间由驱动维护，不由某次 recvfrom 临时创建。本例展示先到包、后读取的一条正常路径。</p>
 VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>准备 RX 描述符</strong> · Guest virtio-net 驱动<p>desc[2] 指向一块 1530 B 设备可写空间。 固定 non-mergeable small-buffer 路径，长度为 12 B virtio 头 + GOOD_PACKET_LEN（1518 B）。页片段的分配容量还包括 headroom 和 skb 元数据，描述符长度记录可用的数据范围。此时尚未发布 available。</p>
 Linux · add_recvbuf_small() · Linux · virtqueue_add_inbuf_premapped() · Linux · virtqueue_add_split()</li><li><strong>填写 available 环项</strong> · Guest virtio-net 驱动<p>avail.ring[0] = 2，索引仍为 0。 环项保存描述符链头，不保存报文。尚未推进 avail.idx，设备不能仅因槽位已有数字就消费这条链。</p>
@@ -415,7 +427,7 @@ VIRTIO 1.2：网络设备与收发队列（§5.1）</li><li><strong>取得可写
 VIRTIO 1.2：split virtqueue（§2.7） · VIRTIO 1.2：网络设备与收发队列（§5.1）</li><li><strong>DMA 写入报文</strong> · vDPA 硬件设备<p>向 Guest 缓冲区写入 12 B 网络头和 P1 的 60 B 帧内容。 硬件按协议完成 DMA 写入，随后才能发布完成进度。设备内部包缓存的组织不影响 Guest 可见的队列约定。</p>
 VIRTIO 1.2：split virtqueue（§2.7） · VIRTIO 1.2：网络设备与收发队列（§5.1）</li><li><strong>填写 used 完成项</strong> · vDPA 硬件设备<p>used.ring[0] = { id: 2, len: 72 }；used.idx 仍为 0。 设备已写好完成项，但尚未发布新索引。驱动仍必须按 used.idx 判断哪些记录可消费，RX 的 len=72 是实际写入量，不是 1530 B 空间容量。</p>
 VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>发布 RX 完成</strong> · vDPA 硬件设备<p>先完成数据与 used 环项写入，再发布 used.idx = 1；驱动现在可以消费。 完成记录包含本次实际写入量 72 B，容量仍是 1530 B。数据写入必须先于完成进度对驱动可见，驱动据此判断缓冲区可读。 RX used 表示数据已放入 Guest 接收空间；NAPI、协议栈与应用读取尚未完成。</p>
-VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>发起本次完成中断</strong> · vDPA 硬件设备<p>vDPA 硬件发布完成后产生设备中断，宿主 vDPA 回调触发 call eventfd，再进入 KVM irqfd。 本例选择宿主回调与 irqfd 的软件递送路径；硬件直接处理 virtqueue 不等于中断也直投 Guest。厂商中断寄存器与固件内部实现不在图中展开。 这是本次 used 完成的提示；随后 KVM 注入与 Guest 处理的是同一次中断，不是再次通知。</p>
+VIRTIO 1.2：split virtqueue（§2.7）</li><li><strong>发起本次完成中断</strong> · vDPA 硬件设备<p>vDPA 硬件发布完成后产生设备中断，宿主 vDPA 回调触发 call eventfd，再进入 KVM irqfd。 本例由硬件处理 virtqueue，完成中断经宿主回调和 irqfd 递送给客户机。 这是本次 used 完成的提示；随后 KVM 注入与 Guest 处理的是同一次中断，不是再次通知。</p>
 VIRTIO 1.2：split virtqueue（§2.7） · QEMU · vhost_virtqueue_start() · Linux · irqfd_wakeup()</li><li><strong>本次中断等待 vCPU 接受</strong> · KVM · MSI 路由与 vLAPIC<p>KVM 按 MSI 地址与数据选中目标 vCPU，在其虚拟 LAPIC 中记录向量 0x51。 IRR 记录待处理状态，并请求目标 vCPU 处理事件；必要时唤醒或踢出正在运行的 vCPU。此时尚未跳转到 Guest 中断入口。</p>
 Linux · kvm_arch_set_irq_inatomic() · Linux · vmx_deliver_interrupt()</li><li><strong>准备注入同一次中断</strong> · KVM · 目标 vCPU 线程<p>目标 vCPU 线程检查中断接受条件，应答 LAPIC 请求，并准备下一次 VM-entry 的中断注入字段。 本例 IF、优先级和中断阴影检查均通过。vmx_inject_irq() 填写 VMCS；设置注入字段还没有执行 Guest 指令。若当前不可接受，KVM 保留待处理状态，等待合适窗口。</p>
 Linux · vmx_interrupt_allowed() · Linux · kvm_apic_ack_interrupt() · Linux · vmx_inject_irq()</li><li><strong>Guest 接受本次完成中断</strong> · Guest 内核 · IRQ 与 virtio 回调<p>VM-entry 成功后，CPU 按 Guest IDT 转入中断入口；virtio 队列回调安排 NAPI。 vring_interrupt() 调用 skb_recv_done()，安排 RX NAPI。中断入口的 APIC 应答只更新中断服务状态；NAPI 随后依据 used.idx 回收队列，两个进度各自维护。</p>
@@ -460,14 +472,14 @@ Linux · __sys_recvfrom() · Linux · udp_recvmsg() · Linux recv(2)：阻塞接
 <section id="napi" class="mechanism-section">
   <h2><span class="mechanism-heading-number">七、</span>NAPI 的中断与批量轮询切换</h2>
   <p>如果每个报文都引发一次中断，流量增大后，CPU 会频繁进入通知处理路径，却没有足够时间真正处理报文。NAPI 用一次调度承接一批完成：回调安排 poll 并抑制重复通知，poll 逐步取走 used 中已经完成的接收缓冲区。常规处理发生在客户机网络软中断上下文，也存在 threaded NAPI 和 busy polling 等模式。</p>
-  <p>设一轮 poll 的预算为 4，这是便于观察的教学值。如果 used 中已有 7 帧，第一轮取 4 帧并返回预算值，NAPI 继续保持待处理状态；下一轮取剩余 3 帧，观察到队列已空后才尝试完成本轮调度。预算限制一次轮询的接收工作量，防止一个繁忙队列长期占用执行机会；它不等于硬件队列大小，也不保证每帧各占一个描述符。</p>
+  <p>设一轮 poll 的预算为 4，这是便于观察的教学值。如果 used 中已有 7 帧，第一轮取 4 帧并返回预算值，NAPI 继续保持待处理状态；下一轮取剩余 3 帧，观察到队列已空后才尝试完成本轮调度。预算限制一次轮询的接收工作量，防止一个繁忙队列长期占用执行机会；队列深度限制可用描述符数量，一帧可以跨多个描述符。</p>
   <p>恰好取走 4 帧时，即使队列此刻为空，也不能同时用“返回 4”向 NAPI 表示已经完成。Linux virtio-net 在 <code>received &lt; budget</code> 时调用完成辅助函数，等于预算则交给后续轮询确认。<code>budget = 0</code> 是专用于处理 TX 完成等工作的特殊输入；普通 RX 消费和 NAPI 完成须满足各自条件。virtnet_poll、Linux 6.18 NAPI API</p>
   <p>GRO 在客户机网络栈中把适合合并的报文组织为更大的处理单元，降低上层逐包开销。设备仍逐项发布 RX 完成，NAPI 消费这些完成后再向上层交付。接收帧、used 项、NAPI poll、通知与应用读取分别记录这条路径上不同阶段的工作量。</p>
 </section>
 
 <span id="notification-part-2" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="notification" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">八、</span>通知边界：kick、完成记录与中断</h2>
+  <h2><span class="mechanism-heading-number">八、</span>队列通知与完成中断</h2>
   <h3 id="notification-part-1">发布队列与发送 kick</h3>
   <p>驱动先发布可用缓冲区，后端才能安全地消费。通知只提示设备检查队列；多个请求可以共享一次 kick，设备正在处理队列时也可以抑制新的 kick。队列发布需要正确的内存屏障，通知抑制还需要防止“设备准备休眠时恰好新增请求”的竞态。仅删除通知操作，会让后端失去唤醒机会。</p>
   <p>设 <code>avail.idx = last_avail_idx = 7</code>，设备暂时关闭 kick，准备结束本轮处理。如果它检查空队列之后直接恢复通知并等待，驱动可能已在这两步之间发布第 8 项，却因为当时通知关闭而省略 kick。队列中有请求，事件循环却没有新通知可等。</p>
@@ -478,7 +490,7 @@ Linux · __sys_recvfrom() · Linux · udp_recvmsg() · Linux recv(2)：阻塞接
 <span id="notification-race-title" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="races" class="mechanism-section">
   <h2><span class="mechanism-heading-number">九、</span>通知恢复与接收缓冲区补充</h2>
-  <h3 id="races-part-1"><span class="mechanism-heading-number">1. </span>队列刚空时，可能又来了新报文</h3>
+  <h3 id="races-part-1"><span class="mechanism-heading-number">1. </span>队列清空与报文到达的竞态</h3>
   <p>驱动最后一次检查 used 时没有数据；紧接着设备写入新完成，却看到驱动仍在抑制通知。如果驱动随后直接退出 poll 等下一次中断，这个完成可能无人处理。正确交接需要协调 NAPI 状态、重新启用队列回调，并再次检查完成进度；发现窗口内到达的新工作，就重新安排处理。Linux 将这些步骤封装在 <code>virtqueue_napi_complete()</code> 等辅助函数中。</p>
   <p>这里通过 virtqueue 协议请求设备暂缓完成通知。通知可能已经在路上，多个队列也可能共享中断，因此驱动恢复回调后继续检查 used 进度。通知决定何时检查，used 记录决定本轮有哪些缓冲区可取回。</p>
   <h3 id="races-part-2"><span class="mechanism-heading-number">2. </span>接收空间耗尽后的背压与补充</h3>
@@ -487,7 +499,7 @@ Linux · __sys_recvfrom() · Linux · udp_recvmsg() · Linux recv(2)：阻塞接
 </section>
 
 <section id="implementation" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">十、</span>源码路径：从网卡接口到 TAP</h2>
+  <h2><span class="mechanism-heading-number">十、</span>网卡接口与 TAP 的源码路径</h2>
   <p>两条调用链在 QEMU 网络后端处汇合。阅读时可以分别标记“寄存器或队列状态”“客户机缓冲区访问”“后端发送”三个部分：</p>
   <pre><code>e1000
   e1000_mmio_write(TDT)
@@ -556,7 +568,7 @@ TAP 后端
 
 <span id="evaluation" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="verification" class="mechanism-section">
-  <h2><span class="mechanism-heading-number">十二、</span>排查入口：沿收发方向逐段确认</h2>
+  <h2><span class="mechanism-heading-number">十二、</span>报文收发的分段诊断</h2>
   <p>先用运行中 XML 确认网卡型号和后端。下面命令在管理宿主执行，<code>VM</code> 替换为实际域名；QEMU / vhost-net 的 TAP 路径可把 <code>vnet0</code> 替换为接口列表中的目标名。</p>
   <pre><code>virsh dumpxml VM
 virsh domiflist VM
@@ -592,19 +604,18 @@ virsh domifstat VM vnet0</code></pre>
   </ul>
 </section></div>
   </div>
-  <nav class="mechanism-related" aria-label="相关内容"><a href="../mechanisms.html#device-virtualization">设备与 I/O 虚拟化</a></nav>
-<p class="mechanism-review">技术复核：<time datetime="2026-11-24">2026-11-24</time> · 针对文中标注的源码与规范基线。</p></article>
+</article>
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=5ca28448cc93" defer></script>
-<template id="mechanism-lab-assets"><script data-lab-name="lab-network-io-4868afb8378aa21d.js" src="../assets/lab-network-io-4868afb8378aa21d.js"></script><script data-lab-name="walkthrough-fullscreen.js" src="../assets/walkthrough-fullscreen.js?v=5ca28448cc93"></script><script data-lab-name="walkthrough-routing.js" src="../assets/walkthrough-routing.js?v=5ca28448cc93"></script><script data-lab-name="walkthrough-components.js" src="../assets/walkthrough-components.js?v=5ca28448cc93"></script><script data-lab-name="walkthrough-events.js" src="../assets/walkthrough-events.js?v=5ca28448cc93"></script><script data-lab-name="execution-model.js" src="../assets/execution-model.js?v=5ca28448cc93"></script><script data-lab-name="execution-demo.js" src="../assets/execution-demo.js?v=5ca28448cc93"></script></template>
-<script src="../assets/mechanism-labs.js?v=5ca28448cc93" data-lab-loader data-asset-root="../assets/" data-asset-version="5ca28448cc93" defer></script>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=5800eab9a371" defer></script>
+<template id="mechanism-lab-assets"><script data-lab-name="lab-network-io-267219a6891fbb8e.js" src="../assets/lab-network-io-267219a6891fbb8e.js"></script><script data-lab-name="walkthrough-fullscreen.js" src="../assets/walkthrough-fullscreen.js?v=5800eab9a371"></script><script data-lab-name="walkthrough-routing.js" src="../assets/walkthrough-routing.js?v=5800eab9a371"></script><script data-lab-name="walkthrough-components.js" src="../assets/walkthrough-components.js?v=5800eab9a371"></script><script data-lab-name="walkthrough-events.js" src="../assets/walkthrough-events.js?v=5800eab9a371"></script><script data-lab-name="execution-model.js" src="../assets/execution-model.js?v=5800eab9a371"></script><script data-lab-name="execution-demo.js" src="../assets/execution-demo.js?v=5800eab9a371"></script></template>
+<script src="../assets/mechanism-labs.js?v=5800eab9a371" data-lab-loader data-asset-root="../assets/" data-asset-version="5800eab9a371" defer></script>
 </body>
 </html>

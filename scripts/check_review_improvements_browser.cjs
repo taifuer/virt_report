@@ -106,6 +106,38 @@ async function industryBadge(page) {
       await noOverflow(page);
       await page.locator('[data-execution-controls]').screenshot({path: path.join(shots, `network-compare-${width}.png`)});
     }
+    for (const [width, height] of [[1280, 720], [390, 844], [320, 640]]) {
+      await page.setViewportSize({width, height});
+      await page.emulateMedia({reducedMotion: 'reduce'});
+      await page.goto(`${base}/mechanisms/qemu-memory-migration.html#migration-lab-title`);
+      const demo = page.locator('[data-migration-lab][data-initialized]');
+      await demo.waitFor();
+      const here = page.locator('#mechanism-toc-links [aria-current="location"]');
+      await page.waitForFunction(() => document.querySelector('#mechanism-toc-links [aria-current]')?.hash === '#convergence');
+      assert.equal(await here.count(), 1);
+      if (width >= 960) assert((await demo.boundingBox()).height < height - 85);
+      await demo.locator('[data-migration-next]').click();
+      const status = await demo.locator('[data-migration-status]').innerText();
+      assert(!status.includes('尚未开始'));
+      await demo.locator('[data-precopy-view="metrics"]').click();
+      assert(await demo.locator('[data-precopy-details]').isVisible());
+      assert(await demo.locator('[data-precopy-scene]').isHidden());
+      assert.equal(await demo.locator('[data-migration-status]').innerText(), status);
+      await demo.locator('[data-precopy-view="settings"]').click();
+      await demo.locator('#precopy-bandwidth').fill('0');
+      assert(await demo.locator('[data-precopy-view="process"]').isDisabled());
+      await demo.locator('#precopy-bandwidth').fill('800');
+      await demo.locator('[data-precopy-view="process"]').click();
+      await demo.locator('[data-mechanism-expand]').click();
+      assert(await demo.locator('[data-precopy-scene]').isVisible());
+      await page.keyboard.press('Escape');
+      await page.locator('.mechanism-prose [data-migration-lab]').waitFor();
+      assert.equal(await here.getAttribute('href'), '#convergence');
+      await noOverflow(page);
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForFunction(() => document.querySelector('#mechanism-toc-links [aria-current]')?.hash === '#sources');
+      assert.equal(await here.count(), 1);
+    }
     assert.deepEqual(errors, []);
     await context.close();
     const plain = await browser.newContext({javaScriptEnabled: false, viewport: {width: 390, height: 900}});

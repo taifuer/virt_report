@@ -36,7 +36,7 @@
 </section>
 
 <section id="ring" class="mechanism-section">
-  <h2>Dirty Ring：按 vCPU 交付地址记录</h2>
+  <h2>Dirty Ring 与 vCPU 脏页记录</h2>
   <p>Dirty Ring 为每个 vCPU 分配一个可映射到宿主用户态的环形数组，由宿主内核中的 KVM 写入，QEMU 收割线程或 vCPU 线程消费；客户机不访问这个环。条目由 <code>flags</code>、<code>slot</code> 和 <code>offset</code> 组成：slot 标识地址空间及内存槽，offset 是槽内页偏移。</p>
   <table><thead><tr><th scope="col">kvm_dirty_gfn 字段</th><th scope="col">宽度</th><th scope="col">内容与更新者</th></tr></thead><tbody><tr><td><code>flags</code></td><td>32 位</td><td>KVM 发布 DIRTY，QEMU 收割后写 RESET，KVM 回收为 0</td></tr><tr><td><code>slot</code></td><td>32 位</td><td>KVM 写入地址空间 ID 与 memslot ID；它与环数组下标无关</td></tr><tr><td><code>offset</code></td><td>64 位</td><td>KVM 写入槽内页偏移，单位是页，不是字节</td></tr></tbody></table>
   <p>例如环位 0 中的 <code>{flags: DIRTY, slot: 0, offset: 3}</code>表示内存槽 0 的第 3 页。若槽起始 GPA 为 0、页大小为 4 KiB，对应 GPA 为 <code>0x3000</code>。条目仅记录地址，页面内容由迁移线程之后读取。<a href="{{ linux_source }}include/uapi/linux/kvm.h#L1452-L1493">共享条目定义</a></p>
@@ -55,8 +55,8 @@
 </section>
 
 <section id="ordering" class="mechanism-section">
-  <h2>收割、重置与并发写入</h2>
-  <h3>先重置保护，再交给迁移线程</h3>
+  <h2>记录收集、重置与并发写入</h2>
+  <h3>写保护重置与迁移线程交接</h3>
   <p>假设 P3 已被记录并允许继续写入。QEMU 收割 P3 后，如果立即让迁移线程读到内容 v1，然后客户机把它改成 v2，直到最后才重新保护，那么 v2 发生在尚未重新保护的间隙，可能不会留下新记录。本轮已发送 v1，下一轮又没有 P3，更新就会遗漏。</p>
   {{ diagram('dirty-ring-handoff', 'Dirty Ring 条目与脏页的交接顺序', 'flags 归零表示环位可回收；重新保护完成由 RESET ioctl 返回确定。QEMU 在这条边界之后才把页交给迁移读取路径。') }}
   <p><code>kvm_dirty_ring_reap()</code> 持有 slots 锁，先将记录合并到 <code>KVMSlot.dirty_bmap</code>，再调用 <code>KVM_RESET_DIRTY_RINGS</code>。锁保护了这段临时状态，防止其他线程在重置完成前通过位图读取页面。单个环槽归零表示该槽已处理，整批重新保护以重置 ioctl 返回为准。<a href="{{ qemu_source }}accel/kvm/kvm-all.c#L919-L976">QEMU 收割与重置</a></p>
@@ -68,7 +68,7 @@
 </section>
 
 <section id="implementation" class="mechanism-section">
-  <h2>源码：从环条目到迁移位图</h2>
+  <h2>脏页日志与迁移位图的同步</h2>
   <table><thead><tr><th>环节</th><th>入口与作用</th></tr></thead><tbody>
     <tr><td>记录脏页</td><td><a href="{{ linux_source }}virt/kvm/kvm_main.c#L3520-L3541"><code>mark_page_dirty_in_slot()</code></a>：根据运行中的 vCPU 和能力选择环或补充位图。</td></tr>
     <tr><td>发布环条目</td><td><a href="{{ linux_source }}virt/kvm/dirty_ring.c#L218-L240"><code>kvm_dirty_ring_push()</code></a>：写入地址、发布 DIRTY、推进生产位置并检查 soft limit。</td></tr>
@@ -94,7 +94,7 @@
 
 <section id="summary" class="mechanism-section">
   <h2>总结</h2>
-  <p>结合这些记录观察满环退出频率、收割量及同步耗时，再与客户机延迟、迁移脏页速率和总时长比较。同一页可以在多轮收割中重复出现，因此累计条目数不等于独立脏页数。更大的环占用更多共享内存，更频繁的收割消耗更多处理时间；写脏速率超过传输能力时，还需要带宽或写脏控制来帮助迁移收敛。</p>
+  <p>结合这些记录观察满环退出频率、收割量及同步耗时，再与客户机延迟、迁移脏页速率和总时长比较。同一页可以在多轮收割中重复出现，统计独立脏页时要按页号去重。更大的环占用更多共享内存，更频繁的收割消耗更多处理时间；写脏速率超过传输能力时，还需要带宽或写脏控制来帮助迁移收敛。</p>
 </section>
 
 <section id="sources" class="mechanism-section">

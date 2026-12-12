@@ -15,31 +15,31 @@ from virt_report.report_links import (
 from . import architecture, category, engineering, events, mail_proof, ownership, revisions, review_context
 
 
-RULE_VERSION = 14
+RULE_VERSION = 15
 TOPIC_RULES = (
-    ("migration", "热迁移", "迁移链路、停机窗口、脏页收敛与跨主机兼容性", (
+    ("migration", "热迁移", "跨主机迁移、脏页跟踪、停机时间与版本兼容性", (
         "热迁移", "migration", "migrate", "multifd", "postcopy", "precopy", "post-copy", "pre-copy",
         "switchover", "dirty page", "live-migration",
     )),
-    ("live-upgrade", "热升级", "运行中软件更新、在线维护与服务连续性", (
+    ("live-upgrade", "热升级", "原机更新虚拟机进程、宿主内核与设备后端", (
         "热升级", "热更新", "live update", "live-update", "runtime update",
         "livepatch", "online update", "live upgrade", "live-upgrade",
     )),
-    ("hotplug", "热插拔", "运行中增减 CPU、内存与设备的能力", (
+    ("hotplug", "热插拔", "运行中添加和移除 vCPU、内存与 PCIe 设备", (
         "热插拔", "hotplug", "hot-plug", "hot unplug", "hot-unplug",
         "vcpu unplug", "vcpu hotplug", "memory unplug", "memory hotplug",
         "device unplug", "device hotplug",
     )),
-    ("performance", "虚机性能", "时延、吞吐、资源开销与硬件加速优化", (
+    ("performance", "虚机性能", "CPU 超分、调度、内存利用率与 I/O 性能", (
         "性能", "performance", "optimize", "optimization", "latency", "throughput",
         "acceleration", "accelerate", "scalability", "benchmark", "overhead",
         "fast path", "fast-path", "zero-copy", "ioeventfd", "pml", "tph",
     )),
-    ("lifecycle", "启动与生命周期", "启动、关机、重启、暂停恢复与生命周期可靠性", (
+    ("lifecycle", "启动与生命周期", "虚拟机引导、暂停、恢复、重启与关机", (
         "启动", "关机", "重启", "startup", "boot", "reboot", "shutdown", "reset",
         "suspend", "resume", "lifecycle",
     )),
-    ("security", "安全与漏洞", "明确 CVE 与具有强原始证据的安全缺陷；编号和类型仅依据原始内容", ()),
+    ("security", "安全与漏洞", "虚拟机隔离、越界访问、信息泄漏与漏洞修复", ()),
 )
 
 _CVE_RE = re.compile(r"\bCVE-\d{4}-\d{4,7}\b", re.IGNORECASE)
@@ -94,6 +94,20 @@ _VIRTUAL_LIFECYCLE_RE = re.compile(
     r"\b(?:guest|vm|virtual machine|domain|qemu|kvm|libvirt|acpi|sev|tdx)\b",
     re.IGNORECASE,
 )
+_VM_CONTEXT = re.compile(
+    r"\b(?:guests?|vms?|virtual machines?|domain|vcpus?|acpi|hypervisor)\b|客户机|虚机|虚拟机"
+)
+_VM_POWER = re.compile(
+    r"\b(?:boot(?:ing|ed|s)?|reboot\w*|startup|shutdown|lifecycle)\b|启动|关机|重启"
+)
+_POWER_TRANSITION = re.compile(
+    r"\b(?:suspend|resume|hibernate|restore|launch|power[- ]?off)\b|挂起|恢复|暂停"
+)
+_VM_RESET = re.compile(
+    r"\b(?:vm|guest|domain|system|machine)[- ]reset\b|"
+    r"\breset (?:the )?(?:vm|guest|domain|machine)\b(?! (?:register|device|queue))|"
+    r"(?:虚拟机|虚机|客户机)(?:的)?(?:重置|复位)"
+)
 _NON_VM_MIGRATION_RE = re.compile(
     r"\bdecodetree migrations?\b|"
     r"\bmigrations?\s+(?:to|from)\s+(?:meson|cmake|decodetree|sphinx)\b|"
@@ -141,6 +155,7 @@ def classify_item(item: dict, *, legacy: bool = False) -> list[str]:
         " ".join(str(item.get(field, "")).split())
         for field in ("title", "original_title", "tag")
     ).lower()
+    # Match the operation itself, not e.g. a bootstrap tool or a register reset.
     keys = []
     body_ops = engineering.evidenced_operations(item.get("body_excerpt", "")) if not legacy else set()
     supplemental = {"migration": {"迁移"}, "hotplug": {"热插拔"}, "live-upgrade": {"热升级"},
@@ -160,6 +175,18 @@ def classify_item(item: dict, *, legacy: bool = False) -> list[str]:
             continue
         if key == "performance" and not legacy:
             if not engineering.performance_topic(engineering.assess(text, item.get("body_excerpt", ""))):
+                continue
+        elif key == "lifecycle":
+            if not (_VM_POWER.search(text) or _VM_RESET.search(text) or
+                    (_VM_CONTEXT.search(text) and _POWER_TRANSITION.search(text))):
+                continue
+        elif key == "live-upgrade":
+            if not engineering.OPERATIONS["热升级"].search(text) and not any(
+                    word in text for word in (*words, "cpr-exec", "cpr-transfer")):
+                continue
+        elif key == "hotplug":
+            if not (engineering.OPERATIONS["热插拔"].search(text)
+                    or any(word in text for word in words)):
                 continue
         elif key != "migration" and not any(word in text for word in words):
             continue
@@ -738,7 +765,7 @@ def build_topic_groups(conn: sqlite3.Connection, limit: int = 8, *,
 
 def build_topic_detail(conn: sqlite3.Connection, topic_key: str, *, page: int = 1,
                        per_page: int = 10, sort: str = "priority",
-                       scope: str = "curated",
+                       scope: str = "all",
                        allow_rebuild: bool = True) -> dict | None:
     """从持久化快照构建单专题详情和服务端分页数据。"""
     definition = _topic_definition(topic_key)
@@ -753,8 +780,9 @@ def build_topic_detail(conn: sqlite3.Connection, topic_key: str, *, page: int = 
     payload = payloads[topic_key]
     curated = payload["curated"]
     recent = payload["recent"]
-    scope = "recent" if scope == "recent" else "curated"
-    items = list(recent if scope == "recent" else curated)
+    if scope not in ("curated", "recent"):
+        scope = "all"
+    items = list({"curated": curated, "recent": recent, "all": curated + recent}[scope])
     if sort == "latest":
         items.sort(key=lambda item: item.get("activity_at") or "", reverse=True)
     else:

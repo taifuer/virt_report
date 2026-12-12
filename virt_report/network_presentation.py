@@ -143,7 +143,7 @@ def clarify_network_presentation(scene: dict) -> None:
         )
         if tx:
             steps["pmd"]["detail"] = (
-                "Guest TX 链已归还，M 是独立副本；PMD 接受不等于网卡发完。"
+                "Guest TX 链已归还，M 是独立副本；PMD 接收请求后，网卡异步发送。"
                 "此处不再发起 Guest 完成通知，vCPU 可在此前或此后处理已挂起的那次中断。"
                 "本例只选择先提交 PMD 的一种执行交错，不表示 Guest 必须等待 PMD。"
             )

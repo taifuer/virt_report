@@ -17,7 +17,7 @@
 {% include '_vm_lifecycle_lab.html' %}
 
 <section id="example" class="mechanism-section">
-  <h2>暂停启动 demo，观察执行前后的区别</h2>
+  <h2>暂停启动与执行状态对比</h2>
   <p>以下操作在<strong>宿主</strong>执行，用于一台已定义、当前关闭且没有 managed save 的测试虚拟机。显式指定 <code>qemu:///system</code>，保证查询和启动使用同一个管理实例；<code>--paused</code> 让机器完成创建，但暂不执行客户机代码：</p>
   <pre><code>virsh -c qemu:///system start demo --paused
 virsh -c qemu:///system domstate demo
@@ -44,7 +44,7 @@ virsh -c qemu:///system resume demo</code></pre>
   <p>到 Launch 阶段，定义中的磁盘路径、设备类型和网络选择逐步转成可访问的存储、打开的文件描述符和 QEMU 参数。Libvirt 结合 QEMU capabilities、宿主条件和启动模式决定具体配置；前一步留下的设备地址、别名与资源句柄，供后面的命令构造和进程创建使用。<a href="{{ libvirt_source }}src/qemu/qemu_process.c#L5919-L5999">初始化</a>、<a href="{{ libvirt_source }}src/qemu/qemu_process.c#L7014-L7157">定义准备</a>、<a href="{{ libvirt_source }}src/qemu/qemu_process.c#L7688-L7781">宿主准备</a></p>
   <p>例如 8 GiB、4 vCPU 的虚拟机，持久 XML 只声明所需配置；运行时还会有设备别名、monitor socket、进程 PID 和线程 ID。将这些临时值直接写回持久定义，会让下次启动受上次实例的资源分配影响。<code>virDomainObjSetDefTransient()</code> 保留定义边界，关闭后再移除本次运行定义。</p>
   <h3>系统盘与网络资源的具体准备</h3>
-  <p>本例系统盘的准备分为两层。Libvirt 检查镜像及 backing chain、存储访问条件和锁管理要求，生成块后端与 virtio-blk 前端参数；QEMU 启动后才据此建立块图、打开后端并创建客户机可见的磁盘设备。文件存在并不等于 QEMU 可读写：安全标签、进程身份和锁状态也必须满足要求。<a href="{{ libvirt_source }}src/qemu/qemu_process.c#L7361-L7404">宿主存储准备</a>、<a href="{{ libvirt_source }}src/qemu/qemu_command.c#L2240-L2349">块后端与磁盘设备参数</a></p>
+  <p>本例系统盘的准备分为两层。Libvirt 检查镜像及 backing chain、存储访问条件和锁管理要求，生成块后端与 virtio-blk 前端参数；QEMU 启动后才据此建立块图、打开后端并创建客户机可见的磁盘设备。QEMU 的读写权限取决于文件权限、安全标签、进程身份和锁状态。<a href="{{ libvirt_source }}src/qemu/qemu_process.c#L7361-L7404">宿主存储准备</a>、<a href="{{ libvirt_source }}src/qemu/qemu_command.c#L2240-L2349">块后端与磁盘设备参数</a></p>
   <p>桥接网卡同样需要宿主和客户机两部分。Libvirt 在构造网络命令时通过 <code>qemuBuildInterfaceConnect()</code> 连接 TAP 与宿主桥，并将需要继承的 TAP FD 纳入启动参数；QEMU 使用这些 FD 创建网络后端，再把 virtio-net 前端连接到后端。配置启用 vhost-net 时还要准备相应的 vhost FD。此时已建立数据通路，但客户机尚未加载网卡驱动或配置 IP。<a href="{{ libvirt_source }}src/qemu/qemu_command.c#L8805-L8955">桥接网络连接与命令构造</a></p>
   <p>存储检查、TAP 连接和隔离设置分布在上述不同阶段。失败清理据实际进度关闭 FD、移除本次创建的接口并归还存储与隔离资源；尚未创建的资源无需回收。</p>
 </section>
@@ -75,7 +75,7 @@ virsh -c qemu:///system resume demo</code></pre>
 </section>
 
 <section id="objects" class="mechanism-section">
-  <h2>用运行定义与启动作业管理状态</h2>
+  <h2>运行时配置与启动作业</h2>
   <p>持久虚拟机关闭后仍保留定义。启动时，<code>virsh</code> 先按名称或 UUID 查找句柄，再发起创建调用。没有额外标志时使用 <code>virDomainCreate()</code>；携带 <code>--paused</code> 等标志时使用 <code>virDomainCreateWithFlags()</code>。服务端 QEMU 驱动最终进入同一套带 flags 的启动逻辑。<a href="{{ libvirt_source }}tools/virsh-domain.c#L4409-L4465">命令入口</a></p>
   <table><thead><tr><th scope="col">数据结构</th><th scope="col">关键字段</th><th scope="col">启动中的作用</th></tr></thead><tbody>
     <tr><td><code>virDomainObj</code></td><td><code>def</code>、<code>newDef</code>、<code>pid</code>、<code>state</code>、<code>persistent</code>、<code>job</code></td><td>关联定义、进程与生命周期；<code>newDef</code> 保存需要在关闭后使用的定义</td></tr>

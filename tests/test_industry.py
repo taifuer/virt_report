@@ -132,15 +132,13 @@ def test_issue_navigation_and_legacy_editorial_fields(config):
         title, = row.find("h1")
         assert title.text() == ("往期业界周报" if page == "archive" else "虚拟化业界周报")
         tab, = doc.find("title")
-        link, = row.find("a")
+        link, scope = row.find("a")
         assert (link.attrs["href"], link.text()) == (destination, label)
         assert "target" not in link.attrs
         assert not row.find("time")
-        meta, = [div for div in header.find("div") if div.attrs.get("class") == "industry-period"]
-        scope, = meta.find("a")
         assert (scope.text(), scope.attrs.get("href")) == ("业界概览", "overview.html")
         assert "target" not in scope.attrs
-        assert bool(meta.find("time")) == (page != "archive")
+        assert bool(header.find("time")) == (page != "archive")
         assert not article.find("footer")
         assert not article.find("nav")  # One published issue has no neighbours.
         assert all(removed not in html for removed in ("北京时间", "值得跟进", "旧稿的编辑建议", "本期固定链接"))
@@ -178,13 +176,13 @@ def test_overview_is_available_without_editions_or_a_database(config, monkeypatc
 def test_industry_directory_separates_providers_products_and_technologies(config):
     article, = Document(render.render_industry_html(config, "overview")).root.find("article")
     headings = ["硬件", "操作系统", "虚拟化组件", "云平台", "产品"]
-    sections = article.find("section")
+    sections = [s for s in article.find("section") if s.attrs.get("id") != "cloud-comparison"]
     nav, = article.find("nav")
     assert nav.attrs["aria-label"] == "虚拟化业界分层图，自下而上"
     assert nav.text() == " ".join(headings)  # Only the five layer names are visible.
     intro = article.find("header")[0].find("p")
     assert intro[0].text() == "服务器虚拟化让多台虚拟机共享一台物理服务器的处理器、内存和 I/O 设备。"
-    assert "自下而上" in intro[1].text()
+    assert "自下而上" in article.text()
     assert [section.find("h2")[0].text() for section in sections] == headings
     assert len(nav.find("a")) == len(sections)
     inventory = {}
@@ -198,17 +196,29 @@ def test_industry_directory_separates_providers_products_and_technologies(config
         assert table.attrs["aria-labelledby"] == heading.attrs["id"]
         columns = table.find("thead")[0].find("th")
         assert len(columns) == 4 and all(c.attrs.get("scope") == "col" for c in columns)
-        assert columns[1].text() == "类别" and columns[-1].text() == "核心技术与功能"
-        rows = table.find("tbody")[0].find("tr")
-        assert len(rows) >= 2
-        for row in rows:
-            item, = row.find("th")
-            category, provider, technology = row.find("td")
-            assert item.attrs.get("scope") == "row" and item.text() not in inventory
-            assert all(cell.text().strip(" ·") for cell in (item, category, provider, technology))
-            inventory[item.text()] = (heading.text(), provider.text().strip(" ·"))
-            sources.extend(technology.find("a"))
+        assert columns[0].text() == "类别" and columns[-1].text() == "核心技术与功能"
+        groups = table.find("tbody")
+        assert len(groups) >= 2
+        for group in groups:
+            category = group.find("th")[0]
+            rows = group.find("tr")
+            assert category.attrs["scope"] == "rowgroup"
+            assert int(category.attrs["rowspan"]) == len(rows)
+            for row in rows:
+                item = row.find("th")[-1]
+                provider, technology = row.find("td")
+                assert item.attrs.get("scope") == "row" and item.find("span")[0].text() not in inventory
+                assert all(cell.text().strip() for cell in (item, category, provider, technology))
+                inventory[item.find("span")[0].text()] = (heading.text(), provider.text())
+                sources.extend(technology.find("a"))
     assert len({a.attrs["href"] for a in nav.find("a")}) == len(sections)
+    hardware = sections[0].find("tbody")
+    assert [group.find("th")[0].text() for group in hardware] == ["CPU", "GPU", "网卡", "DPU", "IPU"]
+    for model in ("至强 6", "9005", "H200", "B200", "MI300X", "MI325X", "MI350X",
+                  "V100", "T4", "A10", "L4", "E810", "Pensando", "IPU E2100"):
+        assert model in sections[0].text()
+    for name in ("Anolis OS", "OpenCloudOS", "Debian", "SUSE Linux Enterprise Server"):
+        assert inventory[name][0] == "操作系统"
     assert inventory["Xeon"] == ("硬件", "Intel")
     assert inventory["Windows Server"] == ("操作系统", "Microsoft")
     assert inventory["Hyper-V"] == ("虚拟化组件", "Microsoft")
@@ -218,6 +228,13 @@ def test_industry_directory_separates_providers_products_and_technologies(config
     assert all(label not in article.text() for label in
                ("周报怎样选题", "周报关注", "一次虚拟磁盘写入", "从服务器硬件到云服务",
                 "往往是两个不同的时间点"))
+    cloud_count = sum(len(v["sources"]) for v in industry.cloud_platforms())
+    expected = [row["url"] for layer in industry.overview_layers()
+                for row in layer["rows"] if row.get("url")]
+    for number, (link, url) in enumerate(zip(sources, expected, strict=True), start=cloud_count + 1):
+        assert link.attrs["class"] == "cloud-ref" and link.text() == f"[{number}]"
+        assert link.attrs["href"] == url
+        assert link.attrs["aria-label"].startswith(f"来源 {number}：")
     assert sources and all(a.text() and a.attrs["href"].startswith("https://") and a.attrs.get("target") == "_blank"
                            and "noopener" in a.attrs["rel"].split() for a in sources)
 
@@ -225,13 +242,18 @@ def test_industry_directory_separates_providers_products_and_technologies(config
 def test_overview_links_each_product_to_its_own_official_page(config):
     article, = Document(render.render_industry_html(config, "overview")).root.find("article")
     destinations = {}
-    for body in article.find("tbody"):
-        for row in body.find("tr"):
-            item, = row.find("th")
-            providers = row.find("td")[1]
-            links = providers.find("a")
+    for table in article.find("table"):
+        if table.attrs.get("class") != "industry-stack":
+            continue
+        for row in (row for group in table.find("tbody") for row in group.find("tr")):
+            item = row.find("th")[-1]
+            providers = row.find("td")[0]
+            assert not providers.find("a")
+            links = item.find("a")
             assert providers.attrs["class"] == "industry-providers" and links
-            for product, link in zip(item.text().split("、"), links, strict=True):
+            products = item.find("span")[0].text().split("、")
+            for product, link in zip(products, links, strict=True):
+                product = product.strip()
                 url = industry.source_url(link.attrs["href"])
                 assert urlsplit(url).path.strip("/") not in {"", "cn", "en", "en-us", "zh", "zh-cn", "zh-cn.html"}
                 assert link.attrs["title"] == f"{product} 官方介绍"
@@ -254,7 +276,7 @@ def test_overview_links_each_product_to_its_own_official_page(config):
 def test_industry_pyramid_contains_its_labels_and_closes_at_the_apex(config):
     article, = Document(render.render_industry_html(config, "overview")).root.find("article")
     blocks = [child.tag for child in article.children if not isinstance(child, str)]
-    assert blocks[:3] == ["header", "nav", "section"]
+    assert blocks[:5] == ["header", "section", "div", "nav", "section"]
     svg, = article.find("nav")[0].find("svg")
     assert not svg.find("line")
     shared_edge = None
@@ -327,12 +349,14 @@ def test_web_routes_use_only_the_published_store(config):
 
 def test_public_navigation_keeps_the_mechanism_directory_in_about():
     cfg = Config()
-    for page, current in [(render.render_industry_html(cfg), "业界"),
-                          (render.render_industry_html(cfg, "overview"), "业界"), (render.render_about_html(cfg), "关于"),
+    for page, current in [(render.render_industry_html(cfg), "周报"),
+                          (render.render_industry_html(cfg, "overview"), "概览"),
+                          (render.render_industry_html(cfg, "archive"), "周报"),
+                          (render.render_about_html(cfg), "关于"),
                           (render.render_mechanisms_html(cfg), None)]:
         nav = next(n for n in Document(page).root.find("nav") if n.attrs.get("class") == "main-nav")
-        industry_link, = [a for a in nav.find("a") if a.text() == "业界"]
-        assert industry_link.attrs["href"] == ("../" if current == "业界" else "") + "industry/index.html"
+        industry_link, = [a for a in nav.find("a") if a.attrs["href"].endswith("industry/index.html")]
+        assert industry_link.attrs["href"] == ("../" if current in {"周报", "概览"} else "") + "industry/index.html"
         assert "原理" not in [a.text() for a in nav.find("a")]
         assert [a.text() for a in nav.find("a") if a.attrs.get("aria-current")] == ([current] if current else [])
     assert 'href="mechanisms.html">虚拟化原理文章</a>' in render.render_about_html(cfg)
@@ -498,3 +522,45 @@ def test_industry_backfill_covers_four_weeks_without_repeating_events(config, mo
     archive = Document(render.render_industry_html(config, "archive", editions=editions))
     assert [a.attrs["href"] for a in archive.root.find("a")
             if a.attrs.get("href") in {w + ".html" for w in weeks}] == [w + ".html" for w in weeks]
+
+
+def test_cloud_comparison_preserves_product_scope_and_per_claim_citations(config):
+    page = render.render_industry_html(config, "overview")
+    assert page.count('id="cloud-platforms"') == 1
+    assert page.count('id="cloud-comparison"') == 1
+    assert 'href="#cloud-comparison"' not in page
+    assert page.index("主流云厂商虚拟化技术") < page.index("industry-layer-nav")
+    assert 'name="cloud-view"' not in page
+    assert '<details' not in page.split('id="cloud-comparison"', 1)[1].split('</section>', 1)[0]
+    vendors = industry.cloud_platforms()
+    assert [vendor["name"] for vendor in vendors] == [
+        "阿里云", "腾讯云", "火山引擎", "华为云", "百度智能云",
+        "Google Cloud", "Microsoft Azure", "AWS", "Oracle Cloud", "IBM Cloud",
+    ]
+    source_map = {str(s["number"]): s["url"] for v in vendors for s in v["sources"].values()}
+    article, = Document(page).root.find("article")
+    comparison, = [s for s in article.find("section") if s.attrs.get("id") == "cloud-comparison"]
+    architecture, matrix = comparison.find("table")
+    milestones = industry.technology_milestones(vendors)
+    columns = matrix.find("thead")[0].find("th")[1:]
+    for header, (name, item) in zip(columns, milestones.items(), strict=True):
+        link, = header.find("a")
+        assert header.text().startswith(name)
+        assert link.text() == str(item["year"])
+        assert link.attrs["href"] == item["url"]
+        assert item["event"] in link.attrs["aria-label"]
+    assert milestones["KVM"]["year"] == 2007
+    assert milestones["vDPA"]["year"] == 2020
+    for table in (architecture, matrix):
+        rows = table.find("tbody")[0].find("tr")
+        for row, vendor in zip(rows, vendors, strict=True):
+            assert vendor["name"] in row.find("th")[0].text()
+            for cell in row.find("td"):
+                refs = cell.find("a")
+                assert bool(refs) == bool(cell.text().strip())
+                if table is matrix:
+                    assert bool(refs) == (cell.attrs["data-label"] in vendor["technologies"])
+                for ref in refs:
+                    assert ref.attrs["href"] == source_map[ref.text().strip("[]")]
+                    assert ref.attrs["target"] == "_blank"
+                    assert "noopener" in ref.attrs["rel"]

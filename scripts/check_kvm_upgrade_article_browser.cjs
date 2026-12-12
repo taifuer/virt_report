@@ -32,6 +32,9 @@ fs.mkdirSync(shots, {recursive: true});
           }));
           assert(layout.scroll <= layout.width + 1, `${slug}/${width}: horizontal overflow`);
           assert.deepEqual(layout.missing, [], `${slug}: all article anchors resolve`);
+          if (await page.locator('[data-toc-toggle]').isVisible()) {
+            await page.locator('[data-toc-toggle]').click();
+          }
           if (slug === 'kvm-live-upgrade') {
             await page.locator('.mechanism-toc a[href="#device-handover"]').click();
             assert.equal(new URL(page.url()).hash, '#device-handover');
@@ -76,7 +79,7 @@ fs.mkdirSync(shots, {recursive: true});
         console.log(`PASS upgrade articles: ${width}px, JavaScript ${javaScriptEnabled}`);
       }
       await page.goto(`${base}/mechanisms/qemu-cpr-transfer.html`);
-      await page.locator('#preface a[href="kvm-live-upgrade.html"]').click();
+      await page.locator('#scope a[href="kvm-live-upgrade.html"]').click();
       assert(new URL(page.url()).pathname.endsWith('/kvm-live-upgrade.html'));
       await page.locator('#preface a[href="qemu-cpr-transfer.html"]').click();
       assert(new URL(page.url()).pathname.endsWith('/qemu-cpr-transfer.html'));
@@ -86,7 +89,7 @@ fs.mkdirSync(shots, {recursive: true});
           await page.goto(`${base}/conference-papers.html?q=Orthus`);
           const orthus = page.locator('#paper-asplos19-orthus');
           await orthus.waitFor({state: 'visible'});
-          assert.equal(await orthus.locator('h2 a').getAttribute('href'),
+          assert.equal(await orthus.locator('h2 a[href^="https://doi.org/"]').getAttribute('href'),
             'https://doi.org/10.1145/3297858.3304034');
           assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
           await orthus.screenshot({path: `${shots}/orthus-paper-${width}.png`});
@@ -96,7 +99,7 @@ fs.mkdirSync(shots, {recursive: true});
           const hyperfresh = page.locator('#paper-vee19-live-replacement');
           await hyperfresh.waitFor({state: 'visible'});
           assert((await hyperfresh.textContent()).includes('L0 hyperplexor'));
-          assert.equal(await hyperfresh.locator('h2 a').getAttribute('href'),
+          assert.equal(await hyperfresh.locator('h2 a[href^="https://doi.org/"]').getAttribute('href'),
             'https://doi.org/10.1145/3313808.3313821');
           assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
           await hyperfresh.screenshot({path: `${shots}/hyperfresh-paper-${width}.png`});

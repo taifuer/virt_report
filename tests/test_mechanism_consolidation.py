@@ -16,6 +16,10 @@ from virt_report.render import render
 
 
 MERGES = {
+    'live-upgrade-overview': 'qemu-cpr-transfer',
+    'qemu-pcie-hotplug': 'hotplug',
+    'libvirt-rpc': 'libvirt-internals',
+    'kvm-vcpu-requests': 'kvm-vcpu-run',
     "virtio-gpu-rendering": "virtio-gpu",
     "vm-startup": "libvirt-domain-start",
     "live-upgrade": "qemu-cpr-transfer",
@@ -31,6 +35,13 @@ MERGES = {
     "migration": "qemu-memory-migration",
 }
 OLD_ANCHORS = {
+    'live-upgrade-overview': {'preface', 'scope', 'qemu', 'kvm', 'handoff', 'vfio',
+                              'evaluation', 'history', 'sources'},
+    'qemu-pcie-hotplug': {'preface', 'evolution', 'topology', 'addition', 'removal',
+                          'structures', 'failure', 'implementation', 'summary', 'sources'},
+    'libvirt-rpc': {'preface', 'layers', 'framing', 'dispatch', 'responses', 'summary', 'sources'},
+    'kvm-vcpu-requests': {'preface', 'design', 'example', 'kick', 'ordering', 'completion',
+                          'evaluation', 'summary', 'sources'},
     "virtio-gpu-rendering": {"preface", "transport", "render", "video-support",
                              "decode", "encode", "completion", "evolution", "sources"},
     "vm-startup": {"preface", "state", "process", "example", "evolution",
@@ -103,7 +114,7 @@ def _request(path, method):
 
 def test_consolidated_catalogue_has_unique_canonical_articles():
     slugs = [article["slug"] for article in mechanisms.articles()]
-    assert len(slugs) == len(set(slugs)) == 56
+    assert len(slugs) == len(set(slugs)) == 54
     assert set(slugs).isdisjoint(MERGES)
     assert {entry["slug"]: entry["target"] for entry in mechanisms.redirects()} == MERGES
     catalogue = LinksAndIds(render.render_mechanisms_html(Config()))

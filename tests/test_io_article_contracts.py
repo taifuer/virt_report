@@ -20,7 +20,7 @@ def test_io_articles_have_complete_outline_and_fixed_source_baselines(slug, temp
     source = (TEMPLATES / template).read_text()
     outline = re.findall(r'<section id="([^"]+)"[^>]*>\s*<h2>([^<]+)</h2>', source)
     assert outline == [(item["id"], item["title"]) for item in article["sections"]]
-    assert article["topic"] == "device-virtualization"
+    assert article["topic"] == ("network-virtualization" if slug == "network-io" else "device-virtualization")
     assert len(outline) >= 8
     assert all(re.fullmatch("[a-f0-9]{40}", item["commit"])
                for item in article["baselines"])

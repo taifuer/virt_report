@@ -11,7 +11,7 @@
 </section>
 
 <section id="state" class="mechanism-section">
-  <h2>需要迁移的状态与外部资源</h2>
+  <h2>迁移状态与外部资源</h2>
   <p>恢复执行需要一台状态一致的机器。例如，内存中的磁盘请求已经完成，设备却仍把它记为待处理，就可能重复提交 I/O。最后保存的 RAM、CPU 和设备状态必须描述同一个可继续执行的时刻。</p>
   <table><thead><tr><th scope="col">对象</th><th scope="col">目的端需要恢复或准备的内容</th></tr></thead><tbody>
     <tr><th scope="row">RAM</th><td>客户机物理地址布局和最终页面内容，包括驱动队列、缓冲区及内核数据。</td></tr>
@@ -23,7 +23,7 @@
 </section>
 
 <section id="principle" class="mechanism-section">
-  <h2>从目标准备到恢复执行</h2>
+  <h2>目的端准备与执行恢复</h2>
   <table><thead><tr><th scope="col">阶段</th><th scope="col">源端</th><th scope="col">目的端</th></tr></thead><tbody>
     <tr><th scope="row">准备</th><td>确认兼容性、迁移参数和传输地址，客户机继续运行。</td><td>创建相容机器和后端，以 incoming 状态等待迁移流，暂不执行客户机。</td></tr>
     <tr><th scope="row">预拷贝</th><td>开启脏页跟踪，发送 RAM，并重复发送运行期间修改的页。</td><td>识别内存块和偏移，将页面写入本机 RAM。</td></tr>
@@ -33,11 +33,11 @@
   </tbody></table>
   {{ diagram('migration-precopy-sequence', '预拷贝迁移与最终状态交接', '运行期间传送内存；暂停后同步余页与处理器、设备状态，目的端完成恢复后继续执行。') }}
   <p>Libvirt 协调目的端准备和迁移任务；QEMU 保存、传送和恢复状态；KVM 提供客户机执行及脏页记录能力。目的端 QEMU 边接收边填充内存，但客户机尚未运行。运行阶段得到的副本不要求任意时刻都一致，最终一致性依靠停止修改、最后一次脏页同步和状态交接建立。</p>
-  <p>只停止 vCPU 仍可能留下异步设备活动。普通预拷贝在相关 I/O 静止后完成 RAM 等可迭代状态，再同步 vCPU 并保存非迭代状态。迁移成功也不会自动退出源端 QEMU；实例与资源清理由管理层完成。管理端的命令和双端确认见<a href="libvirt-live-migration.html">Libvirt 热迁移流程</a>。</p>
+  <p>只停止 vCPU 仍可能留下异步设备活动。普通预拷贝在相关 I/O 静止后完成 RAM 等可迭代状态，再同步 vCPU 并保存非迭代状态。迁移成功也不会自动退出源端 QEMU；实例与资源清理由管理层完成。管理端的命令和双端确认见<a href="libvirt-live-migration.html">libvirt 热迁移流程</a>。</p>
 </section>
 
 <section id="example" class="mechanism-section">
-  <h2>在途磁盘请求的衔接</h2>
+  <h2>在途磁盘请求的处理</h2>
   <p>假设客户机已经把一次 4 KiB 写请求放进 virtio-blk 队列，源端 QEMU 正等待共享存储完成写入。预拷贝曾经传过队列所在页面，随后请求完成又更新了状态字节、used ring 和待处理中断。这些后续变化需要进入最终保存。</p>
   <ol>
     <li><strong>运行中：</strong>源端继续处理 I/O，设备写回客户机 RAM 的修改也需要进入相应脏页记录。目的端接收页面，但不会同时消费同一条队列。</li>
@@ -75,7 +75,7 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
 </section>
 
 <section id="convergence" class="mechanism-section">
-  <h2>带宽与写脏速率决定收敛</h2>
+  <h2>预拷贝的收敛条件</h2>
   <p>用一个简化的轮次模型可以说明重传的代价。设内存量为 M，第 n 轮待传量为 R<sub>n</sub>，有效内存传输速率为 B，按脏页粒度去重后的新增数据速率为 D。在速率稳定、没有压缩和其他开销的近似下：</p>
   <pre><code>本轮耗时      Tₙ ≈ Rₙ / B
 下一轮待传量  Rₙ₊₁ ≈ min(M, D × Tₙ)
@@ -88,7 +88,7 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
 </section>
 
 <section id="downtime" class="mechanism-section">
-  <h2>从剩余量估算停机时间</h2>
+  <h2>停机时间估算</h2>
   <h3>从时间目标换算剩余量阈值</h3>
   <p><code>migration_update_counters()</code>使用近期观测带宽，或配置的 <code>avail-switchover-bandwidth</code>，计算切换阈值。固定版本中的关键表达式为：</p>
   <pre><code>s-&gt;threshold_size = expected_bw_per_ms * migrate_downtime_limit();</code></pre>
@@ -108,7 +108,7 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
 </section>
 
 <section id="implementation" class="mechanism-section">
-  <h2>源码：迭代与最终状态保存</h2>
+  <h2>状态迭代与保存的源码实现</h2>
   <p>迁移线程负责判断是否继续迭代，RAM 处理器负责维护待传集合，两者通过状态保存回调连接。初始化、迭代和最终保存的主要调用关系如下：</p>
   <pre><code>migration_thread
   qemu_savevm_state_setup
@@ -132,7 +132,7 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
 </section>
 
 <section id="optimization" class="mechanism-section">
-  <h2>并行、限速与收尾成本</h2>
+  <h2>并行传输、限速与停机开销</h2>
   <h3>传输能力不足：并行化</h3>
   <p>当单一路径的页面处理或传输成为瓶颈时，MultiFD 使用多个工作线程和通道处理内存；QAPI 的 <code>multifd</code>能力自 QEMU 4.0 提供。它有机会提高有效 B，但会增加线程、缓冲区和同步开销；若已受网络总带宽或内存带宽限制，增加通道不会按比例提速。<a href="{{ qemu_source }}migration/multifd.c">MultiFD 实现</a>、<a href="{{ qemu_source }}qapi/migration.json#L476">能力版本</a></p>
   <p>多通道的任务分发和同步过程见<a href="qemu-multifd.html">《QEMU MultiFD 并行迁移》</a>。</p>

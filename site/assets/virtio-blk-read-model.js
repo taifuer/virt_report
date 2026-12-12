@@ -487,7 +487,7 @@
       descriptorIndices: request.descriptors.map(descriptor => descriptor.id),
       requestId: request.id, head: request.head, direct: true,
       addressSpace: '示意 GPA / IOVA', usedLengthNote: request.usedLengthNote || '',
-      responseNote: scsi ? '响应区容量 108 B；本例有效固定字段 12 B，sense_len=0。used.len 是实现报告值，不等于有效字段数。' : '',
+      responseNote: scsi ? '响应区容量 108 B；本例有效固定字段 12 B，sense_len=0。used.len 记录设备报告的写入长度。' : '',
     };
     if (frame.queueState) {
       return {state: frame.queueState, meta: {...meta, name: 'F1 · FLUSH（R1 已完成）',

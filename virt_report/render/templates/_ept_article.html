@@ -33,7 +33,7 @@
 </section>
 
 <section id="first-access" class="mechanism-section">
-  <h2>首次读取：从 GPA 找到 PFN，再安装 EPT</h2>
+  <h2>首次缺页与 EPT 映射建立</h2>
   <p>先准备这个例子使用的 RAM。QEMU 建立后备内存，将它作为 MemoryRegion 接入客户机地址空间；生效的 RAM 范围通过 MemoryListener 通知 KVM 加速器。QEMU 10.2 的 <code>kvm_region_add()</code> 先保存更新，在 <code>kvm_region_commit()</code> 中调用 <code>kvm_set_phys_mem()</code>，构造 KVMSlot 后再向内核登记。这样，QEMU 地址空间中的一段 RAM 才与 KVM 能查找的内存槽衔接起来。<a href="{{ qemu_source }}accel/kvm/kvm-all.c#L1736-L1828">通知与提交</a>、<a href="qemu-memory-region.html">MemoryRegion 与地址空间视图</a></p>
   <p>设登记范围从 GPA <code>0x00400000</code> 开始，长度为 2 MiB，对应 HVA <code>0x7f0000000000</code>。<code>kvm_set_user_memory_region()</code> 的下列连续赋值将 QEMU 保存的地址关系填入 ioctl 参数：</p>
   <pre><code>mem.slot = slot-&gt;slot | (kml-&gt;as_id &lt;&lt; 16);
@@ -60,13 +60,13 @@ EPT 叶子映射             = GPA 页 0x00403000 → HPA 页 0x21000000
 本次访问的 HPA           = 0x21000000 + 0x080
                          = 0x21000080</code></pre>
   <p>GFN 是 GPA 除以页大小得到的客户机页号，PFN 是宿主物理页号。KVM 先用槽内偏移找到 HVA，再让宿主内存管理提供当前 PFN；负责这两步的入口分别是 <code>__gfn_to_hva_memslot()</code> 与 <code>__kvm_faultin_pfn()</code>。后备页未驻留时还需分配、调入或等待 I/O。KVM 在这里取得当前后备页的临时引用。<a href="{{ linux_source }}include/linux/kvm_host.h#L1862-L1875">GFN → HVA</a>、<a href="{{ linux_source }}virt/kvm/kvm_main.c#L2854-L2936">宿主取页</a></p>
-  <h3>提交映射后，处理器重试同一条读取</h3>
+  <h3>映射提交与访存重试</h3>
   <p>在 TDP MMU 慢路径中，KVM 取得 PFN 后获取 <code>mmu_lock</code> 读锁，确认本次结果没有失效，再逐级创建缺少的页表页，以原子操作安装叶子 SPTE（KVM 管理的页表项，这里对应 EPT 项）。若其他 vCPU 已建立映射或修改同一项，会检查结果或重试；成功后重新进入客户机，由处理器重试原来的访存。通常无需返回 QEMU，也不需要修改客户机页表。<a href="{{ linux_source }}arch/x86/kvm/mmu/mmu.c#L4882-L4925">缺页入口</a>、<a href="{{ linux_source }}arch/x86/kvm/mmu/tdp_mmu.c#L1174-L1238">叶子项安装</a></p>
   <p>本例最终读取 <code>HPA 0x21000080</code>。后续相同访问若命中有效 TLB / EPT 映射，就沿硬件路径完成；QEMU 不会再次逐项计算 HVA，KVM 也无需每次重新取得 PFN。按需建图把工作集中到首次访问和映射变化时。</p>
 </section>
 
 <section id="structures" class="mechanism-section">
-  <h2>映射结构：内存槽、缺页状态与 EPT 表项</h2>
+  <h2>内存槽、缺页状态与 EPT 表项</h2>
   <h3>给示例 GPA 登记一段后备内存</h3>
   <p>将前面登记的 2 MiB 范围代入 ioctl 参数，可以得到下表。后续查找 GPA <code>0x00403080</code> 时，KVM 使用的槽起点、页数与后备基址都来自这次登记。</p>
   <table><thead><tr><th scope="col">用户态字段</th><th scope="col">宽度与作用</th><th scope="col">本例</th></tr></thead><tbody>
@@ -76,7 +76,7 @@ EPT 叶子映射             = GPA 页 0x00403000 → HPA 页 0x21000000
     <tr><td><code>memory_size</code></td><td>64 位；字节数，设为 0 表示删除槽</td><td><code>0x00200000</code>，2 MiB</td></tr>
     <tr><td><code>userspace_addr</code></td><td>64 位；QEMU 进程中的 HVA 起点</td><td><code>0x7f0000000000</code></td></tr>
   </tbody></table>
-  <p>这些字段同时存在于 <code>kvm_userspace_memory_region</code> 和扩展的 <code>kvm_userspace_memory_region2</code>。后者另有 <code>guest_memfd</code>、<code>guest_memfd_offset</code> 等字段；其使用受相应标志与能力控制，普通 HVA 后备 RAM 不需要借助 guest_memfd 定位。QEMU 可以根据内核能力选择 REGION2 ioctl，这本身不表示虚拟机使用私有内存。<a href="{{ linux_source }}include/uapi/linux/kvm.h#L24-L54">ABI 定义</a></p>
+  <p>这些字段同时存在于 <code>kvm_userspace_memory_region</code> 和扩展的 <code>kvm_userspace_memory_region2</code>。后者另有 <code>guest_memfd</code>、<code>guest_memfd_offset</code> 等字段；其使用受相应标志与能力控制，普通 HVA 后备 RAM 不需要借助 guest_memfd 定位。QEMU 可以根据内核能力选择 REGION2 ioctl，私有内存还需要配置相应的内存属性与后端。<a href="{{ linux_source }}include/uapi/linux/kvm.h#L24-L54">ABI 定义</a></p>
   <h3>memslot 范围与逐页映射的衔接</h3>
   <table><thead><tr><th scope="col">内核对象或值</th><th scope="col">关键内容</th><th scope="col">参与的操作</th></tr></thead><tbody>
     <tr><td><code>kvm_memory_slot</code></td><td><code>base_gfn</code>、<code>npages</code>、<code>userspace_addr</code>、<code>flags</code>、<code>id</code></td><td>按客户机页号查找 RAM 范围，计算 HVA，关联脏页记录</td></tr>
@@ -97,7 +97,7 @@ EPT 叶子映射             = GPA 页 0x00403000 → HPA 页 0x21000000
 </section>
 
 <section id="fault-types" class="mechanism-section">
-  <h2>访问分支：RAM 缺页、写保护与设备地址</h2>
+  <h2>RAM 缺页、写保护与设备访问</h2>
   <p>同一次读取可能涉及不同层的故障：客户机内核处理自身页表的 #PF，KVM 处理 EPT 缺映射或权限问题，宿主 Linux 内存管理则在后备页尚未驻留时分配或调入页面。观察到 EPT violation 后，还需要结合 GPA 与槽属性选择下面的分支。</p>
   <table><thead><tr><th scope="col">场景</th><th scope="col">关键区别</th><th scope="col">处理方向</th></tr></thead><tbody>
     <tr><td>客户机 #PF</td><td>客户机自己的页表缺失或权限不允许</td><td>普通 EPT 模式下由客户机异常机制处理；客户机内核决定建图、调页或报告非法访问</td></tr>
@@ -111,7 +111,7 @@ EPT 叶子映射             = GPA 页 0x00403000 → HPA 页 0x21000000
 </section>
 
 <section id="invalidation" class="mechanism-section">
-  <h2>后备页变化：撤销旧映射，防止旧 PFN 回填</h2>
+  <h2>后备页变更与映射失效</h2>
   <p>QEMU 的 HVA 可以保持不变，背后的宿主物理页却因回收、页迁移或映射变更而改变。如果 KVM 继续使用旧 SPTE，客户机就可能访问错误的物理页。KVM 需要使旧页表项和缓存的转换结果失效；并发处理缺页的线程在安装新 SPTE 前还要重新检查映射。</p>
   <p>宿主内存管理通过 MMU notifier 通知 KVM 某个 HVA 范围即将失效。KVM 找到相交 memslot，把范围转换成 GFN，记录失效进行中，撤销对应叶子映射，并完成所需的远端 TLB 失效。失效结束时推进 <code>mmu_invalidate_seq</code>。<a href="{{ linux_source }}virt/kvm/kvm_main.c#L674-L797">范围失效与序号更新</a></p>
   {{ diagram('ept-fault-invalidation', '缺页建图与宿主映射失效的竞争', '示例中，缺页线程取得旧 PFN 后遇到宿主页替换。安装前的锁内检查发现失效序号变化，放弃旧结果并重新取页，阻止旧 SPTE 被回填。') }}
@@ -120,7 +120,7 @@ EPT 叶子映射             = GPA 页 0x00403000 → HPA 页 0x21000000
 </section>
 
 <section id="implementation" class="mechanism-section">
-  <h2>源码调用链：解释访问、解析后备、提交映射</h2>
+  <h2>缺页处理的源码调用链</h2>
   <p>从 VMX 退出入口向下追踪时，可以把路径分为“解释访问、解析后备、提交映射”三段。它们分别回答客户机要做什么、宿主能提供哪一页，以及当前能否安全地把这一页交给硬件。</p>
   <table><thead><tr><th scope="col">阶段</th><th scope="col">源码入口与操作</th></tr></thead><tbody>
     <tr><td>读取硬件信息</td><td><a href="{{ linux_source }}arch/x86/kvm/vmx/vmx.c#L5746-L5777"><code>handle_ept_violation()</code></a> 读取 GPA；<a href="{{ linux_source }}arch/x86/kvm/vmx/common.h#L83-L110"><code>__vmx_handle_ept_violation()</code></a> 将读、写、取指和页表遍历信息转成 KVM 使用的标志。</td></tr>
@@ -152,7 +152,7 @@ return r;</code></pre>
 </section>
 
 <section id="evolution" class="mechanism-section">
-  <h2>并行建图与缺页开销的测量</h2>
+  <h2>并发映射与缺页开销</h2>
 
   <h3 id="evolution-part-2">并行建图降低多 vCPU 首次访问的锁争用</h3>
 

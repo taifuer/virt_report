@@ -245,7 +245,7 @@
           "prepare-buffers": {
             "title": "封装 SCSI 请求与响应区",
             "description": "virtio-scsi 请求携带 LUN、tag 与 CDB，另备 response/status/resid/sense 响应区。",
-            "detail": "51 B 请求含 32 B CDB 容量；108 B 响应区含 12 B 固定字段与 96 B sense 容量。成功 sense_len=0，不等于必须填满 sense。",
+            "detail": "51 B 请求含 32 B CDB 容量；108 B 响应区含 12 B 固定字段与 96 B sense 容量。本次成功响应的 sense_len=0，sense 区保留未用。",
             "sourceIds": [
               "scsi-linux-command",
               "scsi-layout"
@@ -491,7 +491,7 @@
               "sourceIds": [
                 "ioeventfd"
               ],
-              "boundary": "ioeventfd 匹配后唤醒独立的 QEMU 队列上下文，门铃不携带数据，VM Exit 不等于 KVM_RUN 必须返回用户态。"
+              "boundary": "ioeventfd 匹配后唤醒独立的 QEMU 队列上下文，门铃不携带数据，KVM 可在内核中处理这次 VM Exit。"
             },
             {
               "id": "qemu-scsi-dispatch",
@@ -681,7 +681,7 @@
               "sourceIds": [
                 "ioeventfd"
               ],
-              "boundary": "ioeventfd 匹配后唤醒独立的 QEMU 队列上下文，门铃不携带数据，VM Exit 不等于 KVM_RUN 必须返回用户态。"
+              "boundary": "ioeventfd 匹配后唤醒独立的 QEMU 队列上下文，门铃不携带数据，KVM 可在内核中处理这次 VM Exit。"
             },
             {
               "id": "qemu-scsi-dispatch",
@@ -1048,7 +1048,7 @@
               "sourceIds": [
                 "ioeventfd"
               ],
-              "boundary": "ioeventfd 匹配后唤醒独立的 QEMU 队列上下文，门铃不携带数据，VM Exit 不等于 KVM_RUN 必须返回用户态。"
+              "boundary": "ioeventfd 匹配后唤醒独立的 QEMU 队列上下文，门铃不携带数据，KVM 可在内核中处理这次 VM Exit。"
             },
             {
               "id": "qemu-rbd-submission",
@@ -1214,7 +1214,7 @@
               "sourceIds": [
                 "ioeventfd"
               ],
-              "boundary": "ioeventfd 匹配后唤醒独立的 QEMU 队列上下文，门铃不携带数据，VM Exit 不等于 KVM_RUN 必须返回用户态。"
+              "boundary": "ioeventfd 匹配后唤醒独立的 QEMU 队列上下文，门铃不携带数据，KVM 可在内核中处理这次 VM Exit。"
             },
             {
               "id": "qemu-rbd-submission",

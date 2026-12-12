@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>KVM Forum 2026 精选解读 - virt-report</title>
-  <meta name="description" content="六场分享，讨论 CPU 与内存利用、I/O 线程调节及机密虚机和 GPU 热迁移，梳理实际问题、实现难点、方案设计与验证结果。">
+  <meta name="description" content="从 CPU 超分、分层内存、快照共享与磁盘 I/O 调度，延伸到私有页转换、预拷贝停滞判断和 TDX、vGPU 状态迁移。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=b0b88be365a6">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=b0b88be365a6">
-<link rel="stylesheet" href="../assets/forum.css?v=b0b88be365a6">
-<link rel="canonical" href="https://virt.taifua.com/kvm-forum/2026.html"><meta property="og:url" content="https://virt.taifua.com/kvm-forum/2026.html"><meta property="og:title" content="KVM Forum 2026 精选解读 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="六场分享，讨论 CPU 与内存利用、I/O 线程调节及机密虚机和 GPU 热迁移，梳理实际问题、实现难点、方案设计与验证结果。"></head>
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=a86caf1ec623">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=a86caf1ec623">
+<link rel="stylesheet" href="../assets/forum.css?v=a86caf1ec623">
+<link rel="canonical" href="https://virt.taifua.com/kvm-forum/2026.html"><meta property="og:url" content="https://virt.taifua.com/kvm-forum/2026.html"><meta property="og:title" content="KVM Forum 2026 精选解读 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="从 CPU 超分、分层内存、快照共享与磁盘 I/O 调度，延伸到私有页转换、预拷贝停滞判断和 TDX、vGPU 状态迁移。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -25,18 +25,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="on" aria-current="page">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="on">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="on" aria-current="page">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -44,21 +56,19 @@
   </div></header>
   <main id="main"><div class="wrap"><article class="forum-review mechanism-article">
   <header class="mechanism-header">
-    <nav class="mechanism-breadcrumb" aria-label="面包屑"><a href="../conferences.html">会议</a><span aria-hidden="true">/</span><a href="../kvm-forum.html#year-2026">KVM Forum</a></nav>
+    <nav class="mechanism-breadcrumb" aria-label="面包屑"><a href="../kvm-forum.html">KVM Forum</a><span aria-hidden="true">/</span><a href="../kvm-forum.html#year-2026">2026 年演讲</a></nav>
     <h1>KVM Forum 2026 精选解读</h1>
-    <p>六场分享，讨论 CPU 与内存利用、I/O 线程调节及机密虚机和 GPU 热迁移，梳理实际问题、实现难点、方案设计与验证结果。</p>
-    <p class="forum-event"><time datetime="2026-11-12">2026-11-12</time>—<time datetime="2026-11-13">2026-11-13</time> · 加拿大温哥华 · 6 篇精选</p>
+    <p class="forum-event"><time datetime="2026-11-12">2026-11-12</time>—<time datetime="2026-11-13">2026-11-13</time> · 加拿大温哥华 · 8 篇精选</p>
   </header>
   <div class="mechanism-layout">
     <nav class="mechanism-toc" aria-label="文章目录">
       <h2><span data-toc-heading>目录</span><button type="button" data-toc-toggle aria-expanded="true" aria-controls="mechanism-toc-links" hidden>目录 <span data-toc-action>收起</span></button></h2>
-      <ol id="mechanism-toc-links"><li><a href="#preface">一、本届观察</a></li><li><a href="#cpu-overcommit">二、CPU 超分：空闲识别与 vCPU 调度</a></li><li><a href="#memory-tiering">三、QEMU 内存分层：迁移时保留冷热分布</a></li><li><a href="#ept-cow">四、EPT 写时复制：共享快照与独立写入</a></li><li><a href="#io-thread-controller">五、IOThread 动态伸缩：按负载调节 I/O 线程</a></li><li><a href="#tdx-migration">六、TDX 热迁移：受保护状态的导出与接管</a></li><li><a href="#vgpu-migration">七、vGPU 热迁移：缓冲区交接与复制开销</a></li></ol>
+      <ol id="mechanism-toc-links"><li><a href="#preface">一、本届观察</a></li><li><a href="#cpu-overcommit">二、CPU 超分：空闲识别与 vCPU 调度</a></li><li><a href="#memory-tiering">三、QEMU 内存分层：迁移时保留冷热分布</a></li><li><a href="#ept-cow">四、EPT 写时复制：共享快照与独立写入</a></li><li><a href="#io-thread-controller">五、IOThread 动态伸缩：按负载调节 I/O 线程</a></li><li><a href="#tdx-migration">六、TDX 热迁移：受保护状态的导出与接管</a></li><li><a href="#vgpu-migration">七、vGPU 热迁移：缓冲区交接与复制开销</a></li><li><a href="#migration-stall">八、热迁移的停滞检测与切换时机</a></li><li><a href="#guest-memfd-conversion">九、guest_memfd 的共享页与私有页转换</a></li></ol>
     </nav>
     <div class="mechanism-prose"><section id="preface" class="mechanism-section">
 <h2><span class="mechanism-heading-number">一、</span>本届观察</h2>
-<p>KVM Forum 2026 于 11 月 12—13 日在加拿大温哥华举行。本页选择六场与资源利用、存储性能和热迁移直接相关的分享。它们涉及云平台运行中的具体问题：空闲虚机仍占着 CPU 和内存，固定的 I/O 线程配置跟不上负载变化，迁移扫描干扰业务，机密虚机与 GPU 又带来了新的状态传输要求。</p>
-<p>这些方案的工程价值各有侧重。CPU 超分与 EPT 写时复制着眼于单机可承载的实例数量；内存分层关注资源节省对业务延迟的影响；IOThread 控制器尝试降低人工调参成本；TDX 与 vGPU 迁移分别处理状态保护和大体量设备数据传输。</p>
-<p>实验数据引自原始讲稿，实现状态以大会时点为准。</p>
+<p>一台绑核虚机执行 MWAIT 后，宿主可能仍把空闲的 vCPU 记为运行中。迁移线程读过一遍内存，久未使用的冷页又会挤占业务热页。两种情况都会误导资源分配：前者把等待计为计算，后者把迁移读取混入业务访问。CPU 超分与内存分层的两场演讲分别讨论如何识别这些差异。磁盘负载变化时，IOThread 的伸缩还要权衡增加并行度的收益与队列重绑定的暂停开销。</p>
+<p>热迁移的几场演讲可以沿一次切换串起来看：编排器根据剩余数据量的变化选择切换时机；TDX 规定受保护的状态怎样导出；vGPU 的驱动与 QEMU 如何交接缓冲区，则影响停机期间还要复制多少数据。另两场内存议题分别讨论从同一快照启动的虚机何时取得独立副本，以及共享缓冲区何时可以转回私有页。</p>
 </section>
 <section id="cpu-overcommit" class="mechanism-section">
 <h2><span class="mechanism-heading-number">二、</span>CPU 超分：空闲识别与 vCPU 调度</h2>
@@ -106,7 +116,7 @@
 <p>一个 vCPU 从阻塞变为可运行，涉及唤醒宿主线程、进入运行队列以及获得 CPU。同一个 pCPU 改为执行另一个 vCPU，也会切换宿主线程。大量短任务频繁唤醒和交接时，这些路径占用了本可用于客户机的时间。</p>
 <p>减少宿主线程数量，需要另外保存各 vCPU 的寄存器、地址空间关联和可运行状态，并正确处理阻塞、唤醒与跨 CPU 放置。</p>
 <h4>1:1 分配仍需给宿主任务留出运行时间</h4>
-<p>“pCPU 已分配完”描述的是资源配置，并不表示每个客户机始终满负载。宿主的后台线程、内核工作等仍需要 CPU；若它们与繁忙 vCPU 竞争，客户机业务会等待。反过来，持续给予 vCPU 绝对优先级，宿主任务也可能长期得不到运行机会。调度策略需要同时掌握客户机忙闲、待处理事件与宿主任务需求。</p>
+<p>即使所有 pCPU 都已分配给虚拟机，各个客户机的实际负载也会随时间波动。宿主的后台线程、内核工作等仍需要 CPU；若它们与繁忙 vCPU 竞争，客户机业务会等待。反过来，持续给予 vCPU 绝对优先级，宿主任务也可能长期得不到运行机会。调度策略需要同时掌握客户机忙闲、待处理事件与宿主任务需求。</p>
 <h3 id="cpu-overcommit-part-3"><span class="mechanism-heading-number">3. </span>解决方案</h3>
 <h4>动态 MWAIT：把持续空闲交还宿主</h4>
 <p>方案采样绑核 pCPU 的 C0 驻留比例，即处理器处于活动状态的时间比例，用它近似判断客户机负载。客户机繁忙时保留 MONITOR/MWAIT 直接执行，减少退出；持续空闲时切换为截获，由 KVM 管理等待和阻塞。</p>
@@ -470,6 +480,90 @@
 <p>提案分两阶段：第一阶段去除 VFIO 到 QEMU 的复制及 QEMU 中间复制，保留网络栈复制；第二阶段研究继续减少 socket 路径复制。原稿展示的这部分路径以未启用 TLS 为例，属于后续方案。</p>
 <p>这项优化的实际价值，是把可以并行的工作重叠起来，并消除只为地址空间交接产生的复制。继续推进时，需要核算固定页面的成本，处理 DMA 完成、缓冲区回收、取消迁移和网络背压，并覆盖加密传输。停机时间与总迁移时间都应保留为独立指标。</p>
 </section>
+<section id="migration-stall" class="mechanism-section">
+<h2><span class="mechanism-heading-number">八、</span>热迁移的停滞检测与切换时机</h2>
+<div class="forum-talk-source">
+  <p class="forum-source-title">原始演讲：<a href="https://pretalx.com/kvm-forum-2026/talk/J7SQCV/" target="_blank" rel="noopener noreferrer">Optimized Switchover Timing for Live Migration of Memory-Intensive Workloads</a><span aria-hidden="true"> · </span><a class="forum-source-download" href="https://pretalx.com/media/kvm-forum-2026/submissions/J7SQCV/resources/Stall_Detec_Ae5wS54.pdf" target="_blank" rel="noopener noreferrer">原始讲稿（PDF）</a></p>
+  <p class="forum-source-author">Aseef Imran · Red Hat</p>
+</div>
+<h3 id="migration-stall-part-1"><span class="mechanism-heading-number">1. </span>问题与工程价值</h3>
+<p>当客户机持续改写内存，预拷贝的待传量可能长时间在同一区间内波动。继续运行能缩小最后一次复制的工作量，但也要占用源端、目的端和迁移网络。Aseef Imran 将编排器的决策分成两个问题：迁移是否还在取得实质进展；如果准备切换，当前是否正好处于待传量较低的时刻。</p>
+<h3 id="migration-stall-part-2"><span class="mechanism-heading-number">2. </span>实现挑战</h3>
+<p>一次写入突发或短时带宽下降都可能让本轮待传量超过上一轮。只比较相邻两轮，会在短暂恶化时过早中断预拷贝。反过来，如果把每次微小下降都算作有进展，长期徘徊在同一个区间的迁移又会持续消耗带宽。</p>
+<h3 id="migration-stall-part-3"><span class="mechanism-heading-number">3. </span>解决方案</h3>
+<p>讲稿第 29—31 页给出两个时间范围。每轮结束时记录时间与剩余字节数，以 40 秒为观察窗口、4% 为进展幅度，先判断长期趋势，再寻找近期低点。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">判断</th>
+<th scope="col">比较基准</th>
+<th scope="col">动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仍有进展</td>
+<td>当前值比窗口以前的最低值下降超过 4%</td>
+<td>继续预拷贝</td>
+</tr>
+<tr>
+<td>进展停滞、当前值偏高</td>
+<td>下降未超过 4%，且当前值大于窗口内最低值的 1.04 倍</td>
+<td>等待更有利的切换时机</td>
+</tr>
+<tr>
+<td>进展停滞、接近低点</td>
+<td>当前值不超过窗口内最低值的 1.04 倍</td>
+<td>按允许的停机时间与可用迁移模式选择下一步</td>
+</tr>
+</tbody>
+</table>
+<p>例如，窗口以前的最低值为 1,000 MiB，近期最低值为 970 MiB。当前值为 1,200 MiB 时，迁移已停滞，但立刻停机要多复制约 230 MiB。若回落至 980 MiB，既满足停滞判断，也接近近期低点。此时可以根据有效带宽估算停机复制耗时，或由编排器切换到后拷贝。</p>
+<h3 id="migration-stall-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
+<p>讲稿用 6 核、6 GB 内存的 Fedora 虚拟机演示两类轨迹：Redis 配合 <code>memtier_benchmark</code> 产生持续写入，MariaDB 配合 <code>sysbench oltp_common</code> 观察暂时恶化。第三组在 Redis 运行时改变网络带宽，展示链路波动对剩余字节数和预期停机时间的不同影响。</p>
+<h3 id="migration-stall-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
+<p>从 <code>query-migrate</code> 采样，到编排器决定并发出切换命令，客户机还在继续写入。命令到达时待传量可能已离开低点。下一步需要把采样间隔、控制面延迟和业务允许的停机时间一并纳入判断。若停机代价超出预算且不允许后拷贝，编排器还需要处理终止迁移的路径。</p>
+</section>
+<section id="guest-memfd-conversion" class="mechanism-section">
+<h2><span class="mechanism-heading-number">九、</span>guest_memfd 的共享页与私有页转换</h2>
+<div class="forum-talk-source">
+  <p class="forum-source-title">原始演讲：<a href="https://pretalx.com/kvm-forum-2026/talk/XZNHGA/" target="_blank" rel="noopener noreferrer">State of the State: Tracking Memory Conversions in guest_memfd</a><span aria-hidden="true"> · </span><a class="forum-source-download" href="https://pretalx.com/media/kvm-forum-2026/submissions/XZNHGA/resources/main_aPRJ2HI.pdf" target="_blank" rel="noopener noreferrer">原始讲稿（PDF）</a></p>
+  <p class="forum-source-author">Ackerley Tng · Google</p>
+</div>
+<h3 id="guest-memfd-conversion-part-1"><span class="mechanism-heading-number">1. </span>问题与工程价值</h3>
+<p>机密虚拟机用共享页与宿主交换数据，把工作集保存在私有页中。以一个 I/O 缓冲区为例：设备模拟进程在提交请求时可以读写它，客户机收回缓冲区后，同一段客户机物理地址又要恢复为私有内存。Ackerley Tng 讨论的是，内核怎样确认先前的使用者都已放开这段内存。</p>
+<h3 id="guest-memfd-conversion-part-2"><span class="mechanism-heading-number">2. </span>实现挑战</h3>
+<p>最初的模型用宿主用户空间映射提供共享页，用 <code>guest_memfd</code> 提供私有页。切换时，同一客户机地址可能先后对应两份物理内存，保留两份会增加内存占用，需要保留内容时还要复制数据。另一项需求来自宿主管理：例如用 <code>mbind</code> 设置 NUMA 策略需要虚拟地址范围，而私有页的内容必须只对所属虚拟机开放。</p>
+<h3 id="guest-memfd-conversion-part-3"><span class="mechanism-heading-number">3. </span>解决方案</h3>
+<p>讲稿先区分两个操作：<code>mmap</code> 建立一段虚拟地址范围，缺页处理再决定其中的某一页能否映射。<code>GUEST_MEMFD_FLAG_INIT_SHARED</code> 指定文件创建时的初始状态。随着客户机只转换一部分缓冲区，文件内就会同时存在共享页和私有页。</p>
+<p>在讲者提出的原地转换方案中，<code>guest_memfd</code> 逐页记录属性，用户空间通过 <code>ioctl</code> 请求转换。以共享转私有为例，各步骤处理的是不同的访问路径。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">检查对象</th>
+<th scope="col">转换时的处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>进程页表</td>
+<td>撤销目标页已有的用户空间映射，阻止重新映射私有页</td>
+</tr>
+<tr>
+<td>既有引用</td>
+<td>检查页引用计数，识别仍在使用该页的调用者，包括已固定内存的设备路径</td>
+</tr>
+<tr>
+<td>客户机映射</td>
+<td>依据页面归属与状态建立二阶段映射，将私有页交给所属虚拟机</td>
+</tr>
+</tbody>
+</table>
+<h3 id="guest-memfd-conversion-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
+<p>讲稿第 13—14 页从两条路径论证隔离条件。撤销映射后，KVM 无法再沿宿主虚拟地址映射取得该私有页的物理页号。依赖 <code>get_user_pages</code> 的 IOMMU 映射流程也无法新固定这张页。若设备在转换前已经固定页面，旧引用仍然存在，这正是撤销映射之后还要检查引用计数的原因。</p>
+<h3 id="guest-memfd-conversion-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
+<p>引用计数反映页面仍有使用者，具体的释放动作由持有引用的子系统完成。讲稿最后把内存来源扩展到 HugeTLB、DAX 和 VFIO 设备内存。设备可能直接提供物理页号，后续设计需要让 KVM、宿主页表和 <code>iommufd</code> 对同一段内存采用一致的归属与访问规则。</p>
+</section>
 </div>
   </div>
   <nav class="mechanism-related" aria-label="会议资料"><a href="../kvm-forum.html#year-2026">返回年度总览</a><a href="https://pretalx.com/kvm-forum-2026/schedule/nojs" target="_blank" rel="noopener noreferrer">原始议程</a><a href="https://kvm-forum.qemu.org/2026/" target="_blank" rel="noopener noreferrer">会议资料</a></nav>
@@ -477,11 +571,11 @@
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=b0b88be365a6" defer></script></body>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=a86caf1ec623" defer></script></body>
 </html>

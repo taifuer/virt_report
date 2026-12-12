@@ -19,24 +19,25 @@ def navigation(page):
 def test_navigation_groups_reports_and_exposes_reference_pages():
     page = render.render_index_html(Config(), render.build_home_context([], [], []))
     nav = navigation(page)
-    reports = next(node for node in nav.find("details")
-                   if "data-report-menu" in node.attrs)
-    assert reports.find("summary")[0].text() == "报告"
-    assert [node.text() for node in reports.find("a")] == ["日报", "周报", "月报"]
     entries = [node for node in nav.children if getattr(node, "tag", "") in {"a", "details"}]
-    assert [node.find("summary")[0].text() if node is reports else node.text() for node in entries] == [
-        "首页", "报告", "业界", "专题", "会议", "版本", "关于", "",
-    ]
-    assert entries[2].attrs["href"] == "industry/index.html"
-    assert entries[4].attrs["href"] == "conferences.html"
+    assert [node.find("summary")[0].text() if node.tag == "details" else node.text()
+            for node in entries] == ["首页", "社区报告", "业界动态", "技术研究", "版本演进", "关于", ""]
+    menus = {node.attrs["data-nav-menu"]: [(a.text(), a.attrs["href"]) for a in node.find("a")]
+             for node in nav.find("details")}
+    assert menus == {
+        "reports": [("日报", "daily/index.html"), ("周报", "weekly/index.html"),
+                    ("月报", "monthly/index.html"), ("专题", "topics.html")],
+        "industry": [("概览", "industry/overview.html"), ("周报", "industry/index.html")],
+        "research": [("KVM Forum", "kvm-forum.html"), ("学术研究", "academic-conferences.html")],
+    }
     main = Document(page).root.find("main")[0]
-    assert not {"industry/", "industry/index.html", "conferences.html"}.intersection(
+    assert not {"industry/", "industry/index.html", "academic-conferences.html"}.intersection(
         link.attrs.get("href") for link in main.find("a")
     )
     assert entries[0].attrs["aria-current"] == "page"
     assert 'aria-controls="site-navigation" hidden' in page
     assert 'id="site-navigation" hidden' not in page
-    assert 'class="brand-sub">虚拟化社区动态' in page
+    assert 'class="brand-sub">虚拟化动态' in page
 
 
 def test_mobile_brand_keeps_subtitle_outside_the_home_link():
@@ -58,11 +59,13 @@ def test_mobile_brand_keeps_subtitle_outside_the_home_link():
 
 @pytest.mark.parametrize("period", ["daily", "weekly", "monthly"])
 def test_report_archive_selects_both_parent_and_period(period):
-    nav = navigation(render.render_archive_html(Config(), period, []))
+    page = render.render_archive_html(Config(), period, [])
+    nav = navigation(page)
     assert nav.find("summary")[0].attrs["class"] == "on"
     current = [link for link in nav.find("a") if link.attrs.get("aria-current") == "page"]
     assert len(current) == 1
     assert current[0].attrs["href"] == f"../{period}/index.html"
+    assert Document(page).root.find("h1")[0].text() == "社区" + current[0].text()
 
 
 @pytest.mark.parametrize("period,key", [
@@ -126,12 +129,12 @@ def test_conference_pages_express_parent_child_navigation():
                    if node.attrs.get("class") == "conference-page")
     heading_links = article.find("header")[0].find("a")
     assert heading_links == []
-    assert 'href="conferences.html" class="on" aria-current="page">会议</a>' in papers
+    assert 'href="academic-conferences.html" class="on" aria-current="page">学术研究</a>' in papers
     directory_page = render.render_conferences_html(config, content)
     directory = Document(directory_page).root
     directory_article = directory.find("article")[0]
     assert directory_article.find("header")[0].find("nav") == []
-    assert any(node.text() == "查看相关论文" and node.attrs["href"] == "conference-papers.html"
+    assert any(node.text() == "论文清单" and node.attrs["href"] == "conference-papers.html"
                for node in directory_article.find("a"))
     editions, analysis = kvm_forum.load_content()
     academic = render.render_academic_conferences_html(config, content)
@@ -139,15 +142,57 @@ def test_conference_pages_express_parent_child_navigation():
     academic_doc = Document(academic).root
     academic_article = academic_doc.find("article")[0]
     assert academic_article.find("header")[0].find("nav") == []
-    assert not {a.text() for a in academic_article.find("a")} & {"查看相关论文", "收录会议"}
+    assert [(a.text(), a.attrs["href"]) for a in academic_article.find("header")[0].find("a")] == [
+        ("论文清单", "conference-papers.html"), ("会议与出版物", "conferences.html"),
+    ]
     forum_doc = Document(forum).root
     assert not any(node.attrs.get("aria-label") == "面包屑" for node in forum_doc.find("nav"))
     for page in (directory_page, papers, academic, forum):
+        assert [s.text() for s in navigation(page).find("summary")
+                if s.attrs.get("class") == "on"] == ["技术研究"]
         current = [link for link in navigation(page).find("a")
                    if link.attrs.get("aria-current") == "page"]
         assert len(current) == 1
-        assert current[0].text() == "会议"
-        assert current[0].attrs["href"] == "conferences.html"
+        assert current[0].text() == ("KVM Forum" if page == forum else "学术研究")
+        assert current[0].attrs["href"] == ("kvm-forum.html" if page == forum else "academic-conferences.html")
+
+
+def test_research_periods_preserve_annual_records_and_deep_links():
+    from virt_report import conferences
+
+    content = conferences.load_content()
+    periods = render._research_periods(content["analysis"])
+    assert len(periods) < len(content["years"])
+    assert [row["year"] for period in periods for row in period["years"]] == content["years"]
+    assert {"2026", "2025", "2024"} <= {p["label"] for p in periods}
+    assert "2005—2008" in [p["label"] for p in periods]
+    page = render.render_academic_conferences_html(Config(), content)
+    overview = next(nav for nav in Document(page).root.find("nav")
+                    if nav.attrs.get("aria-label") == "按阶段查看研究趋势")
+    assert len(overview.find("a")) == len(periods)
+    for period, link in zip(periods, overview.find("a"), strict=True):
+        assert period["trend"] and period["trend"] in link.text()
+        assert period["trend"] not in [year["summary"] for year in period["years"]]
+        assert page.count(f'href="#{period["anchor"]}"') == 1
+        assert page.count(f'id="{period["anchor"]}"') == 1
+        for year in period["years"]:
+            assert [p["id"] for p in year["representative_papers"]] == year["representative_ids"]
+            assert all(p["year"] == year["year"] for p in year["representative_papers"])
+            assert page.count(f'id="year-{year["year"]}"') == 1
+            assert f'?scope=all&amp;year={year["year"]}"' in page
+
+
+def test_research_periods_keep_new_years_and_reject_overlapping_groups():
+    analysis = {
+        "years": [{"year": year, "headline": str(year)} for year in [2022, 2027, 2023]],
+        "periods": [{"start": 2022, "end": 2023, "headline": "沙箱与隔离"}],
+    }
+    groups = render._research_periods(analysis)
+    assert [group["label"] for group in groups] == ["2027", "2022—2023"]
+    assert groups[0]["headline"] == "2027"
+    analysis["periods"].append({"start": 2023, "end": 2025, "headline": "重复"})
+    with pytest.raises(ValueError, match="2023"):
+        render._research_periods(analysis)
 
 
 def test_mobile_menu_has_progressive_disclosure_and_footer_is_compact():

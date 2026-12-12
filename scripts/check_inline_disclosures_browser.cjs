@@ -61,7 +61,8 @@ async function mechanisms(page,width) {
 async function about(page,width) {
   await page.goto(`${base}/about.html`);
   const details=page.locator('.about-updates'),summary=details.locator('summary');
-  assert.equal(await details.getAttribute('open'),null,'updates remain initially collapsed');
+  assert(await details.evaluate(node=>node.open),'updates are visible on arrival');
+  assert(await details.locator('.update-list').isVisible());
   const layout=await summary.evaluate(node=>{
     const style=getComputedStyle(node),heading=node.querySelector('h2');
     return {justify:style.justifyContent,gap:parseFloat(style.columnGap),grow:getComputedStyle(heading).flexGrow,
@@ -70,6 +71,8 @@ async function about(page,width) {
   assert(['start','flex-start','normal'].includes(layout.justify),'updates arrow must follow the title, not use space-between');
   assert.equal(layout.grow,'0','updates title must not push the arrow to the far edge');
   assert(layout.gap>=0 && layout.gap<=16 && layout.after!=='none');
+  await summary.click(); await settle(page);
+  assert(!(await details.evaluate(node=>node.open)));
   const closed=await transform(summary,'::after');
   await summary.focus(); await page.keyboard.press('Enter'); await settle(page);
   assert(await details.evaluate(node=>node.open)); assert(await details.locator('.update-list').isVisible());
@@ -78,8 +81,10 @@ async function about(page,width) {
   await noOverflow(page,`about/${width}`); await shot(page,summary,'about-collapsed',width);
   await summary.click(); await settle(page); assert(await details.evaluate(node=>node.open));
   const latest=details.locator('.update-item').first();
-  assert.match(await latest.locator('h3').innerText(),/业界动态/);
-  assert.equal(await latest.locator('time').getAttribute('datetime'),'2026-11-24');
+  assert.match(await latest.locator('h3').innerText(),/技术研究/);
+  assert.equal(await latest.locator('time').getAttribute('datetime'),'2026-12-12');
+  assert.doesNotMatch(await details.innerText(),/AI 模型更新|DeepSeek/);
+  assert.equal(await page.getByRole('link',{name:'虚拟化论文清单'}).getAttribute('href'),'conference-papers.html');
   assert.match(await details.locator('li:has(time[datetime="2026-10-13"]) h3').innerText(),/虚拟化原理讲解/);
   await noOverflow(page,`about expanded/${width}`);
   await shot(page,summary,'about-expanded',width);
@@ -119,7 +124,7 @@ async function topicsAndNavigation(page,width) {
   await page.keyboard.press('Space'); await settle(page); assert.equal(await button.getAttribute('aria-expanded'),'true');
   if(width<700) {
     await page.locator('[data-site-menu-toggle]').click();
-    const reports=page.locator('.nav-reports>summary');
+    const reports=page.locator('[data-nav-menu="reports"]>summary');
     const gap=await reports.evaluate(node=>{
       const range=document.createRange();range.selectNodeContents(node.firstChild);
       return node.querySelector('svg').getBoundingClientRect().left-range.getBoundingClientRect().right;

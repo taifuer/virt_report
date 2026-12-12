@@ -30,7 +30,7 @@
 </section>
 
 <section id="flow" class="mechanism-section">
-  <h2>建立 IOMMU 映射，再提交 DMA</h2>
+  <h2>IOMMU 映射与 DMA 提交</h2>
   <p>先建立设备与地址空间的关联，再映射客户机 RAM。之后客户机提交请求，设备发出 DMA，IOMMU 检查目标地址与权限。下面可以切换设备读、设备写以及三种映射状态，观察目标内存是否被访问。</p>
   {% include '_vfio_lab.html' %}
   <h3>配置阶段</h3>
@@ -63,7 +63,7 @@
 </section>
 
 <section id="implementation" class="mechanism-section">
-  <h2>源码：RAM 区域到 DMA 映射</h2>
+  <h2>DMA 映射的源码实现</h2>
   <h3>QEMU 从 RAM 布局生成 DMA 映射</h3>
   <pre><code>vfio_listener_region_add()
   vfio_container_region_add()
@@ -94,7 +94,7 @@ IOMMUFD：iommufd_ioas_map()
 </section>
 
 <section id="tradeoffs" class="mechanism-section">
-  <h2>直通减少的开销与保留的成本</h2>
+  <h2>设备直通的性能开销</h2>
   <p>回到 GPA <code>0x00400080</code> 的例子，映射建立后，设备通过 IOMMU 访问对应宿主页，无需 QEMU 为这次数据搬运解析一条 virtqueue 或复制报文。省下的是软件设备数据路径的一部分工作；IOMMU 转换、硬件队列、设备中断以及客户机驱动仍要运行。BAR 是否能够直接映射、设备是否需要其他模拟，也会影响实际退出次数。</p>
   <p>对本例可以先核对地址和方向：IOVA 0x00400080 应命中映射页，读写权限应与设备操作相符，页内偏移仍为 0x80。映射缺失或越权出现的是 IOMMU 访问故障；性能低但没有故障时，则继续检查队列、中断、DMA 带宽与 NUMA。</p>
   <p>评估应分开一次性的接管与映射成本、正常运行的吞吐和尾延迟，以及停止、复位和迁移的管理成本。大内存虚拟机还要观察页固定规模与映射耗时；高频小 I/O 则更容易暴露中断和调度开销。若增加虚拟 IOMMU 来细化客户机 DMA 权限，还需评估动态映射和 IOTLB 更新，不能沿用本例长期映射全部可访问 RAM 的开销结论。</p>

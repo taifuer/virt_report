@@ -35,7 +35,7 @@
   <p><code>ram_backend_memory_alloc()</code> 为后端内嵌的 <code>backend-&gt;mr</code> 初始化 RAM 区域；<code>qemu_ram_alloc()</code> 创建相应 RAMBlock，关联 <code>mr-&gt;ram_block</code>。RAMBlock 保存宿主基址 <code>host</code>、当前长度 <code>used_length</code>、最大长度 <code>max_length</code> 等信息。本例只有一份 8 GiB 的主 RAM 后备，之后的高低端别名共享它。<a href="{{ qemu_source }}backends/hostmem-ram.c#L18-L43">RAM 后端分配</a>、<a href="{{ qemu_source }}system/physmem.c#L2479-L2579">RAMBlock 创建</a></p>
   <h3>地址映射与物理页分配</h3>
   <p>在本例的私有匿名内存路径上，<code>qemu_anon_ram_alloc()</code> 调用 <code>qemu_ram_mmap()</code>，通过 mmap 建立宿主虚拟地址映射。设 RAMBlock 的宿主基址为 <code>B</code>，则后备偏移 <code>x</code> 对应用户地址 <code>B + x</code>。这段用户地址可以连续，承载它的宿主物理页无需连续。<a href="{{ qemu_source }}util/oslib-posix.c#L208-L235">匿名映射入口</a>、<a href="{{ qemu_source }}util/mmap-alloc.c#L184-L208">mmap 实现</a></p>
-  <p>默认未启用 <code>prealloc</code>。宿主通常随访问处理缺页，提供零页或分配实际页面；固件加载、设备初始化也可能提前访问部分内存。因此，后端创建成功并不表示进程已经占用 8 GiB 物理内存。启用预分配会把更多取页工作提前到初始化阶段，增加启动耗时和初始驻留内存，同时降低运行初期的缺页开销。KVM 的二级页表还需要另外建立，预分配宿主页不会自动完成这一层。<a href="{{ qemu_source }}system/physmem.c#L2168-L2205">宿主后备分配入口</a>、<a href="{{ qemu_source }}backends/hostmem.c#L420-L429">预分配条件</a></p>
+  <p>默认未启用 <code>prealloc</code>。宿主通常随访问处理缺页，提供零页或分配实际页面；固件加载、设备初始化也可能提前访问部分内存。8 GiB 表示后端容量，进程的实际驻留内存随访问增长。启用预分配会把更多取页工作提前到初始化阶段，增加启动耗时和初始驻留内存，同时降低运行初期的缺页开销。KVM 的二级页表还需要另外建立，预分配宿主页不会自动完成这一层。<a href="{{ qemu_source }}system/physmem.c#L2168-L2205">宿主后备分配入口</a>、<a href="{{ qemu_source }}backends/hostmem.c#L420-L429">预分配条件</a></p>
 </section>
 
 <section id="layout" class="mechanism-section">
@@ -77,14 +77,14 @@ memory_region_add_subregion(system_memory, x86ms-&gt;above_4g_mem_start,
 </section>
 
 <section id="flatten" class="mechanism-section">
-  <h2>生成 FlatView、注册 KVM 与访问高端 RAM</h2>
+  <h2>FlatView 生成与内存槽注册</h2>
   <h3>把区域树展开为可见区间</h3>
   <p>机器和设备逐步挂接区域，每次最外层内存事务提交时，内存框架处理待更新的地址空间。<code>render_memory_region()</code> 先展开高优先级子区域，再由当前终止区域填充剩余空洞。纯容器的 <code>terminates</code> 为 false，只有已展开的子区域会进入结果。别名先修正地址基址并递归到目标，只读等属性随路径向下传递。生成结果经过相邻区间合并，再建立 AddressSpaceDispatch。</p>
   <p>对本例的高端 RAM，展开结果记录 GPA 起点为 4 GiB、长度为 6 GiB、目标区域为 pc.ram、区域起始偏移为 2 GiB。客户机通过高端别名找到后备内存的关系，被保存为可以直接查询的区间。低端的设备覆盖会进一步切分 RAM 可见范围，最终的 FlatRange 和 KVM 内存槽数量取决于分割后的区间。<a href="{{ qemu_source }}system/memory.c#L595-L685">拓扑展开</a>、<a href="{{ qemu_source }}system/memory.c#L747-L772">生成视图和 dispatch</a></p>
   <h3>将 GPA 与宿主地址登记到 KVM</h3>
   <p>KVM 的 MemoryListener 已在板级初始化之前注册。内存框架比较视图并通知区域变化；<code>kvm_region_add()</code> 先把新增区间排队，监听器的 <code>kvm_region_commit()</code> 再调用 <code>kvm_set_phys_mem()</code> 处理这些区间。对普通 RAM，它取得区域的宿主基址和偏移，填入 KVMSlot，最后经 <code>kvm_set_user_memory_region()</code> 调用 KVM 的内存注册 ioctl。宿主能力决定使用 <code>KVM_SET_USER_MEMORY_REGION</code> 或 REGION2 接口。</p>
   <p>本例高端 RAM 提供的对应关系是 <code>GPA 4 GiB → HVA B + 2 GiB</code>，长度为 6 GiB。内核由此知道这一段客户机 RAM 的宿主用户地址，随后才能取得对应的宿主物理页并建立二级映射。内存槽注册本身不会预建全部 EPT；首次访问与失效处理见<a href="kvm-ept-fault.html">KVM 内存映射与 EPT 缺页处理</a>。<a href="{{ qemu_source }}accel/kvm/kvm-all.c#L1505-L1537">区间与宿主地址换算</a>、<a href="{{ qemu_source }}accel/kvm/kvm-all.c#L1736-L1828">更新排队与提交</a></p>
-  <h3>沿 GPA 0x100001000 找到同一份 RAM</h3>
+  <h3>GPA 0x100001000 的地址解析</h3>
   <p>现在访问客户机物理地址 <code>0x100001000</code>，即 4 GiB + 4 KiB。这个位置落入高端 RAM，换算后的后备偏移为 2 GiB + 4 KiB。若 QEMU 用户态通过 <code>address_space_rw()</code> 访问它，会读取 <code>AddressSpace.current_map</code>，由 dispatch 查找 MemoryRegionSection，再按以下关系计算：</p>
   <pre><code>区域内偏移 = 访问地址
            - section.offset_within_address_space
@@ -116,7 +116,7 @@ memory_region_add_subregion(system_memory, x86ms-&gt;above_4g_mem_start,
 </section>
 
 <section id="topology" class="mechanism-section">
-  <h2>局部映射示例：别名、覆盖与空洞</h2>
+  <h2>内存别名、覆盖与地址空洞</h2>
   <p>上面的 Q35 布局说明了主 RAM 如何初始化。下面用一个独立的 64 KiB 教学模型演示区域覆盖，便于逐项核对地址；这里的 system、bus 和设备均为简化对象，不对应 Q35 的完整布局，也与 x86 的 64 KiB 端口 I/O 空间无关。</p>
   <p>模型的低 32 KiB 为 RAM；在 0x2000 处放置长度为 16 KiB 的别名 window，指向独立设备总线 bus 的一段。bus 的两个叶子区域都是 4 KiB MMIO，分别位于 0x1000 和 0x3000，其余位置是纯容器留下的空洞。</p>
   <pre><code>system：容器，大小 0x10000
@@ -133,7 +133,7 @@ bus：独立容器，大小 0x8000
 </section>
 
 <section id="lookup" class="mechanism-section">
-  <h2>交互演示：窗口开关与地址解析</h2>
+  <h2>内存窗口与地址解析演示</h2>
   {% include '_memory_region_lab.html' %}
   <p>演示固定为 4 字节对齐访问，两块示例设备均接受该宽度。每次修改布局后立即生成新视图，再查询选定地址。默认布局的主要 FlatRange 如下；没有映射的尾部不会成为普通 RAM 或 MMIO 的 FlatRange。</p>
   <table><thead><tr><th scope="col">system 地址范围</th><th scope="col">目标区域</th><th scope="col">起始区域偏移</th></tr></thead><tbody>
@@ -159,7 +159,7 @@ bus：独立容器，大小 0x8000
 </section>
 
 <section id="evolution" class="mechanism-section">
-  <h2>地址视图的更新成本与观察</h2>
+  <h2>地址视图的更新开销</h2>
 
   <p>预先展开减少了运行时反复解释拓扑的工作，但映射变更需要重建、比较和发布视图，并协调监听器及旧对象的生命周期。热插拔、BAR 重定位主要承担更新成本；普通 MMIO 和用户态 DMA 频繁使用已经生成的查找结果。</p>
   <p>可在目标 QEMU 的 HMP monitor 中执行以下只读命令。第一条同时显示区域 owner/parent，第二条显示展开后的 FlatView。对照区域名称、起止地址与偏移，可以检查 BAR 窗口或 RAM 别名；这些输出描述 QEMU 映射，不列出客户机页表或完整 EPT 内容。<a href="{{ qemu_source }}hmp-commands-info.hx#L230-L242">命令定义</a></p>

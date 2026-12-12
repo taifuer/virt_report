@@ -378,7 +378,7 @@ def _completion_interrupts(scene: dict) -> None:
         sources = ["dpdk-split-tx" if tx else "dpdk-split-rx", "vhost-user", "kvm-irqfd"]
     else:
         description = "vDPA 硬件发布完成后产生设备中断，宿主 vDPA 回调触发 call eventfd，再进入 KVM irqfd。"
-        detail = "本例选择宿主回调与 irqfd 的软件递送路径；硬件直接处理 virtqueue 不等于中断也直投 Guest。厂商中断寄存器与固件内部实现不在图中展开。"
+        detail = "本例由硬件处理 virtqueue，完成中断经宿主回调和 irqfd 递送给客户机。"
         label = "设备 IRQ → vDPA 回调 → irqfd"
         sources = ["virtio-ring-spec", "vhost-setup", "kvm-irqfd"]
     notify.update(
@@ -902,7 +902,7 @@ def enrich_network_demo(demo: dict) -> None:
         scene["assumptions"].append(
             "队列固定为 8 槽 direct descriptors；地址是示意 GPA / IOVA。TX 选择 xmit_skb 的 can_push=false "
             "且 skb 无分片分支，形成 12 B 头 + 60 B 帧两项；RX 选择 add_recvbuf_small，"
-            "设备可写长度 12 + GOOD_PACKET_LEN = 1530 B，不等于页片段的实际分配大小。"
+            "设备可写长度 12 + GOOD_PACKET_LEN = 1530 B。页片段还需容纳头部预留空间等数据。"
         )
         _split_publications(scene)
         _backend_notifications(scene)

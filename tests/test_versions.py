@@ -297,6 +297,33 @@ def test_version_checked_date_uses_site_timezone_without_changing_release_date(t
     assert json.dumps(content, sort_keys=True) == original
 
 
+@pytest.mark.parametrize("field", ["notes", "highlights"])
+def test_detailed_view_deduplicates_and_limits_changes_without_truncating_source(field):
+    changes = ["变更一", "变更一", "变更二", "变更三", "变更四", "变更五", "变更六"]
+    row = dict(record(), project_label="QEMU", year="2026", notes=[])
+    row[field] = changes.copy()
+    page = render.render_versions_html(Config(), {"projects": versions.PROJECTS, "releases": [row]})
+    notes, = [node for node in versions.Document(page).root.find("ul")
+              if "version-notes" in node.attrs.get("class", "").split()]
+    assert [item.text() for item in notes.find("li")] == ["变更一", "变更二", "变更三", "变更四", "变更五"]
+    assert row[field] == changes
+
+
+def test_recent_feature_releases_have_distinct_sourced_changes(tmp_path):
+    content = versions.load_content(Config(storage=Storage(tmp_path / "db")), today=date(2026, 12, 12))
+    recent = {f'{r["project"]}:{r["version"]}': r for r in content["releases"]
+              if r["kind"] == "feature" and r["year"] in {"2025", "2026"}}
+    assert {r["project"] for r in recent.values()} == set(versions.PROJECTS)
+    for key, row in recent.items():
+        assert 3 <= len(row["notes"]) <= render.MAX_VERSION_NOTES, key
+        assert len(row["notes"]) == len(set(row["notes"])), key
+        assert row["note_source_url"].startswith("https://"), key
+    assert "TDX" in recent["kvm:6.16"]["notes"][0]
+    assert "误删" in recent["libvirt:11.0.0"]["notes"][0]
+    assert "virtio" in recent["dpdk:26.07.0"]["topics"]
+    assert "vfio" not in recent["spdk:26.05"]["topics"]
+
+
 def test_reviewed_notes_cover_bundled_english_and_historical_milestones():
     def unique_pairs(pairs):
         result = {}
@@ -312,7 +339,7 @@ def test_reviewed_notes_cover_bundled_english_and_historical_milestones():
                    if r["kind"] == "feature"}
     assert set(notes) <= feature_ids
     for key, entry in notes.items():
-        assert 1 <= len(entry["highlights"]) <= 4, key
+        assert 1 <= len(entry["highlights"]) <= render.MAX_VERSION_NOTES, key
         assert all(re.search(r"[\u4e00-\u9fff]", text) for text in entry["highlights"]), key
         if entry.get("source_url"):
             assert entry["source_url"].startswith("https://"), key
@@ -382,14 +409,11 @@ def test_november_public_snapshot_preserves_release_dates_and_feature_only_displ
     assert "UNDEFINED" in page and "MIGRATED" in page
     kernel = next(row for row in content["releases"]
                   if row["project"] == "kvm" and row["version"] == "7.3")
-    assert len(kernel["notes"]) == 2
-    assert all(text.startswith("x86 VMX") for text in kernel["notes"])
-    assert kernel["note_source_url"] == (
-        "https://github.com/torvalds/linux/commit/634c347df123b3938f01c10470b12b5063dae2fe"
-    )
-    assert "嵌套 VM-entry" in page
-    assert "KVM 合并说明" not in page
-    assert kernel["note_source_url"] not in page
+    assert 3 <= len(kernel["notes"]) <= render.MAX_VERSION_NOTES
+    assert "嵌套 VM-entry" in kernel["notes"][0]
+    assert any("GICv5" in note for note in kernel["notes"])
+    assert kernel["note_source_url"] == "https://lkml.iu.edu/2608.3/03637.html"
+    assert f'href="{kernel["note_source_url"]}"' in page
     assert f'href="{kernel["source_url"]}"' in page
 
 

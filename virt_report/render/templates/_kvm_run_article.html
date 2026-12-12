@@ -12,16 +12,10 @@
 </section>
 
 <section id="objects" class="mechanism-section">
-  <h2>从 /dev/kvm 建立 VM 与 vCPU</h2>
-  <p>一个用户态虚拟机程序先打开 <code>/dev/kvm</code>，查询 API 与可用能力，再创建 VM、登记 RAM、创建 vCPU 并设置初始寄存器。KVM 用文件描述符区分操作范围：VM 级资源供多个 vCPU 共用，每个 vCPU 则保存独立的执行上下文。</p>
-  {{ diagram('kvm-internal-objects', '从用户态接口到客户机执行', 'VM 描述符用于配置共享资源，vCPU 描述符用于配置并运行某个处理器。调用 KVM_RUN 的宿主线程进入内核，再进入硬件客户机环境；共享 kvm_run 负责必要的用户态交接。') }}
-  <table><thead><tr><th scope="col">接口</th><th scope="col">负责的范围</th><th scope="col">典型操作</th></tr></thead><tbody>
-    <tr><td><code>/dev/kvm</code></td><td>宿主 KVM 能力与对象创建</td><td>查询能力，以 KVM_CREATE_VM 得到 VM 描述符</td></tr>
-    <tr><td>VM 描述符</td><td>这一台虚拟机的共享资源</td><td>登记内存槽、配置中断、创建 vCPU</td></tr>
-    <tr><td>vCPU 描述符</td><td>一个客户机处理器的执行状态</td><td>设置寄存器、映射交接区、调用 KVM_RUN</td></tr>
-  </tbody></table>
-  <p>创建 VM 得到的是待配置对象，内存槽描述 GPA 与用户态 RAM 后备范围的关系，vCPU 创建也不会自行启动客户机。准备完毕后，QEMU 的对应宿主线程调用 KVM_RUN，才开始执行这个 vCPU。线程进入内核、进入客户机、再返回用户态时，仍是同一个可被 Linux 调度的任务；它不必独占一个物理核。<a href="{{ linux_source }}Documentation/virt/kvm/api.rst#L149-L161">VM 创建接口</a>、<a href="{{ linux_source }}include/linux/kvm_host.h#L326-L350">vCPU 对象</a></p>
-  <p>在 QEMU 中，这条准备路径从一个 <code>CPUState</code> 对象衔接到一个宿主线程：<code>kvm_start_vcpu_thread()</code> 创建线程，入口 <code>kvm_vcpu_thread_fn()</code> 接收同一个 CPUState。线程先执行 <code>kvm_init_vcpu()</code>，取得 vCPU 描述符并映射 <code>kvm_run</code>，再进入下面的循环。机器模型、RAM 和设备的建立过程见<a href="qemu-vm-startup.html">QEMU 虚拟机启动过程</a>；Guest 发现并启动多个 CPU、安排应用线程的过程见<a href="multi-vcpu-coordination.html">多 vCPU 协同</a>。</p>
+  <h2>vCPU 线程与 KVM_RUN</h2>
+  <p>以一台已经<a href="kvm-vm-creation.html#handles">创建好 VM 和 vCPU</a> 的虚拟机为例。QEMU 为每个 vCPU 建立一个宿主线程。线程通过自己的 vCPU 文件描述符调用 <code>KVM_RUN</code>，通过共享的 <code>kvm_run</code> 读取退出原因和设备请求。多个 vCPU 使用同一套客户机内存映射，各自保存寄存器和执行位置。</p>
+  {{ diagram('kvm-internal-objects', 'vCPU 线程与客户机执行', '线程调用 KVM_RUN 进入内核，由 KVM 安排进入客户机。需要用户态处理时，QEMU 从当前 vCPU 的共享区读取退出信息。') }}
+  <p>在 QEMU 中，<code>kvm_start_vcpu_thread()</code> 把 <code>CPUState</code> 交给线程入口 <code>kvm_vcpu_thread_fn()</code>。入口函数调用 <code>kvm_init_vcpu()</code>，取得 vCPU 描述符并映射共享区，随后进入运行循环。线程在用户态、内核态和客户机之间切换时，Linux 调度器看到的始终是同一个任务。客户机如何启动其他处理器并分配任务，见<a href="multi-vcpu-coordination.html">多 vCPU 协同</a>。</p>
   <pre><code>do {
     qemu_process_cpu_events(cpu);
 
@@ -56,7 +50,7 @@ if (r &lt;= 0)
 </section>
 
 <section id="paths" class="mechanism-section">
-  <h2>跟踪实例：CPUID 后读取一个设备寄存器</h2>
+  <h2>CPUID 与设备寄存器访问示例</h2>
   <h3>在内核中处理 CPUID</h3>
   <p>客户机执行 CPUID 时，VMX 后端按硬件退出原因找到 <code>kvm_emulate_cpuid()</code>。该函数读取客户机 EAX、ECX，按照虚拟 CPU 配置计算结果，写回 EAX、EBX、ECX、EDX，并推进被模拟的指令。普通执行路径返回“已处理”，<code>vcpu_run()</code> 继续循环，QEMU 的那次 KVM_RUN 仍未返回。<a href="{{ linux_source }}arch/x86/kvm/cpuid.c#L2090-L2105">CPUID 模拟</a></p>
   <p>查询结果来自客户机可见的 CPU 配置。QEMU 在启动时参与设置虚拟 CPU 能力，后续常规 CPUID 查询由 KVM 使用已保存的配置处理。</p>
@@ -86,7 +80,7 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
 </section>
 
 <section id="structures" class="mechanism-section">
-  <h2>交接载体：kvm_run 的 I/O 字段</h2>
+  <h2>kvm_run 的 I/O 字段</h2>
   <p>QEMU 通过 <code>KVM_CREATE_VCPU</code> 获得 vCPU 文件描述符，查询 <code>KVM_GET_VCPU_MMAP_SIZE</code> 后，以该描述符映射共享区。<code>CPUState.kvm_run</code> 指向起始位置的 <code>struct kvm_run</code>。共享区包含请求字段及部分附加数据，不是所有客户机寄存器和设备状态的完整副本。<a href="{{ qemu_source }}accel/kvm/kvm-all.c#L573-L597">创建与映射</a></p>
   <table><thead><tr><th scope="col">字段</th><th scope="col">格式</th><th scope="col">写入方与使用方</th></tr></thead><tbody>
     <tr><td><code>exit_reason</code></td><td>32 位枚举值</td><td>KVM 写入；QEMU 在正常返回后选择对应联合体成员</td></tr>
@@ -101,7 +95,7 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
 </section>
 
 <section id="completion" class="mechanism-section">
-  <h2>暂停边界：完成当前 I/O 后停止执行</h2>
+  <h2>vCPU 暂停与在途 I/O</h2>
   <p>前面的读取沿“返回 MMIO 请求 → QEMU 填入结果 → 再次 KVM_RUN”完成。管理线程若在这个往返中要求暂停，仍需走完当前指令的交接，随后停止执行新的客户机指令。对于 KVM_EXIT_IO、KVM_EXIT_MMIO 等接口，设备回调结束时，内核可能还保留尚未完成的指令模拟；KVM API 要求重新进入 KVM_RUN，才能把这部分客户机状态视为一致。这个顺序直接影响暂停、快照与热迁移。</p>
   <table><thead><tr><th scope="col">阶段</th><th scope="col">共享区</th><th scope="col">内核中的读取状态</th></tr></thead><tbody>
     <tr><td>请求返回</td><td>MMIO 地址、长度及读方向有效</td><td>等待用户态提供读结果，指令未完成</td></tr>
@@ -109,7 +103,7 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
     <tr><td>下一次 KVM_RUN</td><td>内核读取 data；必要时发布下一个片段</td><td>消费结果、推进片段或完成指令</td></tr>
     <tr><td>完成后继续执行或返回</td><td>随后一次返回按新的原因解释</td><td>可以进入客户机；也可以响应暂停而不执行新指令</td></tr>
   </tbody></table>
-  <h3>设备已经返回数据，管理线程同时请求暂停</h3>
+  <h3>I/O 完成与并发暂停请求</h3>
   <p>假设 QEMU 已把上例的 <code>78 56 34 12</code> 写入共享区，此时收到暂停请求。若直接保存 CPU 状态，内核中的 MMIO 指令仍未完成；若直接恢复正常运行，客户机又可能执行更多指令。需要的动作是：重新进入 KVM，消费这次读取结果，随后停在下一条客户机指令执行之前。</p>
   <p><code>immediate_exit = 1</code> 提供这个“完成待处理操作后立即返回”的入口。Linux 6.18 在 KVM_RUN 入口采样该字段，记录 <code>wants_to_run = false</code>；x86 路径先调用 <code>arch.complete_userspace_io</code> 指向的继续处理函数，再检查 wants_to_run。单片段读取完成后，KVM 以 <code>-EINTR</code> 返回，期间不执行新的客户机指令。多片段 I/O 若还需用户态提供数据，会先发布下一片段；调用方要继续交接，直到整个操作完成。<a href="{{ linux_source }}virt/kvm/kvm_main.c#L4475-L4478">入口采样</a>、<a href="{{ linux_source }}arch/x86/kvm/x86.c#L11936-L11952">完成与退出的顺序</a></p>
   <p>这个字段在入口读取一次。单独改写它不会使一个已经在客户机中运行的 vCPU 立即退出；QEMU 结合信号 kick 让线程离开运行路径，并在必要的重新进入中完成 I/O。<a href="{{ qemu_source }}accel/kvm/kvm-all.c#L3179-L3198">QEMU 的重新进入与 kick</a>、<a href="{{ linux_source }}Documentation/virt/kvm/api.rst#L6693-L6707">I/O 完成约定</a></p>
@@ -117,13 +111,13 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
 </section>
 
 <section id="notifications" class="mechanism-section">
-  <h2>通知优化：ioeventfd 与 irqfd 的处理路径</h2>
+  <h2>ioeventfd 与 irqfd 通知机制</h2>
   <p>上例的寄存器读取需要设备返回 4 字节结果，vCPU 必须等待这次读取完成。virtio 的队列 doorbell 写入则只表示“队列里有新请求”：描述符和缓冲区已经由客户机写入共享内存，后端可以异步处理。KVM 因而可以用事件通知替代这次通用用户态寄存器回调。</p>
   {{ diagram('kvm-eventfd-comparison', '提交方向：普通 MMIO 回调与 ioeventfd', '同一个队列 doorbell，可以经过 QEMU 通用回调，也可以由 KVM 命中 ioeventfd 后直接通知后端。虚线表示共享内存访问；eventfd 本身只携带事件计数。') }}
-  <h3>客户机 → 后端：ioeventfd 匹配队列通知</h3>
+  <h3>ioeventfd 与队列通知</h3>
   <p>QEMU 通过 <code>KVM_IOEVENTFD</code> 注册 PIO / MMIO 地址、访问长度及可选的匹配值。客户机写入 doorbell 后，KVM 在内核 I/O 总线上命中注册项，调用 <code>eventfd_signal()</code> 通知监听者，完成这次写入并继续客户机。监听者可以是 QEMU 的专用后端、内核 vhost worker 或其他后端；同一 vCPU 线程无需返回 QEMU 执行通用 MMIO 回调。<a href="{{ linux_source }}virt/kvm/eventfd.c#L758-L814">地址匹配与写入处理</a></p>
   <p>此处省去的是特定通知导致的 <strong>KVM_RUN 用户态往返</strong>。常见 x86 路径仍需先 VM Exit 到 KVM；后端线程也仍可能被唤醒和调度。设备配置读取、不匹配的寄存器访问与异常处理继续使用各自的原路径。</p>
-  <h3>后端 → 客户机：irqfd 通知完成</h3>
+  <h3>irqfd 与完成中断</h3>
   <p>后端处理缓冲区并发布 used 记录后，可以触发与 <code>KVM_IRQFD</code> 绑定的 eventfd。KVM 根据已配置的 GSI / MSI 路由设置客户机待处理中断，按 vCPU 状态及中断允许条件交付。内核后端由此省去“通知 QEMU，再由 QEMU 调用中断注入接口”的接力；用户态后端触发 eventfd 本身仍可能需要系统调用。电平触发还需要处理线路撤销和 resample。<a href="{{ linux_source }}Documentation/virt/kvm/api.rst#L3177-L3204">IRQFD 接口</a></p>
   {{ diagram('kvm-irqfd-comparison', '完成方向：QEMU 中转与 irqfd', '后端先发布 used，再通知客户机。irqfd 将 callfd 事件接入 KVM 中断路由，省去 QEMU 中转；callfd 与提交方向的 kickfd 是独立事件，完成数据仍在共享队列中。') }}
   <table><thead><tr><th scope="col">路径</th><th scope="col">方向与内容</th><th scope="col">减少的步骤</th><th scope="col">保留的工作</th></tr></thead><tbody>
@@ -134,8 +128,9 @@ mmio.data[0..3]   = 78 56 34 12</code></pre>
   <p>eventfd 中不传网包、磁盘数据或描述符链。提交方向由后端读取 avail 和描述符，完成方向由客户机读取 used；双方还须遵守队列的内存顺序。通知次数可以因批处理或通知抑制而少于请求数。队列的具体布局见<a href="network-io.html#virtqueue">virtqueue 数据结构与发包过程</a>。</p>
 </section>
 
+{% include '_kvm_requests_article.html' %}
 <section id="implementation" class="mechanism-section">
-  <h2>源码调用链：运行、分派与继续执行</h2>
+  <h2>vCPU 运行循环的源码实现</h2>
   <table><thead><tr><th scope="col">执行层</th><th scope="col">入口与关键操作</th></tr></thead><tbody>
     <tr><td>QEMU 外层循环</td><td><a href="{{ qemu_source }}accel/kvm/kvm-all.c#L3154-L3254"><code>kvm_cpu_exec()</code></a> 调用 KVM_RUN，按 IO / MMIO 等原因分派，处理完成后继续循环。</td></tr>
     <tr><td>KVM 入口与收尾</td><td><a href="{{ linux_source }}arch/x86/kvm/x86.c#L11936-L11956"><code>kvm_arch_vcpu_ioctl_run()</code></a> 先调用 complete_userspace_io，再检查是否继续执行，进入 vcpu_run。</td></tr>

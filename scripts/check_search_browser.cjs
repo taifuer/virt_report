@@ -47,12 +47,18 @@ fs.mkdirSync(shots, {recursive: true});
       await page.locator('[data-editorial-kind="papers"] a[href="conference-papers.html#paper-osdi12-dune"]').click();
       await page.locator('#paper-osdi12-dune:visible').waitFor();
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-      await page.goto(`${base}/search.html?q=Virtio%201.2`);
-      await page.locator('[data-editorial-kind="versions"] a[href$="#release-virtio-1.2-cs01"]').click();
-      await page.locator('[id="release-virtio-1.2-cs01"]:visible').waitFor();
-      assert.equal(await page.locator('[data-version-project]').inputValue(), 'virtio');
+      await page.goto(`${base}/search.html?q=no-such-query-abc123`);
+      await page.locator('.search-empty:visible').waitFor();
+      assert.equal(await page.locator('[data-editorial-kind]:visible').count(), 0);
       await page.goto(`${base}/search.html?q=QEMU`);
-      const more = page.locator('[data-editorial-kind="versions"] details.editorial-more');
+      const groups = page.locator('[data-editorial-kind]:visible');
+      await groups.first().waitFor();
+      assert.equal(await page.locator('[data-editorial-kind="versions"]').count(), 0);
+      assert(await groups.evaluateAll(nodes => nodes.length > 1 && nodes.every((node, i) =>
+        !i || node.getBoundingClientRect().top >= nodes[i - 1].getBoundingClientRect().bottom)));
+      const forum = page.locator('[data-editorial-kind="forum"]');
+      assert.equal(await forum.locator('.search-result:visible').count(), 3);
+      const more = forum.locator('details.editorial-more');
       assert(await more.isVisible());
       assert.equal(await more.getAttribute('open'), null);
       await more.locator('summary').focus();
@@ -60,7 +66,8 @@ fs.mkdirSync(shots, {recursive: true});
       assert(await more.locator('.search-result').first().isVisible());
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       await more.locator('summary').click();
-      await page.locator('[data-editorial-kind="papers"]').scrollIntoViewIfNeeded();
+      assert.equal(await forum.locator('.search-result:visible').count(), 3);
+      await page.evaluate(() => scrollTo({top: 0, behavior: 'instant'}));
       await page.screenshot({path: path.join(shots, `all-content-${width}.png`)});
     }
     for (const [query, id] of [
@@ -81,7 +88,7 @@ fs.mkdirSync(shots, {recursive: true});
     else assert(await plain.locator('a[href="mechanisms/kvm-vcpu-run.html"]').isVisible());
     await reader.close();
     assert.deepEqual(errors, []);
-    console.log('PASS grouped search, paper/version deep links, collapsed results, URL/back/clear, validation, escaping, no-JS and four viewport widths');
+    console.log('PASS single-column grouped search, empty state, paper deep links, collapsed results, URL/back/clear, validation, escaping, no-JS and four viewport widths');
   } catch (error) {
     await page.screenshot({path: path.join(shots, 'failure.png'), fullPage: true}).catch(() => {});
     await context.tracing.stop({path: path.join(shots, 'failure-trace.zip')});

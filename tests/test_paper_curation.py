@@ -37,7 +37,9 @@ def test_selected_readings_are_small_explicit_and_complete():
     assert "29–37" in orthus["evaluation"] and "32 GB" in orthus["evaluation"]
     assert orthus["support_url"].startswith("https://www.alibabacloud.com/")
     assert any(p["representative"] and not p["curated"] for p in content["papers"])
-    assert all(not p["curated"] for p in content["papers"] if p["year"] == 2026)
+    assert {p["id"] for p in selected if p["year"] == 2026} == {
+        "fast26-cloud-local-storage", "osdi26-mwait-sched",
+    }
 
 
 @pytest.mark.parametrize("field", [
@@ -48,6 +50,23 @@ def test_curation_rejects_incomplete_reviews(field):
     content["reading_selection"]["papers"]["atc05-qemu"][field] = ""
     with pytest.raises(ValueError, match="缺少完整解读"):
         conferences._apply_reading_selection(content)
+
+
+@pytest.mark.parametrize("pid,field,label", [
+    ("vee16-ept", "slides_url", "讲稿"),
+    ("vee16-migration-optimizations", "slides_url", "讲稿"),
+    ("asplos21-reap", "extended_abstract_url", "扩展摘要"),
+    ("eurosys26-heterogeneous-migration", "manuscript_url", "作者稿"),
+    ("eurosys26-squeezy", "manuscript_url", "作者稿"),
+])
+def test_supplements_retain_their_document_type(pid, field, label):
+    content = conferences.load_content()
+    paper = next(p for p in content["papers"] if p["id"] == pid)
+    html = render.render_conference_papers_html(Config(), content)
+    heading = html.split(f'id="paper-{pid}"', 1)[1].split("</h2>", 1)[0]
+    assert f'href="{paper["url"]}"' in unescape(heading)
+    assert f'href="{paper[field]}"' in unescape(heading)
+    assert f">{label}</a>" in heading and ">PDF</a>" not in heading
 
 
 def test_curation_rejects_unknown_records_links_and_unqualified_excerpts():
@@ -143,13 +162,14 @@ def test_classic_comments_include_evidence_without_fragmenting_the_row():
             html, re.S,
         )[0]
         paragraphs = re.findall(r'<p(?: class="[^"]*")?>(.*?)</p>', row, re.S)
-        # Keep only content, commentary and any necessary provenance note.
-        assert len(paragraphs) == 2 + bool(reading.get("source_note"))
+        # Keep only content, results, commentary and any necessary provenance note.
+        assert len(paragraphs) == 3 + bool(reading.get("source_note"))
         assert unescape(reading["guide"]) not in unescape(row)
         assert 'class="paper-reading"' not in row
-        comment = unescape(re.sub(r"<[^>]*>", "", paragraphs[1]))
+        assert unescape(re.sub(r"<[^>]*>", "", paragraphs[1])) == "验证" + reading["evaluation"]
+        comment = unescape(re.sub(r"<[^>]*>", "", paragraphs[2]))
         assert comment == (
-            "点评" + reading["evaluation"] + " " + reading["strengths"]
+            "点评" + reading["strengths"]
             + " " + reading["limitations"]
         )
         assert "？" not in reading["question"]
@@ -264,8 +284,9 @@ def test_editorial_search_retains_ordinary_papers_and_indexes_deep_reviews():
 def test_every_original_and_added_paper_has_an_individual_screening_decision():
     content = conferences.load_content()
     audit = content["screening"]["papers"]
-    assert sum(p["origin"] == "existing" for p in audit) == 116
-    assert sum(p["origin"] == "added" for p in audit) == len(audit) - 116
+    assert sum(p["origin"] == "existing" for p in audit) == 115
+    assert sum(p["origin"] == "added" for p in audit) == len(audit) - 115
+    assert content["screening_counts"]["defer"] == 0
     assert len({p["reason"] for p in audit}) == len(audit)
     assert {p["id"] for p in audit if p["decision"] == "keep"} == {
         p["id"] for p in content["papers"]
@@ -279,7 +300,11 @@ def test_every_original_and_added_paper_has_an_individual_screening_decision():
 def test_relevance_sweep_covers_papers_and_keeps_books_separate():
     content = conferences.load_content()
     records = {p["id"]: p for p in content["screening"]["papers"] if p.get("review_focus")}
-    removed = set(BACKGROUND_ARTICLES) | {"csur24-cxl", "csur24-transient-execution"}
+    removed = set(BACKGROUND_ARTICLES) | {
+        "csur24-cxl", "csur24-transient-execution",
+        "vee19-acrn", "vee19-teev", "eurosys26-x86-riscv",
+        "asplos26-arancini", "security26-khost",
+    }
     assert {pid for pid, r in records.items() if r["decision"] == "exclude"} == removed
     assert {pid for pid, r in records.items() if r["decision"] == "keep"} == {
         p["id"] for p in content["papers"] if p["publication_type"] != "monograph"
@@ -289,6 +314,8 @@ def test_relevance_sweep_covers_papers_and_keeps_books_separate():
         pid for year in content["analysis"]["years"] for pid in year["representative_ids"]
     )
     assert "slca20-memory-consistency" not in records
+    assert all(p["review_basis"] not in {"editorial_record", "title"}
+               for p in records.values() if p["decision"] == "keep")
     assert all(records[pid]["reason"] and records[pid]["source_url"] for pid in removed)
     for pid in ("nsdi19-shinjuku", "osdi16-ingens",
                 "osdi24-cxl-memory-tiers", "comst24-network-acceleration", "eurosys26-bask"):
@@ -304,6 +331,9 @@ def test_screening_rejects_unreviewed_or_reintroduced_papers():
     kept_record = next(p for p in content["screening"]["papers"] if p["decision"] == "keep")
     kept_record["review_basis"] = "title"
     with pytest.raises(ValueError, match="仅有标题"):
+        conferences._validate_screening(content)
+    kept_record["review_basis"] = "editorial_record"
+    with pytest.raises(ValueError, match="仅有站内点评"):
         conferences._validate_screening(content)
     kept_record["reason"] = ""
     with pytest.raises(ValueError, match="缺少决定"):

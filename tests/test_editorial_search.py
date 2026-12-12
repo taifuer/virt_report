@@ -13,7 +13,7 @@ def test_catalogue_covers_published_pages_without_redirect_duplicates():
     documents = editorial_search.catalogue()["documents"]
     assert len([item for item in documents if item["kind"] in {"articles", "demos"}]) == len(mechanisms.articles())
     assert len([item for item in documents if item["kind"] == "papers"]) == conferences.load_content()["paper_count"]
-    assert {item["kind"] for item in documents} == {"articles", "papers", "versions", "forum", "industry"}
+    assert {item["kind"] for item in documents} == {"articles", "papers", "forum", "industry"}
     for kind in ("forum", "industry"):
         assert all("#" in item["href"] for item in documents if item["kind"] == kind)
     assert len({item["href"] for item in documents}) == len(documents)
@@ -78,20 +78,18 @@ def test_editorial_results_work_without_community_index_and_ignore_community_fil
     assert 'href="mechanisms/kvm-vcpu-run.html"' in html
     assert 'href="mechanisms/interrupt-virtualization.html"' in html
     assert "搜索索引正在准备" in html
-    assert "不影响原理讲解与交互演示" in html
-    assert 'data-editorial-results data-static="false">' in html
+    assert "社区议题筛选" in html
+    assert 'data-editorial-results data-preview-count="3" data-static="false">' in html
 
 
-def test_paper_and_specification_results_link_to_real_page_anchors():
+def test_paper_results_link_to_real_page_anchors():
     papers = editorial_search.find("Dune")["papers"]
     assert papers[0]["href"] == "conference-papers.html#paper-osdi12-dune"
-    specifications = editorial_search.find("Virtio 1.2")["versions"]
-    assert any(item["href"].endswith("#release-virtio-1.2-cs01") for item in specifications)
-    assert not any(item["kind"] == "papers" for item in specifications)
-    html = render.render_search_html(Config(), {"query": "QEMU"}, static_mode=True)
-    assert 'class="editorial-more"' in html
+    html = render.render_search_html(Config(), {"query": "Dune"})
+    assert 'href="conference-papers.html#paper-osdi12-dune"' in html
+    assert html.count('data-editorial-kind=') == 1
     assert 'data-editorial-kind="papers"' in html
-    assert 'data-editorial-kind="versions"' in html
+    assert "没有找到相关内容" not in html
     assert editorial_search.find("OSR 2008")["papers"][0]["slug"] == "osr08-virtio"
 
 
@@ -106,26 +104,39 @@ def test_search_export_refreshes_its_browser_assets(tmp_path):
         assert (assets / name).read_bytes() == (render.ASSETS_DIR / name).read_bytes()
 
 
-def test_runtime_release_snapshot_is_not_frozen_in_editorial_cache():
-    content = {"releases": [], "specifications": [], "topics": {}}
-    assert not editorial_search.find("QEMU 12.0", editorial_search.catalogue(content))["versions"]
-    content["releases"].append({"project": "qemu", "project_label": "QEMU", "version": "12.0.0",
-                                "kind": "feature", "released_on": "2027-01-01", "notes": ["新版本要点"]})
-    assert editorial_search.find("QEMU 12.0", editorial_search.catalogue(content))["versions"]
+def test_release_catalogue_is_not_part_of_search(monkeypatch):
+    def unexpected_load(*args, **kwargs):
+        pytest.fail("Search should not load releases or specifications")
+
+    monkeypatch.setattr(versions, "load_content", unexpected_load)
+    assert not any(doc["href"].startswith("versions.html") for doc in editorial_search.catalogue()["documents"])
+    assert "versions" not in editorial_search.find("QEMU")
+    for static in (False, True):
+        html = render.render_search_html(Config(), {"query": "QEMU"}, static_mode=static)
+        assert 'data-editorial-kind="versions"' not in html
+        assert "版本与规范" not in html
+        assert 'href="versions.html"' in html
 
 
-def test_editorial_version_search_excludes_maintenance_releases():
-    content = versions.load_content(Config())
-    indexed = {item["slug"] for item in editorial_search.catalogue(content)["documents"]}
-    for release in content["releases"]:
-        key = f'release-{release["project"]}-{release["version"]}'
-        assert (key in indexed) == (release["kind"] == "feature")
+def test_single_column_groups_preview_three_results_and_hide_empty_sections():
+    html = render.render_search_html(Config(), {"query": "irqfd", "total": 0})
+    assert html.count('data-editorial-kind=') == 1
+    assert '<span data-editorial-count>4</span>' in html
+    preview, more = html.split('<details class="editorial-more">')
+    assert preview.count('<article class="search-result">') == 3
+    assert '<summary>其余 1 条结果</summary>' in more
+    assert more.count('<article class="search-result">') == 1
+    assert 'id="search-results"' not in html
+    result = {"query": "nonexistent-query-abc123", "items": [], "total": 0}
+    empty = render.render_search_html(Config(), result)
+    assert not empty.count('data-editorial-kind=')
+    assert empty.count('class="search-empty"') == 1
+    filtered = render.render_search_html(Config(), dict(result, project="qemu"))
+    assert "没有符合筛选条件的社区议题" in filtered
+    assert filtered.count('class="search-empty"') == 1
 
 
-def test_review_date_displays_existing_metadata_without_refreshing_it():
-    article = mechanisms.get_article("qemu-memory-region")
-    html = render.render_mechanisms_html(Config(), article["slug"])
-    assert f'技术复核：<time datetime="{article["reviewed_on"]}">' in html
-    assert "针对文中标注的源码与规范基线" in html
-    paper = render.render_mechanisms_html(Config(), "kvm-live-upgrade")
-    assert "对应文中列明的论文与分享资料" in paper
+def test_review_dates_stay_in_metadata():
+    for slug in ("qemu-memory-region", "kvm-live-upgrade"):
+        assert mechanisms.get_article(slug)["reviewed_on"]
+        assert "技术复核" not in render.render_mechanisms_html(Config(), slug)

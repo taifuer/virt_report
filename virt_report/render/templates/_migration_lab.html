@@ -1,15 +1,20 @@
 <section class="migration-lab precopy-lab" data-migration-lab data-mechanism-view="lab" aria-labelledby="migration-lab-title">
   <div class="mechanism-view-heading">
     <h3 id="migration-lab-title">内存迭代与停机时间</h3>
-    <button type="button" data-mechanism-expand hidden aria-label="全屏演示内存迭代与停机时间演示">全屏演示</button>
+    <button type="button" data-mechanism-expand hidden aria-label="全屏演示内存迭代与停机时间">全屏演示</button>
   </div>
-  <p>调整传输带宽、脏页速率或停机目标，观察剩余内存何时达到切换条件，以及减少迭代会怎样改变停机阶段的工作量。</p>
+  <p>比较不同写脏速率下的重传轮次和停机时间。</p>
   <ol class="migration-static">
     <li class="migration-static-step"><strong>首次复制</strong><span>8192 MiB（8 GiB）内存，以 1000 MiB/s 传输需 8.192 秒；期间以 256 MiB/s 产生约 2097.152 MiB 待重传脏页。</span></li>
     <li class="migration-static-step"><strong>迭代重传</strong><span>继续重传，待传量约按 2097.152 → 536.871 → 137.439 → 35.184 MiB 下降；完成 4 轮运行中复制后，低于 100 MiB 的切换阈值。</span></li>
     <li class="migration-static-step"><strong>暂停并完成</strong><span>最终内存传输约需 35.184 毫秒，加上示例中的状态保存传输与恢复共 40 毫秒，模型停机时间约为 75.184 毫秒。</span></li>
   </ol>
   <div class="migration-interactive" data-migration-interactive hidden>
+    <div class="precopy-switch" role="group" aria-label="演示视图">
+      <button type="button" data-precopy-view="process" aria-pressed="true">迁移过程</button>
+      <button type="button" data-precopy-view="metrics" aria-pressed="false">收敛分析</button>
+      <button type="button" data-precopy-view="settings" aria-pressed="false">参数设置</button>
+    </div>
     <fieldset class="precopy-presets">
       <legend>示例场景</legend>
       <div class="precopy-preset-buttons">
@@ -54,8 +59,9 @@
       </div>
       <p class="precopy-transfer-message" data-precopy-transfer-message role="status" aria-live="polite"></p>
       <div class="precopy-memory-legend"><span><i class="is-clean"></i>当前 / 同步</span><span><i class="is-dirty"></i>脏 / 旧副本</span><span><i class="is-empty"></i>未收到</span></div>
-      <p class="precopy-scene-note">A–L 将全部内存等分为 12 个区域，每个区域包含多个页面；着色比例表示需同步的数据占比，实际大小以下方参数和 MiB 数值为准。数据块到达后目的端更新副本，下方统计在每步完成后结算。</p>
+      <p class="precopy-scene-note">A–L 各占内存的 1/12，橙色面积表示待同步比例。</p>
     </div>
+    <div data-precopy-settings hidden>
     <div class="precopy-parameters">
       <label for="precopy-memory">初始内存<select id="precopy-memory" data-precopy-parameter="memoryMiB" aria-describedby="precopy-parameter-error"><option value="4096">4 GiB</option><option value="8192" selected>8 GiB</option><option value="16384">16 GiB</option></select></label>
       <div class="precopy-bandwidth-control">
@@ -68,7 +74,9 @@
       <label for="precopy-dirty">去重脏页速率 <span>MiB/s</span><input id="precopy-dirty" type="number" inputmode="decimal" min="0" max="1048576" step="any" value="256" data-precopy-parameter="dirtyMiBps" aria-describedby="precopy-parameter-error"></label>
       <label for="precopy-target">目标停机时间 <span>ms</span><input id="precopy-target" type="number" inputmode="decimal" min="1" max="10000" step="any" value="100" data-precopy-parameter="downtimeMs" aria-describedby="precopy-parameter-error"></label>
     </div>
-    <div data-precopy-details>
+    <p class="migration-model-note">模型先完成首次复制，再按完整轮次评估切换：本轮耗时＝待传量 ÷ 有效带宽；下一轮脏页量＝min（初始内存，脏页速率 × 本轮耗时）。脏页速率按页面去重，同轮重复写入同一页只计一页。模型的一轮扫描可对应 QEMU 中多个 SECTION_PART。计算使用固定速率，不含压缩与并行通道；播放速度独立于模拟用时，估算结果仅适用于上述模型，QMP downtime 与业务中断时间需实际测量。</p>
+    </div>
+    <div data-precopy-details hidden>
       <figure class="precopy-chart">
         <svg viewBox="0 0 620 250" role="img" aria-labelledby="precopy-chart-title precopy-chart-description">
           <title id="precopy-chart-title">每轮结束后的待传内存量</title>
@@ -91,5 +99,5 @@
       </div>
     </div>
   </div>
-  <p class="migration-model-note">模型先完成首次复制，再按完整轮次评估切换：本轮耗时＝待传量 ÷ 有效带宽；下一轮脏页量＝min（初始内存，脏页速率 × 本轮耗时）。脏页速率按页面去重，同轮重复写入同一页只计一页。模型的一轮扫描可对应 QEMU 中多个 SECTION_PART。计算使用固定速率，不含压缩与并行通道；播放速度独立于模拟用时，估算结果仅适用于上述模型，QMP downtime 与业务中断时间需实际测量。</p>
+
 </section>

@@ -73,7 +73,7 @@ def test_book_counts_and_source_filters_do_not_label_monographs_as_papers():
     directory = render.render_conferences_html(Config(), content)
     assert 'venue=slca">1 部专著</a>' in directory
     assert "Synthesis Lectures on Computer Architecture" in directory
-    assert "<h2>收录会议与出版物</h2>" in directory
+    assert "<h1>会议与出版物</h1>" in directory
     year = next(item for item in content["analysis"]["years"] if item["year"] == 2020)
     timeline = render.render_academic_conferences_html(Config(), content)
     assert f'{year["paper_count"] - 1} 篇论文 · 1 部专著' in timeline

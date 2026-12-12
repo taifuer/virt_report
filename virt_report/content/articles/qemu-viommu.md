@@ -11,7 +11,7 @@
 ```baselines
 ```
 
-## 一个缓冲区对应三种地址 {#addresses}
+## 缓冲区的地址对应关系 {#addresses}
 
 客户机为网卡准备缓冲区 A，它位于 GPA `0x40000000`。客户机 IOMMU 驱动选取 IOVA `0x00800000`，把这一页映射到 A；设备驱动将这个 IOVA 写入接收描述符。宿主把 A 的后备页放在 HPA `0x120000000`。网卡向页内偏移 `0x80` 写入 64 字节时，对应关系如下。
 
@@ -32,7 +32,7 @@
 
 EPT 服务于客户机 CPU 的 GPA 访问；这里的宿主 I/O 页表服务于设备 DMA。两者可能最终指向相同 RAM 后备页，但通过不同硬件入口、权限与失效机制维护。[VFIO 的 vIOMMU 映射处理](https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/hw/vfio/listener.c#L125-L193)
 
-## 从客户机页表更新到可用的 DMA 映射 {#mapping}
+## 客户机页表与 DMA 映射同步 {#mapping}
 
 在本例的传统 Intel VT-d 模式下，设备的 Requester ID 选择 root/context 表中的设备上下文，context 指向 I/O 页表并关联 domain。页表的叶子项给出 GPA 和读写权限；多个设备能否共享映射，由其 domain 关系及宿主隔离约束共同决定。
 
@@ -49,7 +49,7 @@ EPT 服务于客户机 CPU 的 GPA 访问；这里的宿主 I/O 页表服务于�
 
 模拟设备采用另一条执行路径：QEMU 在设备访问内存时可以调用 `IOMMUMemoryRegion.translate`，在软件中取得 GPA。直通设备的请求绕过 QEMU，因此需要提前维护上述硬件映射。[软件转换入口](https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/hw/i386/intel_iommu.c#L3943-L3983)
 
-## 撤销映射与复用 IOVA 的顺序 {#invalidation}
+## 映射撤销与 IOVA 复用 {#invalidation}
 
 映射生效后，宿主 IOMMU 可以把转换结果缓存在 IOTLB 中。客户机随后清除自己的页表项，并不会自动删除合成页表，也不会自动清空宿主 IOTLB。释放缓冲区必须把设备使用结束、页表撤销和失效完成连成一条顺序。
 

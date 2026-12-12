@@ -41,7 +41,7 @@ QEMU 先从源设备查询迁移能力。源端单块 VF 支持预拷贝时，`v
 
 如果在预拷贝期间取消，业务仍在源端。源 VF 结束保存会话，返回 `RUNNING`；目的端复位正在恢复的 VF，清理这次迁移的副本。成功切换后，新的计算结果和 DMA 写入发生在目的端，源端保持停止。
 
-## 用 multifd 并行传输设备状态 {#multifd}
+## 设备状态的 MultiFD 并行传输 {#multifd}
 
 单通道路径中，`vfio_save_complete_precopy()` 从源设备 FD 读到流结束，经主迁移通道发送。启用 VFIO multifd 后，QEMU 把停机导出交给工作线程：它读出设备数据，为每块编上序号，再把数据块放入 multifd 发送队列。对于显存较大或同时迁移多个设备的虚拟机，这段传输可能占去相当一部分停机时间。
 
@@ -95,7 +95,7 @@ VFIO 迁移要交接两样东西：设备写过的客户机内存，以及设备
 
 评估停机时间时，先量停机边界还剩多少设备数据，再区分时间花在源 GPU 导出、跨主机传输还是目的 GPU 导入。设备预拷贝减少停机待传量，GIM 的环形缓冲区让本机复制与读写重叠，multifd 增加跨主机的传输并行度。这三项优化分别作用于不同环节。
 
-## 核心源码 {#sources}
+## 参考资料 {#sources}
 
 - [QEMU hw/vfio/migration.c：设备迁移会话、预拷贝与恢复](https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/hw/vfio/migration.c#L449)
 - [QEMU hw/vfio/listener.c：把设备 DMA 脏页并入 RAM 迁移](https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/hw/vfio/listener.c#L1184)

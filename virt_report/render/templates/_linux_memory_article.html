@@ -106,7 +106,7 @@
   <p>OOM 的触发范围、候选任务和组级策略共同决定后续处理，部分分配还会直接失败。定位时应保留内核日志、限制值和事发窗口的计数，区分分配失败、被 OOM 终止，以及仅因直接回收而变慢。</p>
 </section>
 <section id="observe" class="mechanism-section">
-  <h2>只读观察：映射、驻留与回收</h2>
+  <h2>只读观察：映射、驻留与回收指标</h2>
   <p>在实验机查看 <code>/proc/PID/maps</code> 的范围与权限，再看 <code>/proc/PID/smaps_rollup</code> 的 RSS/PSS；<code>/proc/meminfo</code> 与 <code>/proc/vmstat</code> 反映系统层面的内存与回收活动。缺页、换页等计数是累积值，比较间隔差值；读取权限与可用字段可能随配置变化。</p>
   <p>一次观察可依次核对：maps 中的地址是否有对应 VMA；smaps 中属于匿名还是文件映射、是否共享和使用大页；驻留变化是否伴随 minor/major fault；同一窗口是否出现回收、换出或 cgroup 节流。<code>MemAvailable</code> 是可用容量的估计，<code>MemFree</code> 只统计空闲页；判断某个 NUMA 节点能否分配连续大块内存，还要看该节点各阶空闲块的分布。</p>
   <p><a href="memory-virtualization.html#first-touch-measured">首次触碰实验</a>提供了对应的环境、步骤与测量结果，可用于对照缺页计数和驻留变化。</p>
@@ -116,7 +116,7 @@
   <p>VMA 决定访问是否合法，页表记录这个地址此刻指向哪一页，文件或 swap 可以为未驻留的页提供内容。定位一次慢访问，把缺页时的映射类型、驻留变化与同一时段的 I/O、回收记录对起来。在虚拟机里还要分清两级映射：Guest 缺页由客户机内核处理，EPT 缺项由宿主 KVM 处理。</p>
 </section>
 <section id="sources" class="mechanism-section">
-  <h2>源码与参考资料</h2>
+  <h2>参考资料</h2>
   <ul>
     <li><a href="{{ linux }}Documentation/admin-guide/mm/concepts.rst">Linux 内存管理文档：地址空间、页面与回收</a></li>
     <li><a href="{{ linux }}mm/mmap.c#L278">Linux：建立进程的虚拟内存映射</a></li>

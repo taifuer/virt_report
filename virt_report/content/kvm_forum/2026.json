@@ -186,7 +186,7 @@
     "source": "2026.md",
     "title": "KVM Forum 2026 精选解读",
     "reviewed_on": "2026-11-15",
-    "summary": "六场分享，讨论 CPU 与内存利用、I/O 线程调节及机密虚机和 GPU 热迁移，梳理实际问题、实现难点、方案设计与验证结果。",
+    "summary": "从 CPU 超分、分层内存、快照共享与磁盘 I/O 调度，延伸到私有页转换、预拷贝停滞判断和 TDX、vGPU 状态迁移。",
     "talks": [
       {
         "id": "cpu-overcommit",
@@ -253,6 +253,28 @@
         "slides_format": "PDF",
         "pages": "5—23",
         "summary": "用共享缓冲池减少驱动内部复制，让 GPU DMA 与 QEMU I/O 重叠。结合有无 multifd 的两组实验，解释总迁移时间与停机时间的不同收益，以及 QEMU 侧的后续优化。"
+      },
+      {
+        "id": "migration-stall",
+        "title": "热迁移的停滞检测与切换时机",
+        "original_title": "Optimized Switchover Timing for Live Migration of Memory-Intensive Workloads",
+        "speakers": "Aseef Imran · Red Hat",
+        "url": "https://pretalx.com/kvm-forum-2026/talk/J7SQCV/",
+        "slides_url": "https://pretalx.com/media/kvm-forum-2026/submissions/J7SQCV/resources/Stall_Detec_Ae5wS54.pdf",
+        "slides_format": "PDF",
+        "pages": "28—62",
+        "summary": "对比历史最低待传量与最近一个时间窗口内的低点，区分持续停滞、短时写入突发和链路波动，再结合停机预算决定继续预拷贝、停机复制或转入后拷贝。"
+      },
+      {
+        "id": "guest-memfd-conversion",
+        "title": "guest_memfd 的共享页与私有页转换",
+        "original_title": "State of the State: Tracking Memory Conversions in guest_memfd",
+        "speakers": "Ackerley Tng · Google",
+        "url": "https://pretalx.com/kvm-forum-2026/talk/XZNHGA/",
+        "slides_url": "https://pretalx.com/media/kvm-forum-2026/submissions/XZNHGA/resources/main_aPRJ2HI.pdf",
+        "slides_format": "PDF",
+        "pages": "2—22",
+        "summary": "同一页从设备共享缓冲区变为客户机私有内存时，旧的宿主映射和外部引用都要退出。讲稿比较两份后备与原地转换，说明页状态和所有者应由谁管理。"
       }
     ]
   },

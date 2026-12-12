@@ -18,6 +18,41 @@
   toggle.addEventListener('click', () => { expanded = !expanded; sync(); });
   mobile.addEventListener('change', sync);
   sync();
+
+  const entries = Array.from(links.querySelectorAll('a[href^="#"]'), link => ({
+    link, target: document.getElementById(link.hash.slice(1))
+  })).filter(entry => entry.target);
+  if (!entries.length) return;
+  let current, pending = false;
+  function trackSection() {
+    pending = false;
+    const header = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--site-header-height')) || 65;
+    const focusLine = header + Math.min(140, (innerHeight - header) * .24);
+    const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+    let active = entries[0].link;
+    for (const {link, target} of entries) {
+      if (!atEnd && target.getBoundingClientRect().top > focusLine) break;
+      active = link;
+    }
+    if (active === current) return;
+    current?.removeAttribute('aria-current');
+    current = active;
+    current.setAttribute('aria-current', 'location');
+    if (mobile.matches || toc.matches(':focus-within') && document.activeElement.matches(':focus-visible')) return;
+    const bounds = toc.getBoundingClientRect(), item = current.getBoundingClientRect();
+    if (item.top < bounds.top || item.bottom > bounds.bottom) {
+      toc.scrollTop += item.top - bounds.top - toc.clientHeight / 3;
+    }
+  }
+  function schedule() {
+    if (!pending) requestAnimationFrame(trackSection);
+    pending = true;
+  }
+  for (const event of ['scroll', 'resize', 'pageshow', 'hashchange']) {
+    window.addEventListener(event, schedule, { passive: true });
+  }
+  if (window.ResizeObserver) new ResizeObserver(schedule).observe(document.body);
+  schedule();
 })();
 (function () {
   'use strict';

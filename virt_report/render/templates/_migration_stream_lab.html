@@ -66,7 +66,7 @@ c1 c1 … [共 4096 B]
 00 00 00 00 00 00 00 10        # RAM EOS
 7e 00 00 00 01                 # section footer</code></pre>
     <p><code>CONTINUE = 0x020</code> 只省略重复的块名，不省略偏移或内容；零页用 1 B 填充值代表 4 KiB。目的端收到这批后已有 A1 / B1 / C1 / 0；源端继续运行，本例随后将 A、C 写成 A2、C2。</p>
-    <p class="stream-process"><code>ram_save_iterate()</code> 编码页记录；目的端 <code>ram_load()</code> 按偏移写入。一次 PART 是一次发送批次，不等于完整的一轮预拷贝。</p>
+    <p class="stream-process"><code>ram_save_iterate()</code> 编码页记录；目的端 <code>ram_load()</code> 按偏移写入。一轮预拷贝可以分成多个 PART 批次。</p>
   {% endcall %}
   {% call panel('ram-part-2', '05 · 重传 A2', '相同块、相同偏移，覆盖旧副本') %}
     {{ fields([('PART + ID', '02 + BE32(1)', 'marker'), ('A2 页头', 'offset 0 | 0x028', 'header'), ('A2 页内容', '4096 B', 'payload'), ('RAM EOS', 'BE64 · 0x10', 'marker'), ('FOOTER + ID', '7e + BE32(1)', 'marker')]) }}
@@ -140,7 +140,8 @@ type | JSON 字节数        | { … }
     <p>恢复的 CPU 对象同步到 KVM，设备装载与存储激活检查通过，保存的运行状态和 <code>autostart</code> 允许执行后，目的端才调用 <code>vm_start()</code>。此时目的端使用 A2 / B2 / C2 / 0、RAX / RIP 及 PIC 状态继续运行。</p>
     <p>源端保持停止并进入迁移完成状态，不能与目的端同时执行同一虚拟机。若禁用自动启动或保存的是暂停状态，成功迁入也可以保持暂停。</p>
   {% endcall %}
-  <h4>完整迁移流的字段示例</h4>
+  <details class="lab-reference">
+    <summary>完整迁移流的字段示例</summary>
   <p class="stream-note">下列各行依次相接；竖线与注释只用于分组，不属于传输字节。省略号所在处有实际载荷，不能跳过；暂停与 CPU 同步是本地操作，不插入额外标记。</p>
   <pre class="stream-hex" data-stream-complete-example><code>51 45 56 4d 00 00 00 03                                       # 流头
 07 00 00 00 0b 70 63 2d 71 33 35 2d 31 30 2e 32                # CONFIG
@@ -173,4 +174,5 @@ type | JSON 字节数        | { … }
 06 [N:BE32] [N 字节 JSON]                                    # 可选 VM Description
                                                             # 目的端检查与恢复（无流字节）</code></pre>
   <p class="stream-note">按 QEMU 10.2.0 格式构造的字段示例，不是抓包；省略了其余 RAM 页、设备和部分 CPU 字段，不能直接作为可导入的快照。section ID 1 / 2 / 3 为本例分配，多字节整数按大端表示；使用普通预拷贝单主流与默认 footer，不启用 MultiFD、后拷贝或压缩。</p>
+  </details>
 </section>

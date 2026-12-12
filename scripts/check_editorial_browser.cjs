@@ -32,6 +32,10 @@ print(render_report_html(Config(), dict(editorial_policy=POLICY, period="daily",
         ml_patches=2, ml_rfc=0, gl_issues_opened=0, gl_mrs_merged=0),
     timezone="Asia/Shanghai", generation_status="ready")))
 `], {cwd: root, encoding: 'utf8'});
+const destinations = {
+  industry: ['industry/overview.html', 'industry/index.html'],
+  research: ['kvm-forum.html', 'academic-conferences.html'],
+};
 async function main() {
   fs.mkdirSync(shots, {recursive: true});
   const browser = await launchBrowser();
@@ -43,7 +47,7 @@ async function main() {
         if (url.host !== 'editorial.test') return route.abort();
         const file = url.pathname.slice(1);
         if (file === 'daily/preview.html') return route.fulfill({contentType: 'text/html; charset=utf-8', body: report});
-        if (file === 'index.html' || releases.has(file) || /^assets\/[\w.-]+$/.test(file)) {
+        if (file === 'index.html' || Object.values(destinations).flat().includes(file) || releases.has(file) || /^assets\/[\w.-]+$/.test(file)) {
           const local = path.join(root, 'site', file);
           if (fs.existsSync(local)) return route.fulfill({path: local});
         }
@@ -53,9 +57,9 @@ async function main() {
       const mobile = size === 'mobile';
       const toggle = page.locator('[data-site-menu-toggle]');
       if (mobile) await toggle.click();
-      const industry = page.locator('.main-nav > [data-report-menu] + a');
+      const industry = page.locator('[data-nav-menu="reports"] + [data-nav-menu="industry"]>summary');
       assert.ok(await industry.isVisible());
-      assert.equal(await industry.textContent(), '业界');
+      assert.equal(await industry.textContent(), '业界动态');
       if (mobile) await toggle.click();
       const highlights = page.getByRole('region', {name: '重点', exact: true});
       assert.deepEqual(await highlights.locator('.highlight-project').allTextContents(), ['Libvirt', 'KVM', 'QEMU']);
@@ -74,15 +78,27 @@ async function main() {
       await highlights.screenshot({path: path.join(shots, size + '-highlights.png')});
       await lead.click();
       assert.equal(new URL(page.url()).hash, anchor);
-      await page.goto('https://editorial.test/index.html');
-      if (mobile) await toggle.click();
       const nav = page.getByRole('navigation', {name: '主导航'});
-      for (const href of ['industry/index.html', 'conferences.html'])
-        assert.ok(await nav.locator('a[href="' + href + '"]').isVisible());
-      if (mobile) {
-        await toggle.click();
-        await page.locator('[data-home-report-tab="monthly"]').click();
+      for (const [key, paths] of Object.entries(destinations)) {
+        const menu = nav.locator(`[data-nav-menu="${key}"]`);
+        for (const href of paths) {
+          await page.goto('https://editorial.test/index.html');
+          if (mobile) await toggle.click();
+          await menu.locator('summary').click();
+          assert.deepEqual(await menu.locator('a:visible').evaluateAll(links =>
+            links.map(a => a.getAttribute('href'))), paths);
+          await menu.locator(`a[href="${href}"]`).click();
+          await page.waitForURL('https://editorial.test/' + href);
+          if (mobile) await toggle.click();
+          assert.equal(await menu.locator('summary.on').count(), 1);
+          assert.equal(await menu.locator('a[aria-current="page"]').getAttribute('href').then(path =>
+            new URL(path, page.url()).pathname), '/' + href);
+          if (mobile) assert(await menu.locator('a.on').isVisible());
+          assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+        }
       }
+      await page.goto('https://editorial.test/index.html');
+      if (mobile) await page.locator('[data-home-report-tab="monthly"]').click();
       assert.equal(await page.locator('main .about-actions').count(), 0);
       const lastMonth = page.locator('#monthly .report-card').last();
       assert.ok(await lastMonth.isVisible());

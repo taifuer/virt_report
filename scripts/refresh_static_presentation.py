@@ -233,6 +233,23 @@ def refresh_report_html(html: str, *, period: str = "") -> tuple[str, dict[tuple
 
 
 def refresh_topic_html(html: str, *, root: str, reports: dict) -> tuple[str, int]:
+    from virt_report.processing.topics import TOPIC_RULES
+
+    # Keep the published selection and its scope when refreshing without a DB.
+    html = re.sub(r'<p class="topic-research-link">.*?</p>|<section class="related-research"[^>]*>.*?</section>',
+                  "", html, flags=re.S)
+    html = re.sub(r"(<h1>(?:社区)?专题</h1><p>)[^<]*</p>",
+                  r"\g<1>汇总周报、月报中的工程进展，补充最近 14 天的动态。</p>", html)
+    for key, name, description, _ in TOPIC_RULES:
+        label = escape(name)
+        html = re.sub(rf'(aria-controls="topic-group-content-{key}">[^<]*</button></h2><p>)[^<]*',
+                      rf"\g<1>{escape(description)}", html)
+        html = re.sub(rf"(<h1>{label}</h1><p>)[^<]*? · 汇总", rf"\g<1>{escape(description)} · 汇总", html)
+        html = html.replace(f'href="topics/{key}/">查看全部条目',
+                            f'href="topics/{key}/" aria-label="查看{label}全部条目">查看全部条目')
+    if 'class="topic-controls"' in html and '?scope=all' not in html:
+        html = re.sub(r'(<div>)(<a class="on" href="\?scope=curated(&sort=[a-z]+&per_page=\d+)">汇总精选)',
+                      r'\1<a class="" href="?scope=all\3">全部</a>\2', html)
     doc, edits, linked = Document(html), [], 0
     for item in (node for node in doc.nodes if node.has_class("topic-item")):
         children = doc.descendants(item)
@@ -286,12 +303,13 @@ def _page_chrome(relative: str, site_name: str) -> dict[str, str]:
     elif period in {"daily", "weekly", "monthly"}:
         active.update(("reports", period))
     elif relative == "topics.html" or period == "topics":
-        active.add("topics")
-    elif (relative in {"conferences.html", "kvm-forum.html", "academic-conferences.html", "conference-papers.html"}
-          or period == "kvm-forum"):
+        active.update(("reports", "topics"))
+    elif relative in {"conferences.html", "academic-conferences.html", "conference-papers.html"}:
         active.add("conferences")
+    elif relative == "kvm-forum.html" or period == "kvm-forum":
+        active.add("forum")
     elif period == "industry":
-        active.add("industry")
+        active.add("overview" if relative == "industry/overview.html" else "industry")
     elif relative in {"about.html", "versions.html"}:
         active.add(relative.removesuffix(".html"))
     elif relative == "search.html":
@@ -316,7 +334,7 @@ def refresh_page_chrome(html: str, relative: str, site_name: str) -> str:
 
 
 def refresh_listing_heading(html: str, relative: str) -> str:
-    """Remove redundant listing eyebrows without rebuilding stored content."""
+    """Refresh listing titles without rebuilding stored reports or topics."""
     labels = {
         "topics.html": "Topic Tracker",
         "daily/index.html": "Report Archive",
@@ -326,6 +344,8 @@ def refresh_listing_heading(html: str, relative: str) -> str:
     label = labels.get(relative)
     if label is None:
         return html
+    html = re.sub(r"(<title>|<h1>)(日报|周报|月报|专题)(?= - virt-report</title>|</h1>)",
+                  r"\1社区\2", html)
     if relative != "topics.html":
         html = re.sub(r"(<p>共 \d+ 期已发布报告)，按时间从新到旧排列。</p>", r"\1</p>", html)
     doc = Document(html)
@@ -366,6 +386,9 @@ def refresh_snapshot(site: Path, site_url: str = "") -> dict:
     for path, html in changes.items():
         relative = path.relative_to(site).as_posix()
         if relative == "index.html":
+            # Refresh only the home metadata; keep the published cards and calendar.
+            home = render.render_index_html(config, render.build_home_context([], [], []))
+            html = home.partition("</head>")[0] + "</head>" + html.partition("</head>")[2]
             # Migrate the old inline controller without rebuilding the calendar's published period keys.
             html = re.sub(r"<script>\s*const archiveTabs=.+?syncReportPanels\(\);\s*</script>",
                           f'<script defer src="assets/home-calendar.js?v={render.ASSET_VERSION}"></script>',

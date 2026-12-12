@@ -1,24 +1,58 @@
 {% extends "base.html" %}
-{% block title %}学术会议 - virt-report{% endblock %}
+{% block title %}学术研究 - virt-report{% endblock %}
 {% block description %}系统领域会议与经典期刊论文中的虚拟化技术演变。{% endblock %}
 {% block nav_home %}{% endblock %}
 {% block nav_conferences %}on{% endblock %}
 {% block content %}
 <article class="forum-page academic-page">
-  <header><h1>学术会议</h1><p>汇总系统领域会议中与虚拟化直接相关的标题与公开简介，按年度观察技术演变。</p></header>
-  <p class="conference-method">{{ content.coverage }}。</p>
-  <section class="forum-overview"><h2>{{ content.analysis.headline }}</h2><p>{{ content.analysis.overview }}</p>
-    {% if content.analysis.eras %}<div class="era-list">{% for era in content.analysis.eras %}<div class="era"><strong><span class="era-years">{{ era.years }}</span><span class="era-name">{{ era.name }}</span></strong><span class="era-summary">{{ era.summary }}</span></div>{% endfor %}</div>{% endif %}
-  </section>
-  <div class="forum-years">{% for item in content.analysis.years %}<section class="forum-year" id="year-{{ item.year }}">
-    <div><h2>{{ item.year }}</h2><span class="talk-count">{{ item.paper_count - item.monograph_count }} 篇论文{% if item.monograph_count %} · {{ item.monograph_count }} 部专著{% endif %}</span></div>
-    <div><h3>{{ item.headline }}</h3>
-      {% if item.themes %}<div class="theme-list">{% for theme in item.themes %}<span class="tag">{{ theme }}</span>{% endfor %}</div>{% endif %}
-      <p>{{ item.summary }}</p>
-      {% if item.representative_papers %}<ul class="representative-papers">{% for paper in item.representative_papers %}<li><a href="{{ paper.url }}" target="_blank" rel="noopener noreferrer">{{ paper.title }}</a><span>{{ paper.venue_name }}</span></li>{% endfor %}</ul>{% endif %}
-      <a class="forum-source" href="conference-papers.html?scope=all&amp;year={{ item.year }}">查看 {{ item.year }} 年相关论文</a>
+  <header>
+    <h1>学术研究</h1>
+    <div class="research-summary">
+      <span>{{ content.analysis.coverage }} 年 · {{ content.article_count }} 篇论文{% if content.monograph_count %} · {{ content.monograph_count }} 部专著{% endif %}</span>
+      <div class="page-actions">
+        <a href="conference-papers.html">论文清单</a>
+        <a href="conferences.html">会议与出版物</a>
+      </div>
     </div>
-  </section>{% endfor %}</div>
+  </header>
+  <section class="forum-overview">
+    <h2>{{ content.analysis.headline }}</h2>
+    <p>{{ content.analysis.overview }}</p>
+    <nav class="era-list research-years" aria-label="按阶段查看研究趋势">
+      {% for period in periods %}
+      <a class="era" href="#{{ period.anchor }}">
+        <span class="era-years">{{ period.label }}</span>
+        <span class="era-name">{{ period.headline }}</span>
+        <span class="era-summary">{{ period.trend }}</span>
+      </a>
+      {% endfor %}
+    </nav>
+  </section>
+  <div class="forum-years">
+    {% for period in periods %}
+    <section class="research-period" id="{{ period.anchor }}">
+      <h2><span>{{ period.label }}</span>{{ period.headline }}</h2>
+      {% for item in period.years %}
+      <div class="research-year"{% if period.years|length > 1 %} id="year-{{ item.year }}"{% endif %}>
+        <div>
+          <a href="conference-papers.html?scope=all&amp;year={{ item.year }}" aria-label="查看 {{ item.year }} 年相关论文">{% if period.years|length > 1 %}{{ item.year }} 年{% else %}查看当年论文{% endif %}</a>
+          <small>{{ item.paper_count - item.monograph_count }} 篇论文{% if item.monograph_count %} · {{ item.monograph_count }} 部专著{% endif %}</small>
+        </div>
+        <div>
+          {% for paragraph in item.summary.split('\n\n') %}<p>{{ paragraph }}</p>{% endfor %}
+          {% if item.representative_papers %}
+          <ul class="representative-papers">
+            {% for paper in item.representative_papers %}
+            <li><a href="{{ paper.url }}" target="_blank" rel="noopener noreferrer">{{ paper.title }}</a><span>{{ paper.venue_name }}</span></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </section>
+    {% endfor %}
+  </div>
   <p class="forum-method">{{ content.method }}</p>
 </article>
 {% endblock %}

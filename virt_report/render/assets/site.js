@@ -2,63 +2,65 @@ const siteHeader=document.querySelector('.site-head');
 // Progressive disclosure: without JavaScript the mobile navigation stays visible.
 const siteMenuToggle=siteHeader?.querySelector('[data-site-menu-toggle]');
 const siteNavigation=siteHeader?.querySelector('#site-navigation');
-const reportMenu=siteHeader?.querySelector('[data-report-menu]');
 if(siteMenuToggle&&siteNavigation){
   const mobileNavigation=window.matchMedia('(max-width:860px)');
   const hoverNavigation=window.matchMedia('(hover:hover) and (pointer:fine)');
-  let reportLeaveTimer=0,reportPointerInside=false,reportOpenedByHover=false;
-  const cancelReportLeave=()=>{window.clearTimeout(reportLeaveTimer);reportLeaveTimer=0};
-  const canHoverReports=()=>hoverNavigation.matches&&!mobileNavigation.matches;
-  const closeReportMenu=(restoreFocus=false)=>{
-    cancelReportLeave();
-    reportOpenedByHover=false;
-    if(!reportMenu?.open)return;
-    reportMenu.open=false;
-    if(restoreFocus)reportMenu.querySelector('summary').focus();
+  const menus=[...siteNavigation.querySelectorAll('[data-nav-menu]')];
+  let leaveTimer=0,hovered=null,openedByHover=null;
+  const canHover=()=>hoverNavigation.matches&&!mobileNavigation.matches;
+  const cancelLeave=()=>{window.clearTimeout(leaveTimer);leaveTimer=0};
+  const closeOthers=(keep=null)=>{
+    cancelLeave();
+    if(openedByHover!==keep)openedByHover=null;
+    for(const menu of menus)if(menu!==keep)menu.open=false;
   };
-  if(reportMenu){
-    reportMenu.addEventListener('pointerenter',event=>{
-      if(!canHoverReports()||event.pointerType==='touch')return;
-      cancelReportLeave();
-      reportPointerInside=true;
-      if(!reportMenu.open){reportMenu.open=true;reportOpenedByHover=true}
+  for(const menu of menus){
+    menu.addEventListener('pointerenter',event=>{
+      if(!canHover()||event.pointerType==='touch')return;
+      hovered=menu;
+      closeOthers(menu);
+      if(!menu.open){menu.open=true;openedByHover=menu}
     });
-    reportMenu.addEventListener('pointerleave',()=>{
-      reportPointerInside=false;
-      cancelReportLeave();
-      if(!canHoverReports())return;
-      // Allow crossing the gap to the popup without flickering or stealing keyboard focus.
-      reportLeaveTimer=window.setTimeout(()=>{
-        reportLeaveTimer=0;
-        if(!reportPointerInside&&!reportMenu.contains(document.activeElement))closeReportMenu();
+    menu.addEventListener('pointerleave',()=>{
+      if(hovered!==menu)return;
+      hovered=null;
+      cancelLeave();
+      if(!canHover())return;
+      // Allow the pointer to cross the gap between the trigger and its panel.
+      leaveTimer=window.setTimeout(()=>{
+        if(!menu.contains(document.activeElement))menu.open=false;
+        if(openedByHover===menu)openedByHover=null;
       },180);
     });
-    reportMenu.querySelector('summary').addEventListener('click',event=>{
-      // Hover already opened the menu: the first mouse click should keep it available.
-      if(canHoverReports()&&event.detail>0&&reportOpenedByHover&&reportMenu.open)event.preventDefault();
-      reportOpenedByHover=false;
-      cancelReportLeave();
+    menu.querySelector('summary').addEventListener('click',event=>{
+      closeOthers(menu);
+      // A mouse click immediately after hover keeps the panel open.
+      if(canHover()&&event.detail>0&&openedByHover===menu&&menu.open)event.preventDefault();
+      openedByHover=null;
     });
-    hoverNavigation.addEventListener('change',()=>{reportPointerInside=false;closeReportMenu()});
   }
+  hoverNavigation.addEventListener('change',()=>{hovered=null;closeOthers()});
   const setSiteMenu=(expanded,restoreFocus=false)=>{
     siteNavigation.classList.toggle('is-open',expanded);
     siteMenuToggle.setAttribute('aria-expanded',String(expanded));
     siteMenuToggle.setAttribute('aria-label',expanded?'收起主菜单':'展开主菜单');
-    if(expanded&&reportMenu?.querySelector('summary.on'))reportMenu.open=true;
-    if(!expanded)closeReportMenu();
+    hovered=null;
+    closeOthers();
+    const current=expanded&&menus.find(menu=>menu.querySelector('summary.on'));
+    if(current)current.open=true;
     if(restoreFocus)siteMenuToggle.focus();
   };
   siteMenuToggle.hidden=false;
   siteHeader.classList.add('menu-ready');
   siteMenuToggle.addEventListener('click',()=>setSiteMenu(siteMenuToggle.getAttribute('aria-expanded')!=='true'));
   document.addEventListener('click',event=>{
-    if(!reportMenu?.contains(event.target)&&!siteMenuToggle.contains(event.target))closeReportMenu();
+    if(!menus.some(menu=>menu.contains(event.target))&&!siteMenuToggle.contains(event.target))closeOthers();
     if(mobileNavigation.matches&&!siteHeader.contains(event.target))setSiteMenu(false);
   });
   document.addEventListener('keydown',event=>{
     if(event.key!=='Escape')return;
-    if(reportMenu?.open){event.preventDefault();closeReportMenu(true)}
+    const current=menus.find(menu=>menu.open);
+    if(current){event.preventDefault();closeOthers();current.querySelector('summary').focus()}
     else if(mobileNavigation.matches&&siteNavigation.classList.contains('is-open')){event.preventDefault();setSiteMenu(false,true)}
   });
   siteNavigation.addEventListener('click',event=>{
@@ -66,16 +68,17 @@ if(siteMenuToggle&&siteNavigation){
   });
   siteHeader.addEventListener('focusout',()=>{
     window.requestAnimationFrame(()=>{
-      if(!reportMenu?.contains(document.activeElement)&&!(canHoverReports()&&reportPointerInside))closeReportMenu();
+      for(const menu of menus){
+        if(menu.open&&menu!==hovered&&!menu.contains(document.activeElement))menu.open=false;
+      }
       if(mobileNavigation.matches&&!siteHeader.contains(document.activeElement))setSiteMenu(false);
     });
   });
   mobileNavigation.addEventListener('change',()=>{
     const focused=document.activeElement;
-    reportPointerInside=false;
     setSiteMenu(false);
     if(mobileNavigation.matches&&siteNavigation.contains(focused))siteMenuToggle.focus();
-    else if(!mobileNavigation.matches&&focused===siteMenuToggle)siteNavigation.querySelector('a.on,a')?.focus();
+    else if(!mobileNavigation.matches&&focused===siteMenuToggle)(siteNavigation.querySelector('summary.on,.main-nav>a.on')||siteNavigation.querySelector('a'))?.focus();
   });
 }
 const reportToc=document.querySelector('[data-report-toc]');
@@ -311,6 +314,13 @@ document.querySelectorAll('[data-version-browser]').forEach(root=>{
   sizeSelect.value=String(size);
   const expandYears=()=>groups.forEach(group=>group.querySelector('[data-version-disclosure]').open=true);
   groups.forEach(group=>group.querySelector('summary').addEventListener('click',event=>{if(view==='detailed')event.preventDefault()}));
+  const topicsByProject=new Map();
+  for(const item of items){
+    if(item.dataset.kind!=='feature')continue;
+    const key=item.dataset.project;
+    if(!topicsByProject.has(key))topicsByProject.set(key,new Set());
+    for(const value of item.dataset.topics.split(','))if(value)topicsByProject.get(key).add(value);
+  }
   const matchesTopic=item=>!topic.value||(item.dataset.topics||'').split(',').includes(topic.value);
   const matchesScope=item=>(!project.value||item.dataset.project===project.value)&&matchesTopic(item);
   // Derive years from all matching records, independently of pagination and
@@ -326,9 +336,12 @@ document.querySelectorAll('[data-version-browser]').forEach(root=>{
   const matchingItems=()=>items.filter(item=>matchesScope(item)&&(!year.value||item.dataset.year===year.value));
   const draw=(hash)=>{
     const protocolOnly=project.value==='virtio';
-    const topicEnabled=!project.value||['qemu','kvm','libvirt'].includes(project.value);
-    if(!topicEnabled)topic.value='';
-    topic.closest('label').hidden=!topicEnabled;
+    const available=topicsByProject.get(project.value);
+    for(const option of topic.options){
+      option.disabled=option.hidden=!!(project.value&&option.value&&!available?.has(option.value));
+    }
+    if(topic.selectedOptions[0]?.disabled)topic.value='';
+    topic.closest('label').hidden=protocolOnly||!!(project.value&&!available?.size);
     syncYears();
     const matching=matchingItems(),pages=Math.max(1,Math.ceil(matching.length/size));
     const specificationCount=matching.filter(item=>item.dataset.kind==='specification').length;

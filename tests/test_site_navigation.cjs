@@ -45,9 +45,12 @@ function harness({ mobile = false, hover = true } = {}) {
   document.activeElement = outside;
   document.querySelector = selector => selector === '.site-head' ? header : null;
   header.querySelector = selector => ({
-    '[data-site-menu-toggle]': toggle, '#site-navigation': navigation, '[data-report-menu]': reports,
+    '[data-site-menu-toggle]': toggle, '#site-navigation': navigation,
   })[selector];
   reports.querySelector = selector => selector === 'summary' ? summary : null;
+  const research = element(navigation), researchSummary = element(research);
+  research.querySelector = selector => ['summary', 'summary.on'].includes(selector) ? researchSummary : null;
+  navigation.querySelectorAll = selector => selector === '[data-nav-menu]' ? [reports, research] : [];
   navigation.querySelector = () => desktopLink;
   const window = {
     matchMedia: query => query.includes('max-width') ? mobileMedia : hoverMedia,
@@ -62,7 +65,9 @@ function harness({ mobile = false, hover = true } = {}) {
       preventDefault() { this.defaultPrevented = true; }, ...data,
     };
     for (const listener of listeners.get(node)?.get(type) || []) listener(event);
-    if (node === summary && type === 'click' && !event.defaultPrevented) reports.open = !reports.open;
+    if ([summary, researchSummary].includes(node) && type === 'click' && !event.defaultPrevented) {
+      node.parent.open = !node.parent.open;
+    }
     return event;
   }
   function flushTimers() {
@@ -71,8 +76,36 @@ function harness({ mobile = false, hover = true } = {}) {
     pending.forEach(callback => callback());
   }
   return { document, header, toggle, navigation, reports, summary, link, outside,
-    mobileMedia, hoverMedia, dispatch, flushTimers };
+    research, researchSummary, mobileMedia, hoverMedia, dispatch, flushTimers };
 }
+
+test('moving to another section cancels delayed close and restores the right trigger on Escape', () => {
+  const h = harness();
+  h.dispatch(h.reports, 'pointerenter');
+  h.dispatch(h.reports, 'pointerleave');
+  h.dispatch(h.research, 'pointerenter');
+  h.flushTimers();
+  assert.equal(h.reports.open, false);
+  assert.equal(h.research.open, true);
+  h.dispatch(h.document, 'keydown', { key: 'Escape' });
+  assert.equal(h.document.activeElement, h.researchSummary);
+  assert.equal(h.research.open, false);
+});
+
+test('mobile opens the active section and closes one level per Escape', () => {
+  const h = harness({mobile: true});
+  h.dispatch(h.toggle, 'click');
+  assert.equal(h.research.open, true);
+  h.dispatch(h.summary, 'click');
+  assert.equal(h.research.open, false);
+  assert.equal(h.reports.open, true);
+  h.dispatch(h.document, 'keydown', {key: 'Escape'});
+  assert.equal(h.reports.open, false);
+  assert.equal(h.toggle.getAttribute('aria-expanded'), 'true');
+  h.dispatch(h.document, 'keydown', {key: 'Escape'});
+  assert.equal(h.toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(h.document.activeElement, h.toggle);
+});
 
 test('desktop hover opens, tolerates the popup gap, and closes after leaving', () => {
   const h = harness();

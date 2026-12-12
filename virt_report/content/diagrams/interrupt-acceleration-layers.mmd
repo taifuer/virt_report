@@ -1,7 +1,7 @@
 %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 10}}}%%
 flowchart TB
   accTitle: irqfd、APICv 与直通设备 interrupt posting 的不同位置
-  accDescr: 直通设备两条路径都发送 MSI-X。普通 IRTE 经宿主 VFIO 和 irqfd 进入 KVM，posted IRTE 由 IOMMU 直接写 PID.PIR。软件后端同样可经 irqfd 进入 KVM，再使用软件注入或由 KVM 写 PIR。路由由平台能力和配置决定，vCPU 暂时未运行不等于自动切回普通 IRTE。
+  accDescr: 直通设备两条路径都发送 MSI-X。普通 IRTE 经宿主 VFIO 和 irqfd 进入 KVM，posted IRTE 由 IOMMU 直接写 PID.PIR。软件后端同样可经 irqfd 进入 KVM，再使用软件注入或由 KVM 写 PIR。路由由平台能力和配置决定，vCPU 暂时未运行时仍可保留 posted IRTE。
   BACK["独立软件后端<br/>如 vhost-net / vhost-user"] --> EVENT["eventfd → KVM irqfd<br/>按配置路由投递"]
   EVENT --> SW["KVM 软件 LAPIC<br/>IRR → VM-entry 注入"]
   EVENT -->|CPU 侧 posted 可用时<br/>KVM 写 PIR| PI["Posted Interrupt Descriptor<br/>PID.PIR 与通知状态"]

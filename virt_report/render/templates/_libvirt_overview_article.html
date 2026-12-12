@@ -17,17 +17,18 @@
     <tr><td>virtqemud / libvirtd 的 QEMU 驱动</td><td>宿主机管理守护进程</td><td>虚拟机定义、资源分配、作业与管理状态</td></tr>
     <tr><td>QEMU 实例与 KVM</td><td>宿主用户态进程与宿主内核</td><td>客户机 RAM、设备运行状态及 vCPU 执行状态</td></tr>
   </tbody></table>
-  <h3>API 表达操作，连接确定管理范围</h3>
+  <h3>API 与连接的管理范围</h3>
   <p>应用调用 <code>virDomainSuspend()</code> 表达暂停；virsh 是使用这些 API 的命令行客户端。这里的 domain 指受管理的虚拟机，客户端句柄保存名称、UUID 和所属连接等标识。它不包含完整的客户机内存，也不等同于 QEMU 的进程号。</p>
   <p>连接确定操作目标与管理范围。<code>qemu:///system</code> 访问本机系统级 QEMU 管理服务，<code>qemu:///session</code> 访问当前用户的会话级服务；两者可见的实例和权限不同。远程连接还要选择传输方式并验证身份。同名虚机可存在于不同连接，查找时要同时确定连接和对象。<a href="https://libvirt.org/uri.html">连接 URI</a></p>
-  <h3>RPC 跨越进程，驱动落实具体实现</h3>
+  <h3>跨进程调用与驱动分发</h3>
   <p>管理应用与服务端通常不在同一进程。客户端把操作、对象标识和参数编码为消息，由服务端解码并分发，这就是 RPC。调用序号用来把响应交回原来的等待者；消息送达后，服务端还要检查权限与对象状态。</p>
   <p>服务端的 QEMU 驱动知道如何准备宿主资源、启动进程以及发送 QMP 命令。于是同一个公开 API 可以保持稳定，而底层处理随具体后端变化。一项 API 可能需要多条 QMP 命令，也可能只读取服务端已有记录。Libvirt 属于管理路径，客户机日常的读盘和发包不逐项经过这条 RPC 链。</p>
   {{ diagram('libvirt-internals-overview', '管理请求与状态反馈的组件路径', 'API 表达操作，RPC 负责跨进程交接，QEMU 驱动处理资源和状态，QMP 操作具体实例。命令响应和异步事件分别处理，数据请求走虚拟机自己的 I/O 路径。') }}
 </section>
 
+{% include '_libvirt_rpc_article.html' %}
 <section id="example" class="mechanism-section">
-  <h2>示例：暂停 demo，再从原处继续</h2>
+  <h2>虚拟机的暂停与恢复</h2>
   <p>假设 demo 已在系统级服务中运行，执行 <code>virsh -c qemu:///system suspend demo</code>。暂停保留 QEMU 进程和客户机 RAM，停止客户机 vCPU 执行；客户机电源管理休眠、保存内存到磁盘和关闭虚拟机则是另外的操作。</p>
   {{ diagram('libvirt-suspend-sequence', '一次暂停请求中的命令与事件', '示例跟踪普通运行状态下的暂停。QMP 响应交付命令结果，STOP 事件驱动状态记录；图中分别列出 API 的返回值和事件订阅者收到的异步通知。') }}
   <p>QEMU 驱动取得该域的作业后还要复查它是否活跃：从客户端查到 <code>demo</code> 到服务端执行暂停，另一项操作可能已让它关机。QMP 的 <code>stop</code> 响应交代命令结果，异步的 <code>STOP</code> 事件用来更新暂停原因并通知订阅者。</p>
@@ -48,7 +49,7 @@
 
 <section id="coordination" class="mechanism-section">
   <h2>并发作业、异步事件与完成条件</h2>
-  <h3>短时保护对象，长操作限制冲突</h3>
+  <h3>对象锁与作业互斥</h3>
   <p>如果一个请求正删除网卡，另一个请求同时修改其后端，仅让各次字段读写互斥还不够：删除动作可能跨过多次命令和等待。Libvirt 用对象锁保护短时访问，用作业机制约束整项操作可与哪些工作并发。迁移这样的长作业也能允许查询或取消，而排斥不兼容的修改。</p>
   <p>等待 QMP 响应时，驱动释放虚拟机对象锁，使事件处理能继续取得对象并更新状态；作业约束仍保留。如果一直拿锁等待，所等的事件可能恰好也需要这把锁。重新获得执行机会后还要复查实例，等待期间它可能已经退出。<a href="{{ libvirt }}docs/kbase/internals/qemu-threads.rst#L27-L105">对象锁与作业规则</a></p>
   <h3>以热拔网卡区分受理和完成</h3>

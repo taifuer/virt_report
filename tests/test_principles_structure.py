@@ -40,7 +40,9 @@ def test_irqfd_is_one_subsection_after_software_delivery_and_its_old_bookmark_wo
     body = sections("interrupt-virtualization")
     assert "irqfd" not in body and "implementation" not in body
     assert [h.attrs["id"] for h in body["acceleration"].find("h3")] == [
-        "irqfd", "posting", "comparison"]
+        "irqfd"]
+    assert [h.attrs["id"] for h in body["posting"].find("h3")] == [
+        "lapic-posting", "device-posting", "comparison"]
     assert page.index('<section id="delivery"') < page.index('<h3 id="irqfd"')
     assert re.search(r'<span id="acceleration-part-1"[^>]*></span>\s*<h3 id="irqfd"', page)
     assert any("data-execution-fallback" in node.attrs for node in body["walkthrough"].find("div"))

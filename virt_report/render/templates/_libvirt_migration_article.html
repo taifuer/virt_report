@@ -6,7 +6,7 @@
   {% include '_mechanism_baselines.html' %}
 </section>
 <section id="preparation" class="mechanism-section">
-  <h2>迁移前准备：计算、存储与网络</h2>
+  <h2>计算、存储与网络准备</h2>
   <table><thead><tr><th>资源</th><th>需要满足的条件</th></tr></thead><tbody>
     <tr><td>计算与虚拟硬件</td><td>B 支持客户机正在使用的 CPU 特性、机器类型和设备状态版本，并有足够的内存与配额。host CPU 模型尤其需要核对双端能力。</td></tr>
     <tr><td>磁盘</td><td>本例两端以相容路径、权限访问同一份共享存储，锁管理配置允许安全交接。非共享磁盘需要另外配置数据复制。</td></tr>
@@ -35,16 +35,16 @@
     <tr><td><code>--copy-storage-all</code></td><td>完整复制非共享磁盘数据；预先准备目标镜像、容量与权限。</td></tr>
     <tr><td><code>--copy-storage-inc</code></td><td>增量复制顶层，要求两端存在一致的基础镜像。</td></tr>
   </tbody></table>
-  <p>若 B 已配置 TCP 管理监听和认证，也可使用 <code>virsh -c qemu:///system migrate --live --p2p --persistent demo qemu+tcp://host-b/system</code>。TCP URI 本身不提供加密，仅用于已有安全控制的网络；管理端口须启用认证。</p>
+  <p>若 B 已配置 TCP 管理监听和认证，也可使用 <code>virsh -c qemu:///system migrate --live --p2p --persistent demo qemu+tcp://host-b/system</code>。TCP URI 本身不提供加密，应在受保护的管理网络中使用；管理端口须启用认证。</p>
 </section>
 <section id="paths" class="mechanism-section">
-  <h2>控制连接与状态传输走不同通道</h2>
+  <h2>控制连接与状态传输通道</h2>
   <p>p2p 的控制路径是 <code>virsh → A 的 Libvirt → B 的 Libvirt</code>，两端通过 QMP 控制各自 QEMU。原生数据路径是 <code>A 的 QEMU → B 的 QEMU</code>，承载 RAM、CPU 和设备状态；域 XML、迁移 cookie 和阶段结果走管理连接。</p>
   <p>SSH 保护 Libvirt 控制连接，原生迁移流需单独配置 TLS 或隔离网络。tunnelled 模式才让状态流经 Libvirt 隧道传输。<code>--p2p</code> 决定协调者，<code>--tunnelled</code> 决定数据路线。</p>
   <p>managed direct 由客户端分别连接 A、B。在本例的 p2p 模式下，请在 A 核对源端守护进程访问 B 的凭据。</p>
 </section>
 <section id="phases" class="mechanism-section">
-  <h2>从准备目标到清理源端</h2>
+  <h2>迁移阶段与两端资源管理</h2>
   <p>Libvirt 的版本 3 迁移协议用五个阶段衔接成功路径。本例由源端守护进程协调，两端 QEMU 传输状态。</p>
   {{ diagram('libvirt-migration-phases', '迁移准备、状态传输与执行权交接', '图示五阶段逻辑顺序和独立数据通道。managed direct 由客户端协调；本文 p2p 则由源端守护进程推进相同阶段。') }}
   <table><thead><tr><th>阶段</th><th>A 与 B 的工作</th></tr></thead><tbody>
@@ -56,7 +56,7 @@
   </tbody></table>
 </section>
 <section id="evaluation" class="mechanism-section">
-  <h2>查看进度与迁移结果</h2>
+  <h2>迁移进度与结果查询</h2>
   <p>以下命令只查询状态，在有双端权限的管理机执行：</p>
   <pre><code>virsh -c qemu+ssh://host-a/system domjobinfo demo
 virsh -c qemu+ssh://host-a/system domjobinfo demo --completed --keep-completed

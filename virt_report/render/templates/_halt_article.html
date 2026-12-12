@@ -15,7 +15,7 @@
 </section>
 
 <section id="example" class="mechanism-section">
-  <h2>一次 30 µs 的等待</h2>
+  <h2>vCPU 短时等待示例</h2>
   <p>客户机已经提交网络请求，没有其他可运行任务，空闲循环执行 HLT。假设后端的完成事件在 30 µs 后到达；当前 vCPU 轮询预算为 50 µs。KVM 在轮询中观察到事件，直接回到运行循环，不必先把宿主线程挂起、再等待它重新取得 CPU。</p>
   <table><thead><tr><th scope="col">事件到达时间</th><th scope="col">KVM 的处理</th><th scope="col">收益与成本</th></tr></thead><tbody>
     <tr><td>30 µs，落在 50 µs 窗口内</td><td>轮询观察到事件，结束等待</td><td>避免一次睡眠往返，同时占用约 30 µs CPU</td></tr>
@@ -26,12 +26,12 @@
 </section>
 
 <section id="experiment" class="mechanism-section">
-  <h2>演示：调整事件到达时间和轮询预算</h2>
+  <h2>事件到达时间与轮询预算演示</h2>
   {% include '_halt_lab.html' %}
 </section>
 
 <section id="halt" class="mechanism-section">
-  <h2>进入等待：HLT 处理与有限轮询</h2>
+  <h2>HLT 处理与有限轮询</h2>
   <h3>从 HLT 退出到 KVM 等待路径</h3>
   <p>VMX 的 HLT 退出处理调用 <code>kvm_emulate_halt()</code>，跳过已模拟的指令。内核管理 LAPIC 时，<code>__kvm_emulate_halt()</code> 检查已有事件：已经可以继续运行，就保留 RUNNABLE；否则记录 HALTED。运行循环随后进入 <code>vcpu_block()</code>，由它调用通用的 <code>kvm_vcpu_halt()</code>。<a href="{{ linux_source }}arch/x86/kvm/vmx/vmx.c#L6119-L6128">VMX 分发表</a>、<a href="{{ linux_source }}arch/x86/kvm/x86.c#L11646-L11680">HLT 模拟</a></p>
   <p>这条路径通常留在 KVM 内核中。KVM ABI 也保留 <code>KVM_EXIT_HLT</code>，QEMU 的 <code>kvm_handle_halt()</code> 处理相应用户态返回；不过 QEMU 8.0 起已移除普通含 LAPIC 的 x86 KVM 虚拟机的用户态 LAPIC 模式。本文 QEMU 10.2 的常见 <code>on</code> 与 <code>split</code> irqchip 配置都由 KVM 管理 LAPIC，应按前面的内核等待路径分析。<a href="{{ qemu_source }}target/i386/kvm/kvm.c#L6102-L6108">HLT 返回分支</a>、<a href="{{ qemu_source }}docs/about/removed-features.rst#L1002-L1007">用户态 LAPIC 模式移除说明</a></p>
@@ -43,7 +43,7 @@
 </section>
 
 <section id="wakeup" class="mechanism-section">
-  <h2>事件到达：从休眠、唤醒到重新运行</h2>
+  <h2>事件唤醒与任务调度</h2>
   {{ diagram('kvm-halt-wakeup', 'HLT、轮询与事件唤醒', '内核 LAPIC 路径：HLT 后先检查已有事件，再短暂轮询；轮询结束后发布等待者并再次检查，仍无事件才休眠。事件发布后唤醒宿主线程，线程取得 CPU 后继续处理客户机事件。') }}
   <p><code>kvm_vcpu_block()</code> 先发布 rcuwait 等待者，把当前任务设为 TASK_INTERRUPTIBLE，再检查一次阻塞条件。只有条件仍不满足才调用 <code>schedule()</code>；返回后循环复查，最后撤销等待者。一次唤醒可能只是宿主信号或维护请求，x86 路径还会判断 vCPU 的运行条件是否满足，不能无条件把 mp_state 改回 RUNNABLE。<a href="{{ linux_source }}virt/kvm/kvm_main.c#L3644-L3678">阻塞循环</a>、<a href="{{ linux_source }}arch/x86/kvm/x86.c#L11527-L11592">架构侧复查</a></p>
   <p>以 VMX 的普通中断软件回退路径为例，<code>vmx_deliver_interrupt()</code> 先记录 LAPIC IRR，再设置 EVENT 请求并调用 <code>kvm_vcpu_kick()</code>。已经睡眠的线程经 rcuwait 唤醒；正在客户机模式执行的 vCPU 则可能需要 IPI 促使其退出。线程得到唤醒后只具备被调度的条件，何时取得 CPU 还受宿主负载影响。<a href="{{ linux_source }}arch/x86/kvm/vmx/vmx.c#L4242-L4255">中断交付</a>、<a href="{{ linux_source }}virt/kvm/kvm_main.c#L3800-L3856">wake 与 kick</a></p>
@@ -51,14 +51,14 @@
 </section>
 
 <section id="race" class="mechanism-section">
-  <h2>正确性：阻塞前的事件复查与唤醒</h2>
+  <h2>阻塞前的事件复查</h2>
   <p>如果只在轮询结束时检查一次，然后直接睡眠，事件可能在两步之间到达：发送方没有看到等待者，接收方又错过事件，造成丢失唤醒。KVM 的等待顺序是“发布等待者 → 设置任务状态 → 再检查条件 → schedule”。事件先到达，复查会阻止休眠；事件较晚到达，唤醒端能找到已发布的任务。</p>
   <p>这个顺序还需要内存屏障。<code>set_current_state()</code> 与 <code>rcuwait_wake_up()</code> 中的屏障配合，约束等待者发布与事件条件观察的次序。若事件发生在最终检查之后、schedule 之前，唤醒会把任务恢复为可运行状态，后续调度不会让它因为这次等待永久睡下。它仍可能因其他任务而让出 CPU。<a href="{{ linux_source }}include/linux/rcuwait.h#L34-L52">等待端</a>、<a href="{{ linux_source }}kernel/exit.c#L315-L342">唤醒端与屏障配对说明</a></p>
   <p>源码统计也保留了这一区别：轮询循环已经结束，但在阻塞前复查命中事件、没有调用 schedule，仍可计为成功轮询。分析 trace 时，要用 poll、wait 和唤醒时间点一起判断事件是否在预算内到达。<a href="{{ linux_source }}virt/kvm/kvm_main.c#L3762-L3772">成功条件</a></p>
 </section>
 
 <section id="structures" class="mechanism-section">
-  <h2>等待状态：客户机活动状态与宿主任务状态</h2>
+  <h2>客户机状态与宿主任务状态</h2>
   <p>上例中，“客户机执行到 HLT”和“承载它的宿主线程进入睡眠”之间还有轮询阶段。KVM 分别保存客户机状态、等待者和预算，才能在不睡眠的情况下发现短期事件，也能在线程进入睡眠后找到需要唤醒的任务。</p>
   <table><thead><tr><th scope="col">对象与字段</th><th scope="col">用途</th></tr></thead><tbody>
     <tr><td><code>kvm_vcpu.arch.mp_state</code></td><td>客户机的活动状态，如 HALTED、RUNNABLE；不等同于宿主任务状态</td></tr>
@@ -71,7 +71,7 @@
 </section>
 
 <section id="polling" class="mechanism-section">
-  <h2>自适应预算：短等待增长，长等待缩小</h2>
+  <h2>轮询预算的自适应调整</h2>
   <p>轮询预算按 vCPU 保存，上限默认取 <code>halt_poll_ns</code>；用户态可用 <code>KVM_CAP_HALT_POLL</code> 为整台虚拟机覆盖上限。一次 halt 返回后，KVM 用包含轮询、阻塞和重新调度在内的总耗时调整下一轮预算。它观察过去的等待，不能预知下一次中断。</p>
   <h3>观测结果对下一轮轮询的影响</h3>
   <p>设当前预算 50 µs、上限 200 µs：事件在 30 µs 到达并被轮询捕获，预算保持 50 µs。若总等待为 160 µs，超过当前预算但低于上限，默认增长系数为 2，下一轮预算可增至 100 µs；若总等待达到 1 ms，默认缩小为 25 µs。若总耗时恰等于上限，则不进入增长或缩小分支。</p>

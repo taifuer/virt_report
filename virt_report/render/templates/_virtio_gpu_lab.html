@@ -17,6 +17,6 @@
     <section><h4>数据与输出状态</h4><dl><div><dt>本步复制</dt><dd data-gpu-bytes>0 B</dd></div><div><dt>局部更新</dt><dd data-gpu-rect>128 × 64 · offset 393728 B</dd></div><div><dt>显示通知</dt><dd data-gpu-notify>尚未发出</dd></div></dl></section>
   </div>
   <p class="virtio-gpu-explanation" data-gpu-detail>先创建资源、关联 backing，再把完整初始画面传给 QEMU。</p>
-  <p class="virtio-gpu-note">右侧表示显示后端最近消费的画面更新。scanout 表面可以直接引用 QEMU 图像，并非额外复制的一份 framebuffer；此处不模拟物理屏幕的刷新时刻。</p>
+  <p class="virtio-gpu-note">右侧表示显示后端最近消费的画面更新。scanout 表面可以直接引用 QEMU 图像，省去一次帧缓冲区复制。</p>
   <div data-gpu-fallback><ol><li>CREATE 建立设备端资源，ATTACH 关联客户机 backing。</li><li>TRANSFER 复制完整初始画面，SET_SCANOUT 绑定输出，FLUSH 通知显示更新。</li><li>客户机修改矩形后，再次 TRANSFER 和 FLUSH；带 fence 响应与最终呈现分别推进。</li></ol><p>启用 JavaScript 可逐步查看三处画面变化，并切换更新矩形大小。</p></div>
 </section>

@@ -74,8 +74,9 @@ def test_qemu_start_has_disk_and_network_backends_before_device_frontends():
 
 
 def test_pcie_hotplug_explains_relation_to_resource_hotplug():
-    html = render.render_mechanisms_html(Config(), "qemu-pcie-hotplug")
-    assert 'href="hotplug.html"' in html
+    html = render.render_mechanisms_html(Config(), "hotplug")
+    assert 'href="#topology"' in html
+    assert html.index('id="example"') < html.index('id="topology"')
     assert 'href="x86-vcpu-hotplug.html"' in html
     assert "增加一个 vCPU，需要谁同意" not in render.render_mechanisms_html(
         Config(), "x86-vcpu-hotplug")
@@ -114,7 +115,7 @@ def test_resource_observation_uses_guest_state_and_not_just_qmp_success():
     assert "query-memory-devices" in memory
     assert "lsmem" in memory
     assert "客户机已能分配这些页面" in memory
-    pci = render.render_mechanisms_html(Config(), "qemu-pcie-hotplug")
+    pci = render.render_mechanisms_html(Config(), "hotplug")
     for marker in ("query-pci", "qdev_id = net1", "lspci -nnk", "ip -br link"):
         assert marker in pci
 
@@ -133,12 +134,12 @@ def test_memory_hotplug_covers_dimm_and_acpi_independently_of_virtio_mem(article
 
 
 def test_pcie_article_connects_registered_callbacks_to_async_removal(article_source):
-    html = render.render_mechanisms_html(Config(), "qemu-pcie-hotplug")
+    html = render.render_mechanisms_html(Config(), "hotplug")
     for marker in ("pcie_slot_class_init", "qbus_set_hotplug_handler",
                    "hc-&gt;unplug_request = pcie_cap_slot_unplug_request_cb;",
                    "rp_write_config", "两段处理由插槽寄存器和设备的待删除状态连接"):
         assert marker in html
-    assert "hw/pci/pcie_port.c#L214-L225" in article_source('qemu-pcie-hotplug')
+    assert "hw/pci/pcie_port.c#L214-L225" in article_source('hotplug')
 
 
 def test_vcpu_loop_distinguishes_exit_handling_from_blocking():

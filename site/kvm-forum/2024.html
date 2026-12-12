@@ -7,17 +7,17 @@
   <title>KVM Forum 2024 精选解读 - virt-report</title>
   <meta name="description" content="七场分享覆盖多队列 I/O、进程外存储、内存超分、设备迁移、原机热更新，以及 SNP 的迁移与中断保护。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=7dd55610feb9">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=7dd55610feb9">
-  <link rel="stylesheet" href="../assets/site.css?v=7dd55610feb9">
-<link rel="stylesheet" href="../assets/mechanisms.css?v=b0b88be365a6">
-<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=b0b88be365a6">
-<link rel="stylesheet" href="../assets/forum.css?v=b0b88be365a6">
+  <link rel="shortcut icon" href="../favicon.ico?v=c2fc51c63123">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=c2fc51c63123">
+  <link rel="stylesheet" href="../assets/site.css?v=c2fc51c63123">
+<link rel="stylesheet" href="../assets/mechanisms.css?v=a86caf1ec623">
+<link rel="stylesheet" href="../assets/mechanism-viewer.css?v=a86caf1ec623">
+<link rel="stylesheet" href="../assets/forum.css?v=a86caf1ec623">
 <link rel="canonical" href="https://virt.taifua.com/kvm-forum/2024.html"><meta property="og:url" content="https://virt.taifua.com/kvm-forum/2024.html"><meta property="og:title" content="KVM Forum 2024 精选解读 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="七场分享覆盖多队列 I/O、进程外存储、内存超分、设备迁移、原机热更新，以及 SNP 的迁移与中断保护。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=7dd55610feb9" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化社区动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=c2fc51c63123" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -25,18 +25,30 @@
     <div class="head-actions" id="site-navigation">
       <nav class="main-nav" aria-label="主导航">
         <a href="../index.html" class="">首页</a>
-        <details class="nav-reports" data-report-menu>
-          <summary class="">报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="report-subnav">
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
             <a href="../daily/index.html" class="">日报</a>
             <a href="../weekly/index.html" class="">周报</a>
             <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
           </div>
         </details>
-        <a href="../industry/index.html" class="">业界</a>
-        <a href="../topics.html" class="">专题</a>
-        <a href="../conferences.html" class="on" aria-current="page">会议</a>
-        <a href="../versions.html" class="">版本</a>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="on">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="on" aria-current="page">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
         <a href="../about.html" class="">关于</a>
         <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       </nav>
@@ -44,9 +56,8 @@
   </div></header>
   <main id="main"><div class="wrap"><article class="forum-review mechanism-article">
   <header class="mechanism-header">
-    <nav class="mechanism-breadcrumb" aria-label="面包屑"><a href="../conferences.html">会议</a><span aria-hidden="true">/</span><a href="../kvm-forum.html#year-2024">KVM Forum</a></nav>
+    <nav class="mechanism-breadcrumb" aria-label="面包屑"><a href="../kvm-forum.html">KVM Forum</a><span aria-hidden="true">/</span><a href="../kvm-forum.html#year-2024">2024 年演讲</a></nav>
     <h1>KVM Forum 2024 精选解读</h1>
-    <p>七场分享覆盖多队列 I/O、进程外存储、内存超分、设备迁移、原机热更新，以及 SNP 的迁移与中断保护。</p>
     <p class="forum-event"><time datetime="2024-09-22">2024-09-22</time>—<time datetime="2024-09-23">2024-09-23</time> · 捷克布尔诺 · 7 篇精选</p>
   </header>
   <div class="mechanism-layout">
@@ -56,8 +67,7 @@
     </nav>
     <div class="mechanism-prose"><section id="preface" class="mechanism-section">
 <h2><span class="mechanism-heading-number">一、</span>本届观察</h2>
-<p>2024 年的精选覆盖性能与维护两类实际需求。多核客户机提交更多 I/O 后，QEMU 的线程分配和存储后端成为瓶颈；开启内存超分后，迁移扫描可能破坏正常业务的工作集；给虚机分配多个直通设备后，设备状态传输又拉长了停机窗口。这些问题都需要沿完整路径分析。</p>
-<p>本页还选择了 Akamai 的原机内核更新实践，以及 SNP 迁移和中断保护的接口设计。前者揭示运维成本与硬件初始化的关系，后两者展示机密计算如何改变宿主的职责。七场分享的证据层次不同：已合入功能、原型数据、生产平台经验与待完成设计，在各节中分别标明。</p>
+<p>虚拟机的磁盘可以配置多条队列，后端若只用一个线程处理，队列仍会串行等待。virtio-blk 将队列分给多个 IOThread。设备热迁移遇到类似的串行瓶颈，多个传输通道可以并行发送设备状态。</p>
 </section>
 <section id="iothread-mapping" class="mechanism-section">
 <h2><span class="mechanism-heading-number">二、</span>virtio-blk 多队列：把请求分配到多个 IOThread</h2>
@@ -173,7 +183,7 @@
 <p>实践使用 PMEM 区域、DAX 文件系统和共享的文件内存后端保存客户机 RAM，QEMU CPR 保存其余设备状态。维护流程保存命令行与资源层级，退出 QEMU、同步并卸载文件系统，然后 kexec 进入新内核。在 initramfs 中重建所需设备和环境，恢复 cgroup、vhost/virtio 文件描述符，并以原配置重新启动 QEMU、接回内存。</p>
 <p>这一路径仍会重新初始化宿主设备，与持续保留设备运行状态的方案不同。为减少启动服务的开销，实践中的部分恢复步骤绕过了常规管理流程，因此维护工具也必须承担一致性检查与失败处理。</p>
 <h3 id="kernel-update-part-4"><span class="mechanism-heading-number">4. </span>验证结果</h3>
-<p>讲稿把停机分为 kexec、驱动初始化、平台中间件和客户机恢复几个阶段：kexec 可小于一秒，简单硬件有机会把整体更新控制在五秒以内；复杂硬件、尚未充分优化的中间件约为十秒，设备固件还可能进一步延长时间。这些是平台经验范围，并非所有硬件都能满足的停机承诺。</p>
+<p>讲稿把停机分为 kexec、驱动初始化、平台中间件和客户机恢复几个阶段：kexec 可小于一秒，简单硬件有机会把整体更新控制在五秒以内；复杂硬件、尚未充分优化的中间件约为十秒，设备固件还可能进一步延长时间。</p>
 <h3 id="kernel-update-part-5"><span class="mechanism-heading-number">5. </span>局限与后续工作</h3>
 <p>预留 PMEM 区域带来固定的宿主内存开销，方案当时不能自由进行 NUMA 页面迁移和 swap。客户机时间在更新期间暂停，也可能影响上层服务。后续需要改进多内存后端、NUMA 配套和循环升级测试。真正的验收标准应包括长连接、时钟与业务恢复，而不只是 QEMU 成功重新启动。</p>
 </section>
@@ -220,11 +230,11 @@
 </div></main>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
-      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化社区动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=7dd55610feb9" width="18" height="18" alt=""></a>
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=c2fc51c63123" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=7dd55610feb9"></script>
-<script src="../assets/mechanism-viewer.js?v=b0b88be365a6" defer></script></body>
+  <script defer src="../assets/site.js?v=c2fc51c63123"></script>
+<script src="../assets/mechanism-viewer.js?v=a86caf1ec623" defer></script></body>
 </html>

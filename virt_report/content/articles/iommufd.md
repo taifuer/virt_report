@@ -13,7 +13,7 @@ IOMMUFD 把通用 I/O 页表管理独立出来，用对象 ID 明确表达“逻
 ```baselines
 ```
 
-## 两个文件描述符与三类对象 {#objects}
+## 文件描述符与内核对象 {#objects}
 
 QEMU 打开 `/dev/vfio/devices/vfioX`，得到设备文件描述符 `devfd`；打开 `/dev/iommu`，得到 IOMMUFD 上下文的文件描述符 `iommufd`。示例中的 `vfioX` 是宿主注册设备时分配的节点名，与 PCI 地址分别标识设备节点和 PCI 功能。
 
@@ -39,7 +39,7 @@ IOMMUFD 中的设备、逻辑地址空间与硬件页表
 
 DEVICE 到 HWPT 的连接由附着操作建立。仅完成绑定时，设备已有所属的 IOMMUFD 上下文，尚未取得这组 RAM 的 DMA 映射。[Linux IOMMUFD 对象说明](https://docs.kernel.org/6.18/userspace-api/iommufd.html#user-visible-objects)
 
-## 一块 VF 从打开到可用 {#setup}
+## VF 的绑定与地址空间关联 {#setup}
 
 下面沿 QEMU 10.2 首次创建 IOMMUFD 地址空间的路径，区分每一步增加的能力。示例取客户机 RAM 中一个 2 MiB 区间：IOVA 起点 `0x00400000`，QEMU HVA 起点 `0x70000000`。它表示内存布局中的一段 RAM，并不要求每次 I/O 都重新映射。
 
@@ -94,7 +94,7 @@ QEMU 的本条路径是**先附着、后映射**。API 允许先向 IOAS 映射�
 ```component _iommufd_lab.html
 ```
 
-## 共享与失败处理 {#sharing}
+## 地址空间共享与异常处理 {#sharing}
 
 接入第二块设备时，首先判断它是否应共享这组 RAM 映射。如果两块设备属于同一虚拟机，且 DMA 地址布局相同，使用同一 IOAS 可以避免应用重复维护逻辑映射；内核仍可能需要更新多个硬件页表。若设备属于不同安全域，应使用独立地址空间，并确保底层硬件能够隔离它们。
 

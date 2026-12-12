@@ -1792,7 +1792,7 @@
             "mmio-resume-instruction",
             "mmio-api"
           ],
-          "boundary": "先完成保留的读指令，再执行后续 Guest 入口检查；填回 kvm_run.mmio.data 不等于 Guest EAX 已更新。",
+          "boundary": "先完成保留的读指令，再执行后续 Guest 入口检查；填回 KVM 在下一次 KVM_RUN 中将 kvm_run.mmio.data 写入 Guest EAX。",
           "entry": {
             "kind": "callback",
             "label": "再次 KVM_RUN 时，先执行保留的 MMIO 完成回调"
@@ -2298,7 +2298,7 @@
         {
           "id": "resume", "title": "继续 HLT 之后的代码", "actor": "Guest idle · non-root",
           "description": "Guest 从中断返回，恢复 HLT 之后的 RIP。目标 vCPU 的 KVM_RUN 仍未返回，本例 VM-exit 次数保持 0。",
-          "detail": "本例的 0 次退出依赖 HLT 直通、posted 交付及无额外宿主事件。普通 IRQ、宿主定时器或抢占仍可能导致退出；关闭 HLT exiting 不等于所有唤醒都免退出。应用任务是否被调度由 Guest 决定，不由此处硬件唤醒直接保证。",
+          "detail": "本例的 0 次退出依赖 HLT 直通、posted 交付及无额外宿主事件。普通 IRQ、宿主定时器或抢占仍可能导致退出；关闭 HLT exiting 后，其他退出原因仍然有效。应用任务是否被调度由 Guest 决定，不由此处硬件唤醒直接保证。",
           "active": ["guest", "cpu"], "links": [],
           "changes": {"rip": "0xffffffff81001001（HLT 之后）", "if": "1"},
           "nodeStates": {"guest": "继续 idle；后续任务由 Guest 调度", "cpu": "non-root · active"},

@@ -13,7 +13,7 @@ L1 要向 L2 提供 CPU、内存与设备，同时受 L0 的资源与隔离规�
 ```baselines
 ```
 
-## 三个软件层次与三份控制结构 {#levels}
+## 嵌套层级与控制结构 {#levels}
 
 VMX 在处理器上区分 root 与 non-root 操作模式。L0 的 KVM 控制真实的 VMX root；L1 和 L2 在各自运行时，都使用真实的 VMX non-root。L1 从自己的视角拥有虚拟的 VMX root，可以管理 L2，但没有取得物理宿主的控制权。L0、L1、L2 表示软件管理层次，不能依次理解为三个硬件特权级；每个客户机内部仍有自己的用户态和内核态。
 
@@ -32,7 +32,7 @@ VMCS12 表达请求，VMCS02 承担实际执行
 实线表示物理 CPU 使用的控制结构；虚线表示 L0 的状态合成与退出同步。VMCS01 和 VMCS02 在同一 vCPU 上切换使用。
 ```
 
-## 从 VMLAUNCH 到 L2 的第一条指令 {#entry}
+## VMLAUNCH 与 L2 首次执行 {#entry}
 
 L1 先通过 `VMXON` 进入虚拟的 VMX 操作，使用 `VMCLEAR`、`VMPTRLD` 选择控制结构，再设置 L2 的 RIP、RSP、控制寄存器及执行控制。下面把这些准备视为已经完成，L2 的初始 RIP 为 `0x1000`，该处放置两字节指令 `OUT 0xe0, AL`。
 
@@ -56,7 +56,7 @@ VMCS02 必须保留 L0 的隔离约束，也要实现 L1 对 L2 承诺的行为�
 
 `VMLAUNCH` 和 `VMRESUME` 对 VMCS 启动状态有不同要求。对已启动的 VMCS 再执行 `VMLAUNCH`，会得到 VM 指令失败；非法控制字段也在检查时拒绝。另一些无效客户机状态按 VM-entry 失败的语义返回给 L1。只有完成进入检查，才会有后文的指令执行和退出处理。
 
-## 一次 I/O 退出的两条处理路径 {#exit-path}
+## I/O 退出处理与转发 {#exit-path}
 
 L2 执行 `OUT 0xe0, AL` 时，处理器根据 VMCS02 退出到 L0，并记录 I/O 退出原因、端口、宽度和指令长度。该指令尚未完成，L2 的 RIP 仍指向 `0x1000`。KVM 接着调用 `nested_vmx_reflect_vmexit()` 判断是否向 L1 转发：先识别必须由 L0 处理的事件，再判断 L1 的拦截要求。宿主中断和真实 EPT 缺页由 L0 按各自的规则处理；需要 L1 处理的退出才反映给 L1。[退出分派](https://github.com/torvalds/linux/blob/7d0a66e4bb9081d75c82ec4957c50034cb0ea449/arch/x86/kvm/vmx/nested.c#L6748-L6798)
 

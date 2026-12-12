@@ -28,7 +28,7 @@
 </section>
 
 <section id="flow" class="mechanism-section">
-  <h2>建立队列关系，再发送报文 P1</h2>
+  <h2>队列配置与报文发送</h2>
   <p>下面把初始化和发送过程分开推进。切换后端后，客户机仍使用同一个 TX 队列结构；控制通道、队列消费者和报文出口随之变化。</p>
   {% include '_vhost_lab.html' %}
   <h3>初始化：把队列交给后端</h3>
@@ -47,18 +47,18 @@
 </section>
 
 <section id="notification" class="mechanism-section">
-  <h2>kick 唤醒后端，call 通知客户机</h2>
+  <h2>kick 与 call 通知机制</h2>
   <h3>控制消息、kick 与报文数据</h3>
-  <p>vhost-user 的 Unix socket 承载控制消息，并通过 <code>SCM_RIGHTS</code>传递内存、kick 和 call 等文件描述符。常规 eventfd 模式下，kick 提示后端检查队列，报文内容通过共享内存访问；socket 中的 <code>payload</code>是控制消息体，例如内存区域描述，并不表示以太网报文。<a href="{{ qemu_source }}docs/interop/vhost-user.rst#L19-L39">协议职责</a>、<a href="{{ qemu_source }}docs/interop/vhost-user.rst#L397-L425">文件描述符传递</a></p>
+  <p>vhost-user 的 Unix socket 承载控制消息，并通过 <code>SCM_RIGHTS</code>传递内存、kick 和 call 等文件描述符。常规 eventfd 模式下，kick 提示后端检查队列，报文内容通过共享内存访问；socket 中的 <code>payload</code>是控制消息体，例如内存区域描述。以太网报文经共享队列传递。<a href="{{ qemu_source }}docs/interop/vhost-user.rst#L19-L39">协议职责</a>、<a href="{{ qemu_source }}docs/interop/vhost-user.rst#L397-L425">文件描述符传递</a></p>
   {{ diagram('vhost-user-control-data', 'vhost-user 的控制面与数据面', 'QEMU 建立内存、队列和通知关系，后端按映射访问客户机 RAM。图示 SET_MEM_TABLE 与 eventfd 路径；正常收发不需要把报文经控制 socket 再传一遍。') }}
   <p>部分后端持续轮询队列，或通过通知抑制减少唤醒。协议也提供协商后使用的带内通知扩展。eventfd、轮询和带内通知改变了后端获知队列进度的方式，报文仍通过已建立的共享内存映射访问。<a href="{{ qemu_source }}docs/interop/vhost-user.rst#L1014-L1026">带内通知</a></p>
-  <h3>完成记录先于完成通知</h3>
+  <h3>完成记录与通知顺序</h3>
   <p>后端先写 used 项，再更新 used 索引，最后判断是否需要通知。vhost-net 的 <code>vhost_add_used_n()</code>和 <code>vhost_signal()</code>分别承担发布和通知检查；call eventfd 可连接 KVM irqfd，形成宿主后端到客户机中断的路径。中断屏蔽、路由能力和回退配置会影响具体实现，详见<a href="interrupt-virtualization.html#irqfd">irqfd 的通知路径</a>。</p>
   <p>kick 与 call 的方向相反：kick 面向后端，call 面向客户机。批量请求可合并通知，驱动也可主动检查 used ring，故报文数、kick 数和中断数应分别统计。ioeventfd 减少通知 MMIO 返回 QEMU 处理的往返，CPU 进入 KVM 的硬件 VM-exit 仍可能发生。<a href="{{ kernel_source }}Documentation/virt/kvm/api.rst">KVM_IOEVENTFD 与 KVM_IRQFD</a>、<a href="{{ kernel_source }}drivers/vhost/vhost.c#L2929-L3021">完成发布与条件通知</a></p>
 </section>
 
 <section id="implementation" class="mechanism-section">
-  <h2>源码：配置队列与消费 TX 请求</h2>
+  <h2>发送队列的源码实现</h2>
   <h3 id="architecture-part-2">后端初始化的关键结构</h3>
   <table><thead><tr><th scope="col">配置对象</th><th scope="col">主要字段或资源</th><th scope="col">后端操作</th></tr></thead><tbody>
     <tr><td>内存区域</td><td><code>guest_phys_addr / memory_size / userspace_addr</code>；vhost-user 另有 <code>mmap_offset</code> 与内存 FD</td><td>建立客户机地址到可访问宿主内存的对应关系</td></tr>
@@ -102,7 +102,7 @@ vhost_ops 分派
 </section>
 
 <section id="evolution" class="mechanism-section">
-  <h2>后端线程、内存映射与通知的管理成本</h2>
+  <h2>线程、内存与通知开销</h2>
   <h3>内核后端的调度与复制</h3>
   <p>处理路径缩短后，宿主仍需执行队列检查、内存访问和网络转发。性能会受到 vhost 工作项调度、CPU 亲和性、NUMA、批量大小和网络栈的影响。Linux 发送路径有复制与零拷贝分支，实际走哪一条取决于运行条件。<a href="{{ kernel_source }}drivers/vhost/net.c#L320-L337">零拷贝条件</a></p>
   <h3>独立进程的资源管理</h3>

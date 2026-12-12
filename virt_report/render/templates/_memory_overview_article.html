@@ -4,8 +4,8 @@
 
 <section id="preface" class="mechanism-section">
   <h2>序言</h2>
-  <p>两台虚机都可以从物理地址零开始使用内存，写入的却是各自的宿主页。以 x86 KVM 和普通 RAM 为例，一次客户机读取涉及两层地址关系：客户机内核把应用的虚拟地址映射到客户机物理页；宿主决定这页由哪块内存承载，以及允许哪些访问。</p>
-  <p>QEMU 为 RAM 提供后备并向 KVM 登记内存槽，建立过程见<a href="qemu-memory-region.html">QEMU 内存初始化与地址空间管理</a>。处理器按页表执行访问；后备页迁走后，KVM 要撤销旧的转换，再让同一条指令访问新位置。</p>
+  <p>两台虚机可以同时使用物理地址 <code>0x20000</code>，读到的内容却各不相同。客户机页表决定应用访问哪个客户机物理页，KVM 设置的第二级页表决定这个页实际落在哪一块宿主内存，以及处理器允许哪些读写。</p>
+  <p>以下用一次 4 KiB 页内读取跟踪三种情况：首次访问建立映射，重复访问命中缓存，宿主迁走后备页后撤销旧映射。QEMU 负责登记 RAM 范围，KVM 处理映射变化，处理器执行已建立的地址转换。</p>
   <h3 id="history">两级地址转换的由来</h3>
   <p>早期 x86 处理器只遍历一套页表，VMM 用影子页表把客户机映射和宿主实际分配合成一套，并跟踪客户机对页表的修改。Intel EPT 与 AMD NPT 提供第二级硬件遍历，让客户机和宿主各管一层。今天影子映射仍用于部分配置；两级转换则把优化重点转向 TLB 命中、大页覆盖和映射失效。后文用同一个虚拟地址对照两条路径。</p>
   {% include '_mechanism_baselines.html' %}
@@ -38,7 +38,7 @@
 </section>
 
 <section id="access" class="mechanism-section">
-  <h2>一次读取中的建图、访问与映射失效</h2>
+  <h2>内存读取与映射失效</h2>
   <h3>缺少 EPT 项时的映射建立</h3>
   <p>回到最初 <code>GVA 0x400120 → GPA 0x20120</code> 的映射。假设客户机页表有效，相关页表页已可访问，只有数据页 <code>GPA 0x20000</code> 的 EPT 项尚缺。硬件转换失败后退出，KVM 从内存槽找到 HVA <code>B + 0x20000</code>，取得宿主页 <code>HPA 0x920000</code>，检查权限并安装 EPT 项。客户机重试同一条 load，最终读取 <code>0x920000 + 0x120</code>。</p>
   <p>取得宿主页时，Linux 可能还需分配或调入内存，这属于宿主缺页；客户机自己的页表无效则可能引发客户机 #PF，由客户机内核处理。普通 RAM 的 EPT 建图通常在 KVM 内完成，不必把每次访问交给 QEMU。</p>
@@ -59,10 +59,10 @@
   <h3>Guest 资源语义与硬件地址转换</h3>
   <p>Guest 内核从固件内存图获知 RAM 范围，通过 PCI 枚举和 BAR 资源获知设备窗口。驱动选择适当的映射、缓存属性与访问接口，例如 <code>ioremap()</code>、<code>readl()</code> / <code>writel()</code>；它通常知道自己在访问 RAM、设备寄存器还是设备暴露的内存，但无需知道宿主 HPA。普通应用也不必了解这些后备细节。<a href="https://docs.kernel.org/driver-api/device-io.html">Linux 设备访问接口</a></p>
   <p>在本例 x86 环境中，RAM 与 MMIO 都由普通访存指令触达。CPU 按地址转换、权限和内存属性执行：Guest 页表得到 GPA，EPT 得到 HPA，物理地址译码再选择内存或设备窗口。缓存属性约束访问行为，资源类型由映射与平台地址布局共同确定。</p>
-  <h3>QEMU 配置地址空间，KVM 处理退出</h3>
-  <p>QEMU 用 <code>MemoryRegion</code> 建立客户机物理地址布局：普通 RAM、共享后备和需要设备回调的区间具有不同属性。MemoryListener 将可映射的 GPA 区间及 HVA 后备注册为 KVM memslot。VFIO 可映射设备区域也可使用 RAM-device 接口，因此“存在 memslot”不等于“物理落点必然是普通 RAM”。<a href="{{ demo.sources['qemu-slot-map'].url }}">memslot 注册</a>、<a href="{{ demo.sources['ram-device-map'].url }}">RAM-device 后备接口</a></p>
+  <h3>地址空间配置与退出处理</h3>
+  <p>QEMU 用 <code>MemoryRegion</code> 建立客户机物理地址布局：普通 RAM、共享后备和需要设备回调的区间具有不同属性。MemoryListener 将可映射的 GPA 区间及 HVA 后备注册为 KVM memslot。VFIO 可映射设备区域也可使用 RAM-device 接口，因此 memslot 也可以对应设备内存。<a href="{{ demo.sources['qemu-slot-map'].url }}">memslot 注册</a>、<a href="{{ demo.sources['ram-device-map'].url }}">RAM-device 后备接口</a></p>
   <p>EPT 缺项或权限问题使处理器退出到 KVM。普通 RAM 缺项由 KVM 取得后备 PFN 并补建 EPT，必要时由宿主内存管理先提供页面。需要模拟的访问先尝试内核 LAPIC / MMIO 总线；不能在内核完成的部分通过 <code>KVM_EXIT_MMIO</code> 返回 QEMU，由地址空间分派找到设备回调。EPT 由 KVM 管理，QEMU 负责相应设备操作；未分配的地址空洞也可能没有可处理的设备。<a href="{{ demo.sources['ept-map'].url }}">EPT 建图</a>、<a href="{{ demo.sources['mmio-emulate'].url }}">模拟访问分派</a>、<a href="{{ demo.sources['mmio-request'].url }}">用户态 MMIO 请求</a></p>
-  <h3>HPA 可以指向 RAM，也可以指向设备窗口</h3>
+  <h3>宿主物理地址与设备窗口</h3>
   <table>
     <thead><tr><th scope="col">访问对象</th><th scope="col">Guest GPA</th><th scope="col">EPT 输出的 HPA</th><th scope="col">实际落点</th></tr></thead>
     <tbody>
@@ -101,7 +101,8 @@
 </section>
 
 <section id="evaluation" class="mechanism-section">
-  <h2>转换、后备与跟踪应分别评价</h2>
+  <h2>地址转换与内存回收的成本</h2>
+  <p>大页让每条 TLB 记录覆盖更大的范围，迁移时却可能需要按更小的粒度跟踪写入。内存分层还要考虑访问频率：顺序扫描冷页会占用带宽，甚至把工作集挤出快速内存。对照测试时，可在相同工作集下分别记录 TLB 未命中、宿主缺页、脏页数量和业务 p99。</p>
   <table><thead><tr><th>性能现象</th><th>可用改进</th><th>代价与边界</th></tr></thead><tbody>
     <tr><td>TLB 未命中和页表遍历多</td><td>大页、合适的地址布局</td><td>碎片、对齐与细粒度写保护可能限制大页</td></tr>
     <tr><td>首次访存或回收后访问慢</td><td>内存预分配、合理 NUMA 放置</td><td>启动成本、提前占用和节点资源约束</td></tr>
@@ -112,7 +113,7 @@
 </section>
 
 <section id="verification" class="mechanism-section">
-  <h2>排查入口：内存容量与缺页的分层观察</h2>
+  <h2>内存容量与缺页统计</h2>
   <p>分析内存占用或访问停顿时，先记录 VM 的内存后备、大页、NUMA 和 balloon 配置，再对齐同一段负载的统计窗口。下面两条命令在管理宿主执行，<code>VM</code> 替换为实际域名；只查询配置和现有统计，不调整容量或采集周期。</p>
   <pre><code>virsh dumpxml VM
 virsh dommemstat VM</code></pre>
@@ -125,7 +126,7 @@ virsh dommemstat VM</code></pre>
 </section>
 
 <section id="experiment" class="mechanism-section">
-  <h2>小实验：对照首次触碰与重复访问</h2>
+  <h2>首次访问与重复访问对比</h2>
   <p>在 Linux 客户机里运行下面的单线程程序。它申请 32 MiB 匿名内存，按基础页大小写两遍，并分别统计本进程的 minor fault。第一次写入需要客户机建立匿名页映射；第二遍通常可以复用。程序只调整自己的映射，不需要 root，也不修改系统的大页配置。</p>
   <p>将代码保存为 <code>first-touch.c</code>。<code>MADV_NOHUGEPAGE</code> 用于排除本段映射的透明大页合并；系统不支持该建议时，程序报错退出，不把不同粒度的结果混在一起。</p>
   <pre><code id="first-touch-example">#define _GNU_SOURCE
@@ -185,6 +186,7 @@ int main(void)
 <section id="sources" class="mechanism-section">
   <h2>参考资料</h2>
   <ul>
+    <li><a href="qemu-memory-region.html">QEMU 内存初始化与地址空间管理</a></li>
     <li><a href="{{ linux }}Documentation/virt/kvm/x86/mmu.rst">Linux KVM x86 MMU：影子页表与两级地址转换</a></li>
     <li><a href="{{ qemu }}docs/devel/memory.rst">QEMU 内存模型：RAM 和设备寄存器如何映射进地址空间</a></li>
     <li><a href="{{ demo.sources['guest-fault'].url }}">Linux 客户机：do_user_addr_fault() 如何处理进程缺页</a></li>
