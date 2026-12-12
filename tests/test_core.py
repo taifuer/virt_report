@@ -481,19 +481,17 @@ def test_about_page_and_architecture_badge_render():
     assert "漏洞告警源" not in about
     footer = about.split('<footer class="site-foot">', 1)[1].split("</footer>", 1)[0]
     assert ">RSS</a>" not in footer
-    homepage, repo, status = Document(footer).root.find("a")
+    homepage, repo = Document(footer).root.find("a")
     assert (homepage.text(), homepage.attrs["href"]) == ("virt-report", "https://taifua.com/")
     assert (repo.attrs["aria-label"], repo.attrs["href"]) == ("GitHub 仓库", "https://github.com/taifuer/virt_report")
     assert footer.index("虚拟化社区动态") < footer.index('class="foot-github"')
     assert repo.find("img")[0].attrs["alt"] == ""
     assert all(a.attrs["target"] == "_blank" and "noopener" in a.attrs["rel"] for a in (homepage, repo))
-    assert "target" not in status.attrs
-    assert '<span class="foot-note"><a href="metrics.html">运行状态</a></span>' in footer
+    assert "运行状态" not in footer and "metrics.html" not in footer
     assert "虚拟化社区动态。" not in footer
-    assert footer.count("<span") == 2
+    assert footer.count("<span") == 1
     assert ".foot-brand{display:flex;align-items:center;" in _site_css()
     assert ".foot-row a{white-space:nowrap}" in _site_css()
-    assert "@media(max-width:620px){.foot-row{flex-direction:column;gap:4px}}" in _site_css()
     assert ".about-hero header>p+p{margin-top:6px}" in _site_css()
     assert ".about-hero header>.about-contact{margin-top" not in _site_css()
     content = {
@@ -515,7 +513,7 @@ def test_about_page_and_architecture_badge_render():
     assert "<title>2026-07-12 日报 - virt-report</title>" in page
     report_footer, = Document(page).root.find("footer")
     assert [a.attrs["href"] for a in report_footer.find("a")] == [
-        "https://taifua.com/", "https://github.com/taifuer/virt_report", "../metrics.html"]
+        "https://taifua.com/", "https://github.com/taifuer/virt_report"]
     assert 'class="dyn focus-arch"' in page
     assert 'class="tag arch focus">x86' in page
     assert '<div class="d-actions"><span class="tag kind-other">' in page
@@ -1268,7 +1266,7 @@ def test_metrics_access_accepts_bearer_and_signed_cookie():
     assert 'type="password"' in login and "密钥不正确" in login
     assert "该页面包含采集状态信息，请输入访问密钥。" in login
     assert "模型成本信息" not in login
-    assert ">运行状态</a>" in login
+    assert "<h1>运行状态</h1>" in login and ">运行状态</a>" not in login
     assert ">运行</a>" not in login
 
 

@@ -386,7 +386,7 @@ def refresh_snapshot(site: Path, site_url: str = "") -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site", type=Path, nargs="?", default=Path("site"))
-    parser.add_argument("--site-url", help="Public URL used in metadata and the static status link")
+    parser.add_argument("--site-url", help="Public URL used in publication metadata")
     args = parser.parse_args()
     from virt_report.config import load_config
     summary = refresh_snapshot(args.site, args.site_url if args.site_url is not None else load_config().render.site_url)

@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 LANDINGS = {"about", "versions", "conferences", "conference-papers", "academic-conferences",
             "mechanisms", "topics", "kvm-forum"}
 ARCHIVES = {"daily", "weekly", "monthly", "industry"}
-_STATUS = re.compile(r'<span class="foot-note"><a href="(?:[^"]*/)?metrics\.html">运行状态</a></span>')
+_LEGACY_STATUS = re.compile(r'<span class="foot-note"><a href="(?:[^"]*/)?metrics\.html">运行状态</a></span>')
 _GENERATED_META = re.compile(r'<link rel="canonical" href="[^"]+"><meta property="og:url" content="[^"]+">'
                              r'<meta property="og:title" content="[^"]*">(?:<meta (?:property="og:(?:type|description)"|'
                              r'name="twitter:card") content="[^"]*">)*')
@@ -38,8 +38,7 @@ def canonical(path: str) -> str | None:
 def document(body: str, path: str, site_url: str, *, offline: bool = False) -> str:
     base = site_url.rstrip("/")
     if offline:
-        status = f'<span class="foot-note"><a href="{html.escape(base, quote=True)}/metrics.html">运行状态</a></span>'
-        body = _STATUS.sub(lambda _: status if base else "", body, count=1)
+        body = _LEGACY_STATUS.sub("", body, count=1)
     public = canonical(path)
     head, sep, rest = body.partition("</head>")
     if not sep or "noindex" in head:

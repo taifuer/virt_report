@@ -143,7 +143,7 @@ def test_snapshot_chrome_uses_shared_navigation_without_touching_article():
     caption = next(n for n in nodes if n.has_class("foot-copyright"))
     repo = next(n for n in nodes if n.has_class("foot-github"))
     assert caption.parent is repo.parent and repo.parent.has_class("foot-brand")
-    assert '<span class="foot-note"><a href="../metrics.html">运行状态</a></span>' in result
+    assert "运行状态" not in result and "metrics.html" not in result
     assert refresh_page_chrome(result, "daily/2026-10-12.html", "virt-report") == result
 
 
@@ -183,6 +183,13 @@ def test_topic_and_conference_snapshots_use_current_shared_header():
                                      relative, "https://virt.taifua.com", offline=True) == html, relative
 
 
+@pytest.mark.parametrize("prefix", ["", "../", "https://virt.taifua.com/"])
+def test_export_removes_old_footer_status_link_only(prefix):
+    body = '<main>运行状态</main>'
+    link = f'<span class="foot-note"><a href="{prefix}metrics.html">运行状态</a></span>'
+    assert public_pages.document(body + link, "index.html", "https://virt.taifua.com", offline=True) == body
+
+
 def test_static_pages_share_the_industry_link_and_footer():
     from virt_report import mechanisms
 
@@ -214,9 +221,9 @@ def test_static_pages_share_the_industry_link_and_footer():
         assert '<span class="foot-copyright">© 2026 ' in footer, path
         links = [node for node in Document(footer).nodes if node.tag == "a"]
         assert [node.attrs["href"] for node in links] == [
-            "https://taifua.com/", "https://github.com/taifuer/virt_report", "https://virt.taifua.com/metrics.html"], path
+            "https://taifua.com/", "https://github.com/taifuer/virt_report"], path
         assert links[1].attrs["aria-label"] == "GitHub 仓库", path
         assert f'src="{root}assets/github-mark.svg?v=' in footer, path
         assert "数据来源：上游社区" not in footer, path
-        assert '<span class="foot-note"><a href="https://virt.taifua.com/metrics.html">运行状态</a></span>' in footer, path
+        assert "运行状态" not in footer and "metrics.html" not in footer, path
         assert "虚拟化社区动态。" not in footer, path
