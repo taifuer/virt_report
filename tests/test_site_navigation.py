@@ -29,6 +29,10 @@ def test_navigation_groups_reports_and_exposes_reference_pages():
     ]
     assert entries[2].attrs["href"] == "industry/index.html"
     assert entries[4].attrs["href"] == "conferences.html"
+    main = Document(page).root.find("main")[0]
+    assert not {"industry/", "industry/index.html", "conferences.html"}.intersection(
+        link.attrs.get("href") for link in main.find("a")
+    )
     assert entries[0].attrs["aria-current"] == "page"
     assert 'aria-controls="site-navigation" hidden' in page
     assert 'id="site-navigation" hidden' not in page

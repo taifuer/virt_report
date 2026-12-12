@@ -75,11 +75,18 @@ async function main() {
       await lead.click();
       assert.equal(new URL(page.url()).hash, anchor);
       await page.goto('https://editorial.test/index.html');
-      const nav = page.getByRole('navigation', {name: '延伸阅读'});
-      assert.ok(await nav.isVisible());
-      for (const href of ['industry/', 'conferences.html'])
-        assert.equal(await nav.locator('a[href="' + href + '"]').count(), 1);
-      await nav.scrollIntoViewIfNeeded();
+      if (mobile) await toggle.click();
+      const nav = page.getByRole('navigation', {name: '主导航'});
+      for (const href of ['industry/index.html', 'conferences.html'])
+        assert.ok(await nav.locator('a[href="' + href + '"]').isVisible());
+      if (mobile) {
+        await toggle.click();
+        await page.locator('[data-home-report-tab="monthly"]').click();
+      }
+      assert.equal(await page.locator('main .about-actions').count(), 0);
+      const lastMonth = page.locator('#monthly .report-card').last();
+      assert.ok(await lastMonth.isVisible());
+      await lastMonth.scrollIntoViewIfNeeded();
       await page.screenshot({path: path.join(shots, size + '-home.png')});
       for (const file of releases) {
         assert.equal((await page.goto('https://editorial.test/' + file)).status(), 200);
