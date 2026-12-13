@@ -7,16 +7,16 @@
   <title>MicroVM 沙箱：启动、快照与写时复制 - virt-report</title>
   <meta name="description" content="比较冷启动、预热池和快照恢复，测量首命令延迟、共享内存与并发实例成本。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=22e4627e39eb">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=22e4627e39eb">
-  <link rel="stylesheet" href="../assets/site.css?v=22e4627e39eb">
+  <link rel="shortcut icon" href="../favicon.ico?v=d1d482e5d80b">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=d1d482e5d80b">
+  <link rel="stylesheet" href="../assets/site.css?v=d1d482e5d80b">
 <link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
 <link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
 <link rel="canonical" href="https://virt.taifua.com/mechanisms/microvm-sandbox.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/microvm-sandbox.html"><meta property="og:title" content="MicroVM 沙箱：启动、快照与写时复制 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="比较冷启动、预热池和快照恢复，测量首命令延迟、共享内存与并发实例成本。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=22e4627e39eb" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=d1d482e5d80b" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -251,6 +251,7 @@
 </tr>
 </tbody>
 </table>
+<p>能否制作模板，还取决于设备和内存配置。openEuler 25.09 的 StratoVirt可以将暂停虚机的内存和设备状态保存为模板，批量启动新实例。该版本的内存快照与 balloon、VFIO 直通、vhost-net 等配置互斥。若运行环境依赖其中一种设备，就要先验证目标配置能否恢复，再估算快照的收益。</p>
 <h3 id="measurement"><span class="mechanism-heading-number">2. </span>从请求到首条命令的计时</h3>
 <p>用宿主的单调时钟串起一次请求。下面是一组演算数据，所有时间都以收到请求为零点。</p>
 <table>
@@ -285,6 +286,7 @@
 </tbody>
 </table>
 <p>本次恢复调用耗时约 6 ms，用户等待了 51 ms。要判断最后 32 ms 花在哪里，可以让相同命令在同一实例上再执行一次，对比两次缺页数和读盘量。再用相同并发分别测试冷缓存、热缓存与工作集预读，逐请求记录总时间后统计 p99，同时核对每实例私有内存和宿主总读带宽。</p>
+<p>比较<a href="../industry/overview.html#agent-sandbox">智能体沙箱</a>时，还要区分“拿到现成的环境”和“恢复已保存的任务”。预热池命中时，创建环境的成本已经在请求前支付；从初始化快照创建新会话时，首条命令可能触发延迟取页；从任务检查点恢复时，还要验证文件与进程状态能否接续。测试时应把预热池命中与未命中的请求分开统计。</p>
 </section>
 <section id="summary" class="mechanism-section">
 <h2><span class="mechanism-heading-number">六、</span>总结</h2>
@@ -300,6 +302,7 @@
 <li><a href="https://github.com/firecracker-microvm/firecracker/blob/main/src/firecracker/swagger/firecracker.yaml">Firecracker：实例配置、快照文件与恢复参数</a></li>
 <li><a href="https://ustiugov.github.io/assets/files/REAP_ASPLOS21.pdf">ASPLOS 2021：REAP 的工作集记录、预读与冷启动评估</a></li>
 <li><a href="../kvm-forum/2026.html#ept-cow">KVM Forum 2026：EPT 写时复制与设备访问</a></li>
+<li><a href="https://docs.openeuler.org/zh/docs/25.09/virtualization/virtulization_platform/stratovirt/vm_management.html">openEuler 25.09：StratoVirt 快照与设备配置限制</a></li>
 </ul>
 </section>
 </div>
@@ -309,11 +312,11 @@
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
       <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=22e4627e39eb" width="18" height="18" alt=""></a>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=d1d482e5d80b" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=22e4627e39eb"></script>
+  <script defer src="../assets/site.js?v=d1d482e5d80b"></script>
 <script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
 </body>
 </html>

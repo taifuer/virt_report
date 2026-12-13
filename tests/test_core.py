@@ -227,7 +227,7 @@ def test_topic_operations_are_scoped_to_virtual_machines():
     cases = {
         "build: bootstrap toolchain": [],
         "hw/acpi: reset device on guest write": [],
-        "virtio-net: reset the guest queue": [],
+        "virtio-net: reset the guest queue": ["virtio"],
         "qemu: guest reset": ["lifecycle"],
         "KVM: resume guest after suspend": ["lifecycle"],
         "kexec handover: preserve IOMMU state": ["live-upgrade"],
@@ -734,21 +734,18 @@ def test_archive_and_topic_pages_render(tmp_db):
     page = html_render.render_topics_html(Config(), groups)
     assert "<title>社区专题 - virt-report</title>" in page
     assert [group["key"] for group in groups] == [
-        "migration", "live-upgrade", "hotplug", "performance", "lifecycle", "security",
+        "migration", "live-upgrade", "hotplug", "performance", "lifecycle",
+        "vfio", "virtio", "confidential", "security",
     ]
-    assert page.index('id="migration"') < page.index('id="security"')
-    assert ('id="security" data-topic-group' in page
-            and 'aria-controls="topic-group-content-security"' in page)
-    assert ('aria-expanded="true" '
-            'aria-controls="topic-group-content-security">安全与漏洞</button>' in page
-            and 'id="topic-group-content-security" class="topic-group-content" '
-                'data-topic-group-content>' in page)
+    assert 'id="security" data-topic-group' not in page
+    assert 'href="#security"' not in page
     assert ('aria-controls="topic-group-content-migration">热迁移</button>' in page
             and 'id="topic-group-content-migration" class="topic-group-content" '
                 'data-topic-group-content>' in page)
     assert "热迁移" in page
-    assert "虚机性能" in page
-    assert page.count('href="https://example.org/topic-1"') == 2
+    assert "资源与性能" in page
+    assert page.count('href="https://example.org/topic-1"') == 1
+    assert topics.build_topic_detail(tmp_db, "performance")["items"][0]["url"] == "https://example.org/topic-1"
 
 
 def test_topic_snapshot_serves_overview_and_detail_without_recompute(tmp_db, monkeypatch):
@@ -952,7 +949,7 @@ def test_archive_and_topic_detail_offer_pagination_over_ten_items(tmp_db):
     page = html_render.render_topics_html(Config(), groups)
     migration = next(group for group in groups if group["key"] == "migration")
     assert migration["total"] == 11
-    assert migration["featured_count"] == 8
+    assert migration["featured_count"] == 4
     assert "汇总 11 · 近期 0" in page
     assert ">查看全部条目</a>" in page
     assert 'aria-label="查看热迁移全部条目"' in page
@@ -980,6 +977,59 @@ def test_archive_and_topic_detail_offer_pagination_over_ten_items(tmp_db):
     assert "hashchange" in assets and "expandTopicHash(window.location.hash)" in assets
 
 
+def test_topic_assignment_requires_evidence_about_the_item_itself(tmp_db):
+    _insert(tmp_db, "regression", mid="regression", subject="virtio: live migration fails with vring.num",
+            url="https://e/regression")
+    _insert(tmp_db, "reply", mid="reply", irt="regression", subject="Re: virtio: live migration fails with vring.num")
+    tmp_db.execute("UPDATE items SET body_excerpt='Differing fixes for CVE-2026-50626 caused this.'")
+    tmp_db.execute("UPDATE items SET body_excerpt='CVE: CVE-2026-22222' WHERE native_id='reply'")
+    _insert(tmp_db, "direct", subject="pcie: block DMA access to ECAM", url="https://e/direct")
+    tmp_db.execute("UPDATE items SET body_excerpt='CVE: CVE-2026-144214' WHERE native_id='direct'")
+    threads.rebuild_threads(tmp_db)
+    _save_report_mentions(tmp_db, "weekly", "2026-W28", ["https://e/regression", "https://e/direct"])
+    topics.refresh_topic_snapshots(tmp_db)
+    security, = topics.build_topic_detail(tmp_db, "security")["items"]
+    assert security["cve_ids"] == ["CVE-2026-144214"]
+    migration, = topics.build_topic_detail(tmp_db, "migration")["items"]
+    assert not migration["cve_ids"]
+    assert topics.classify_item({"title": "VFIO: live update support"}) == ["live-upgrade"]
+    assert topics.classify_item({"title": "vfio/pci: Implement SR-IOV support"}) == ["vfio"]
+    assert topics.classify_item({"title": "KVM: Add TDX support"}) == ["confidential"]
+    for title in ("restore guest registers", "host shutdown", "restore PCI device state", "daemon startup"):
+        assert "lifecycle" not in topics.classify_item({"title": title})
+    for title in ("nVMX: Windows 11 with nested Hyper-V fails to boot",
+                  "ACPI boot failure w/ microvm and precisely 2048 MB of memory"):
+        assert "lifecycle" in topics.classify_item({"title": title})
+
+
+def test_topic_unpublished_defects_require_direct_impact_or_identifier(tmp_db):
+    for key, title in [
+        ("unrelated", "qemu: double free in parser"),
+        ("boundary", "guest-triggered host use-after-free in device cleanup"),
+        ("label", "[Security][High] QEMU: double free in UEFI device"),
+        ("roundup", "[Stable-11.1.3 00/73] Patch Round-up CVE-2026-12345"),
+        ("variant", "qemu: buffer overflow (CVE-2024-6519 defect class, unfixed device)"),
+    ]:
+        _insert(tmp_db, key, subject=title, url=f"https://e/{key}")
+    threads.rebuild_threads(tmp_db)
+    topics.refresh_topic_snapshots(tmp_db)
+    recent = topics.build_topic_detail(tmp_db, "security", scope="recent")["items"]
+    assert {item["url"] for item in recent} == {"https://e/boundary", "https://e/label"}
+
+
+def test_topic_repeated_revision_number_does_not_split_later_revisions():
+    entries = [
+        dict(title=f"[PATCH net-next v{v} 0/3] vsock/virtio: reduce RX per-packet socket overhead",
+             author="author@example.org", url=f"https://e/{i}", project="KVM", report_mentions=[],
+             status="评审中", thread_key=str(i), activity_at="2026-12-08")
+        for i, v in enumerate([4, 5, 5, 6, 7, 8, 9])
+    ]
+    items = topics._merge_series(entries, "资源与性能")
+    assert sorted(item["series_count"] for item in items) == [1, 1, 1, 4]
+    current, = [item for item in items if item["series_version"] == 9]
+    assert [r["version"] for r in current["earlier_revisions"]] == [8, 7, 6]
+
+
 def test_security_topic_requires_raw_evidence_and_strict_cve(tmp_db):
     _insert(tmp_db, "cve", subject="KVM: fix CVE-2026-46113 use-after-free",
             url="https://example.org/cve")
@@ -1002,10 +1052,10 @@ def test_security_topic_requires_raw_evidence_and_strict_cve(tmp_db):
     ]
     assert "QEMU: CVE-2026-XXXX placeholder" not in by_title
     assert "KVM: arm64: add Arm CCA support" not in by_title
-    assert security["raw_total"] == 2
+    assert security["raw_total"] == 1
     assert security["curated_count"] == 1
     assert tmp_db.execute(
-        "SELECT COUNT(*) FROM topic_entries WHERE topic_key='security' "
+        "SELECT COUNT(*) FROM topic_entries WHERE topic_key='confidential' "
         "AND security_type='enhancement'"
     ).fetchone()[0] == 1
 
@@ -1014,9 +1064,9 @@ def test_security_topic_does_not_treat_generic_patch_replies_as_defects(tmp_db):
     _insert(tmp_db, "rmm", subject="firmware: arm_rmm: Add RMM v2.0 support")
     _insert(tmp_db, "memfd", subject="KVM: guest_memfd cleanups")
     _insert(tmp_db, "nsvm", subject="KVM: x86: optimize nSVM TLB flushes")
-    _insert(tmp_db, "oob", subject="QEMU: fix out-of-bounds access")
+    _insert(tmp_db, "oob", subject="QEMU: fix out-of-bounds access", url="https://e/oob")
     threads.rebuild_threads(tmp_db)
-    _save_report_mentions(tmp_db, "weekly", "2026-W28", ["u"])
+    _save_report_mentions(tmp_db, "weekly", "2026-W28", ["u", "https://e/oob"])
     security = next(group for group in topics.build_topic_groups(tmp_db)
                     if group["key"] == "security")
     by_title = {item["title"]: item for item in security["items"]}

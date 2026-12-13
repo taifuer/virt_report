@@ -712,7 +712,6 @@ def load_content(config: Config, *, today: date | None = None) -> dict:
                 rows[(row["project"], row["version"])] = row
     notes = _read_json(CONTENT_DIR / "version_notes.json", {})
     topics = _read_json(CONTENT_DIR / "version_topics.json", {})
-    topic_members = {key: set(value.get("versions", [])) for key, value in topics.items()}
     releases = []
     for row in rows.values():
         entry = dict(row, project_label=PROJECTS[row["project"]],
@@ -720,10 +719,20 @@ def load_content(config: Config, *, today: date | None = None) -> dict:
         release_id = f'{row["project"]}:{row["version"]}'
         reviewed = notes.get(release_id, {})
         entry["notes"] = reviewed.get("highlights", [])
-        # Only manually reviewed release entries can join a curated theme.
-        # Runtime metadata and keyword matches cannot add theme membership.
-        entry["topics"] = [key for key, members in topic_members.items()
-                           if entry["notes"] and row["kind"] == "feature" and release_id in members]
+        # Editorial excerpts belong to one release and must resolve to exactly
+        # one reviewed note, even if the ordering of the highlights changes.
+        entry["note_topics"] = {note: [] for note in entry["notes"]}
+        entry["topics"] = []
+        if row["kind"] == "feature" and entry["notes"]:
+            for key, theme in topics.items():
+                excerpts = theme["versions"].get(release_id, [])
+                for excerpt in excerpts:
+                    matches = [note for note in entry["notes"] if excerpt and excerpt in note]
+                    if len(matches) != 1:
+                        raise ValueError(f"{release_id}/{key}: ambiguous or missing highlight: {excerpt}")
+                    entry["note_topics"][matches[0]].append(key)
+                if excerpts:
+                    entry["topics"].append(key)
         note_url = reviewed.get("source_url") or row.get("notes_url")
         entry["note_source_url"] = (note_url if isinstance(note_url, str) and note_url.startswith("https://")
                                     else row["source_url"])
@@ -776,7 +785,7 @@ def refresh(config: Config, *, from_year: int = 2003,
     with process_lock(directory / "versions.lock"):
         previous = load_content(config, today=today)
         # Strip view-only fields when persisting source records.
-        fields = {"project_label", "year", "notes", "note_source_url", "topics"}
+        fields = {"project_label", "year", "notes", "note_source_url", "topics", "note_topics"}
         rows = {(row["project"], row["version"]):
                 {key: value for key, value in row.items() if key not in fields}
                 for row in previous["releases"]}

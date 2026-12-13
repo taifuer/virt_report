@@ -314,13 +314,9 @@ document.querySelectorAll('[data-version-browser]').forEach(root=>{
   sizeSelect.value=String(size);
   const expandYears=()=>groups.forEach(group=>group.querySelector('[data-version-disclosure]').open=true);
   groups.forEach(group=>group.querySelector('summary').addEventListener('click',event=>{if(view==='detailed')event.preventDefault()}));
-  const topicsByProject=new Map();
-  for(const item of items){
-    if(item.dataset.kind!=='feature')continue;
-    const key=item.dataset.project;
-    if(!topicsByProject.has(key))topicsByProject.set(key,new Set());
-    for(const value of item.dataset.topics.split(','))if(value)topicsByProject.get(key).add(value);
-  }
+  const topicOptions=[...topic.options].filter(option=>option.value).map(option=>({
+    option,label:option.textContent,items:items.filter(item=>item.dataset.topics.split(',').includes(option.value))
+  }));
   const matchesTopic=item=>!topic.value||(item.dataset.topics||'').split(',').includes(topic.value);
   const matchesScope=item=>(!project.value||item.dataset.project===project.value)&&matchesTopic(item);
   // Derive years from all matching records, independently of pagination and
@@ -336,12 +332,19 @@ document.querySelectorAll('[data-version-browser]').forEach(root=>{
   const matchingItems=()=>items.filter(item=>matchesScope(item)&&(!year.value||item.dataset.year===year.value));
   const draw=(hash)=>{
     const protocolOnly=project.value==='virtio';
-    const available=topicsByProject.get(project.value);
-    for(const option of topic.options){
-      option.disabled=option.hidden=!!(project.value&&option.value&&!available?.has(option.value));
+    let available=false;
+    for(const {option,label,items} of topicOptions){
+      const count=items.filter(item=>!project.value||item.dataset.project===project.value).length;
+      option.disabled=option.hidden=!count;
+      option.textContent=count?`${label} · ${count}`:label;
+      if(count)available=true;
     }
-    if(topic.selectedOptions[0]?.disabled)topic.value='';
-    topic.closest('label').hidden=protocolOnly||!!(project.value&&!available?.size);
+    if(protocolOnly||topic.selectedOptions[0]?.disabled)topic.value='';
+    topic.closest('label').hidden=protocolOnly||!available;
+    root.toggleAttribute('data-topic-active',!!topic.value);
+    root.querySelectorAll('[data-note-topics]').forEach(note=>{
+      note.hidden=!!topic.value&&!note.dataset.noteTopics.split(',').includes(topic.value);
+    });
     syncYears();
     const matching=matchingItems(),pages=Math.max(1,Math.ceil(matching.length/size));
     const specificationCount=matching.filter(item=>item.dataset.kind==='specification').length;
@@ -369,6 +372,7 @@ document.querySelectorAll('[data-version-browser]').forEach(root=>{
     root.querySelector('[data-version-help]').textContent=protocolOnly
       ?'按文档日期列出规范阶段；草案单独标注。详细视图展示各版核心要点。'
       :specificationCount?'软件版本与协议规范按日期排列，规范阶段单独标注。'
+      :topic.value?'仅显示与所选主题相关的发布要点。切换到“全部主题”可查看完整列表。'
       :view==='compact'?'精简显示所选范围内全部功能版本；切换详细视图可查看发布要点与相关统计。':'详细显示发布要点与相关统计，每页按功能版本计数。';
     status.textContent=`${page+1} / ${pages}`;prev.disabled=page===0;next.disabled=page===pages-1;
     writeListState({project:project.value===defaultProject?'':(project.value||'all'),year:year.value,topic:topic.value,view,page:page+1,per_page:size},hash);

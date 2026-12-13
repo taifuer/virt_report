@@ -37,6 +37,8 @@ CPU 和内存的短缺有不同的后果。CPU 忙时，暂时得不到物理核
 
 在最后两项同时生效、未配置额外突发预算时，4 个持续忙碌的线程可在约 50 毫秒内用完本周期配额。此后即使 CPU 4–7 都空闲，线程仍需等待预算补充。此时把虚机迁往另一台同样配置的空闲主机，限流现象也会随之出现。
 
+云平台还可以把最低保障与可用上限分开。Google Compute Engine 单租户节点按虚机设置最低 CPU 保证，所有虚机的保证值之和不能超过节点容量。在支持超分的节点上，某台虚机能否跑满规格中的 vCPU，要看其他虚机此时用了多少。与之相对，天翼云的规格说明将通用型 s3 列为共享 CPU，计算型 c6 列为独享且不超配。只知道实例共享 CPU，还无法算出整台宿主的超分比。
+
 ## 空闲核的识别与复用 {#idle}
 
 ### HLT 之后的轮询与阻塞 {#halt}
@@ -75,6 +77,8 @@ mwait-sched 论文中的 `mwait-proxy` 把同一物理核上多个 vCPU 等待�
 | 仍有有效数据的冷匿名页 | 宿主启用交换时，可把内容写到交换区，再释放物理页 | 访问时读回，发起访问的线程可能等待 I/O |
 | 已固定给设备做 DMA 的页 | 保留映射和后备，待设备停止访问、驱动解除固定 | 重建映射后设备才可继续访问 |
 
+Google Compute Engine 的 E2 实例用 virtio 气球把空闲页归还宿主，客户机需求增长时再收缩气球。若虚机使用直通设备，容量规划还要扣除固定给设备的内存。例如，RHEL 9 的虚拟化支持范围要求设备直通时为 DMA 静态预分配虚机内存，这种配置不支持内存超分。
+
 ### 回收量和回收速率 {#reclaim-rate}
 
 空闲页报告缩小当前驻留量，气球膨胀则持续减少客户机分配器可使用的页数。若 A 刚向宿主报告了 4 GiB 空闲页，下一轮分配就可能再次写回这 4 GiB。把这批页长期计入另一台虚机的保底容量，会高估宿主可用内存。
@@ -94,6 +98,8 @@ Coach 论文图 16 用两台各配置 32 GB 内存的虚机和一台 48 GB 服�
 | 同列相加 | 38 GB | 26 GB | 46 GB | 28 GB |
 
 若将两台虚机各自最高的预测值相加，结果是 52 GB；按窗口相加，最大值降为 46 GB。保底部分已包含在各台虚机的容量设计里，单独检查 28 GB 能否常驻。若 B 的 24 GB 峰值提前到第一段，同一对虚机在第一段就需要 52 GB，需要另选宿主。调度器对每种资源都执行相应检查，任一项容量不足都会改变放置结果。
+
+这里有两种不同的验证尺度。Coach 论文用 Hyper-V 验证单机机制，再用 Azure 虚机轨迹模拟集群放置。前者检验争用时能否守住保底容量，后者估算错峰放置能多容纳多少虚机。相比之下，mwait-sched 论文第 5.4 节记录了生产集群上线前后的争用和迁移次数，衡量的是调度器识别空闲 vCPU 后的实际效果。
 
 ### 区分排队、限流和回收 {#diagnosis}
 
@@ -122,3 +128,7 @@ CPU 超分要看相同时间窗口里有多少线程需要运行，内存超分�
 - [Linux：空闲页报告与页面归还](https://docs.kernel.org/mm/free_page_reporting.html)
 - [QEMU：气球膨胀、收缩与空闲页报告处理](https://github.com/qemu/qemu/blob/v10.2.0/hw/virtio/virtio-balloon.c)
 - [QEMU：query-cpus-fast 与宿主线程编号](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html#command-query-cpus-fast)
+- [Google Compute Engine：单租户节点 CPU 超分与最低保障](https://docs.cloud.google.com/compute/docs/nodes/overcommitting-cpus-sole-tenant-vms?hl=en)
+- [天翼云：共享型与独享型 CPU 规格](https://www.ctyun.cn/document/10026730/10138523)
+- [Google Compute Engine：E2 内存回收与 virtio 气球](https://docs.cloud.google.com/docs/compute-area/memory)
+- [Red Hat Enterprise Linux 9：内存超分和设备直通的限制](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/configuring_and_managing_virtualization/optimizing-virtual-machine-performance-in-rhel_configuring-and-managing-virtualization)

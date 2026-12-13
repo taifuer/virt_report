@@ -37,11 +37,26 @@ fs.mkdirSync(shots, {recursive: true});
       if (year) assert(rows.every(row => row.year === year));
     };
 
+    for (const key of ['cpu', 'memory', 'confidential']) {
+      await go('?project=qemu&topic=' + key);
+      for (const view of ['compact', 'detailed']) {
+        await page.locator('[data-version-view="' + view + '"]').click();
+        await assertVisible(key, 'qemu');
+        const notes = await visible().evaluateAll(rows => rows.map(row =>
+          [...row.querySelectorAll('[data-note-topics]')].filter(li => li.getClientRects().length)
+            .map(li => li.dataset.noteTopics.split(','))));
+        assert(notes.every(list => list.length && list.every(tags => tags.includes(key))));
+      }
+    }
     await go('?project=all&topic=migration&view=detailed');
     await assertAvailableYears();
     assert.equal(await page.locator('label[for="version-topic"]').evaluate(label => label.firstChild.textContent.trim()), '主题');
-    assert.deepEqual(await page.locator('[data-version-topic] option').allTextContents(),
-      ['全部主题', '设备直通 / VFIO', '虚拟 I/O / virtio', '热迁移']);
+    const labels = ['全部主题'];
+    for (const [key, label] of Object.entries({vfio:'设备直通', virtio:'虚拟 I/O', migration:'热迁移',
+                                              cpu:'CPU 与中断', memory:'内存管理', confidential:'机密计算'})) {
+      labels.push(label + ' · ' + await members(key));
+    }
+    assert.deepEqual(await page.locator('[data-version-topic] option').allTextContents(), labels);
     assert.equal(await visible().count(), 10);
     await assertVisible('migration');
     assert.equal(await page.locator('[data-version-count]').textContent(), `${await members('migration')} 个功能版本`);

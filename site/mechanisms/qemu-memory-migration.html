@@ -7,16 +7,16 @@
   <title>QEMU 热迁移流程 - virt-report</title>
   <meta name="description" content="从准备目的端、预拷贝内存到停机恢复，解释脏页迭代、CPU 与设备状态保存，以及停机时间的判断与观察。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=22e4627e39eb">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=22e4627e39eb">
-  <link rel="stylesheet" href="../assets/site.css?v=22e4627e39eb">
+  <link rel="shortcut icon" href="../favicon.ico?v=d1d482e5d80b">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=d1d482e5d80b">
+  <link rel="stylesheet" href="../assets/site.css?v=d1d482e5d80b">
 <link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
 <link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
 <link rel="stylesheet" href="../assets/precopy-lab.css?v=d197a6661dce"><link rel="canonical" href="https://virt.taifua.com/mechanisms/qemu-memory-migration.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/qemu-memory-migration.html"><meta property="og:title" content="QEMU 热迁移流程 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="从准备目的端、预拷贝内存到停机恢复，解释脏页迭代、CPU 与设备状态保存，以及停机时间的判断与观察。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=22e4627e39eb" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=d1d482e5d80b" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -82,6 +82,8 @@
     <tr><th scope="row">外部资源</th><td>相同的磁盘内容、可用的网络和后端连接。本例采用共享存储；RAM 迁移流不负责复制镜像文件。</td></tr>
   </tbody></table>
   <p>两端 QEMU 分别创建本地对象和内存映射。迁移传递客户机可见的状态，目的端按本机的对象关系装载；源端的进程地址、指针和文件描述符不能直接作为跨主机恢复结果。</p>
+  <p>迁移前要分别检查存储和设备。openEuler 25.03 区分共享与非共享存储迁移；磁盘只在源端可用时，还要同步磁盘内容。Google Compute Engine 的维护策略允许部分带本地 SSD 的实例连同数据一起迁移，但带 GPU 或 Cloud RDMA 网卡的实例不支持这条热迁移路径。</p>
+  <p>兼容性也有方向。移动云从 BC-Linux 7 迁往 BC-Linux for Euler 的实践中，新 QEMU 需要先识别旧版私有机型。反向迁移时，新版键盘设备发出的 <code>kbd_extended_state</code> 又超出了旧端的接收范围。验证升级方案时，正向迁移和回迁要分别测试。</p>
 </section>
 
 <span id="process" class="mechanism-topic-alias" aria-hidden="true"></span>
@@ -368,6 +370,9 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
     <li><a href="https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/migration/trace-events">QEMU trace 事件：定位迁移各阶段的耗时</a></li>
     <li><a href="https://github.com/torvalds/linux/blob/7d0a66e4bb9081d75c82ec4957c50034cb0ea449/Documentation/virt/kvm/api.rst">Linux KVM API：记录客户机写过的内存页</a></li>
     <li><a href="https://www.qemu.org/docs/master/devel/migration/dirty-limit.html">QEMU dirty-limit：限制客户机产生脏页的速度</a></li>
+    <li><a href="https://docs.openeuler.org/zh/docs/25.03/virtualization/virtualization_platform/virtualization/vm-live-migration.html">openEuler 25.03：共享与非共享存储的虚拟机热迁移</a></li>
+    <li><a href="https://docs.cloud.google.com/compute/docs/instances/live-migration-process">Google Compute Engine：热迁移流程及硬件限制</a></li>
+    <li><a href="https://www.openeuler.org/zh/blog/20230811-yidong/20230811-yidong.html">移动云：BC-Linux 7 与 BC-Linux for Euler 间的双向迁移适配</a></li>
   </ul>
 </section></div>
   </div>
@@ -376,11 +381,11 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
       <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=22e4627e39eb" width="18" height="18" alt=""></a>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=d1d482e5d80b" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=22e4627e39eb"></script>
+  <script defer src="../assets/site.js?v=d1d482e5d80b"></script>
 <script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
 <script src="../assets/mechanisms.js?v=d197a6661dce" defer></script></body>
 </html>

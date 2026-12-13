@@ -91,6 +91,8 @@ REAP 在第一次调用中记录访问的客户机物理页，另存这些页的
 | 网络与代理 | 创建独立网络端点，恢复后获取地址和短期凭据，结束后注销 | 两个实例同时发起请求，检查来源地址和任务归属 |
 | 内存与后端 | 每个实例单独维护映射，退出时关闭取页描述符并释放映射 | A 写入后由设备读回，B 读取相同页偏移应保留初值 |
 
+能否制作模板，还取决于设备和内存配置。openEuler 25.09 的 StratoVirt可以将暂停虚机的内存和设备状态保存为模板，批量启动新实例。该版本的内存快照与 balloon、VFIO 直通、vhost-net 等配置互斥。若运行环境依赖其中一种设备，就要先验证目标配置能否恢复，再估算快照的收益。
+
 ### 从请求到首条命令的计时 {#measurement}
 
 用宿主的单调时钟串起一次请求。下面是一组演算数据，所有时间都以收到请求为零点。
@@ -103,6 +105,8 @@ REAP 在第一次调用中记录访问的客户机物理页，另存这些页的
 | 第一条命令返回结果 | 51 ms | 32 ms |
 
 本次恢复调用耗时约 6 ms，用户等待了 51 ms。要判断最后 32 ms 花在哪里，可以让相同命令在同一实例上再执行一次，对比两次缺页数和读盘量。再用相同并发分别测试冷缓存、热缓存与工作集预读，逐请求记录总时间后统计 p99，同时核对每实例私有内存和宿主总读带宽。
+
+比较[智能体沙箱](../industry/overview.html#agent-sandbox)时，还要区分“拿到现成的环境”和“恢复已保存的任务”。预热池命中时，创建环境的成本已经在请求前支付；从初始化快照创建新会话时，首条命令可能触发延迟取页；从任务检查点恢复时，还要验证文件与进程状态能否接续。测试时应把预热池命中与未命中的请求分开统计。
 
 ## 总结 {#summary}
 
@@ -117,3 +121,4 @@ MicroVM 缩短了从创建虚拟机到运行客户机代码的路径。快照把
 - [Firecracker：实例配置、快照文件与恢复参数](https://github.com/firecracker-microvm/firecracker/blob/main/src/firecracker/swagger/firecracker.yaml)
 - [ASPLOS 2021：REAP 的工作集记录、预读与冷启动评估](https://ustiugov.github.io/assets/files/REAP_ASPLOS21.pdf)
 - [KVM Forum 2026：EPT 写时复制与设备访问](../kvm-forum/2026.html#ept-cow)
+- [openEuler 25.09：StratoVirt 快照与设备配置限制](https://docs.openeuler.org/zh/docs/25.09/virtualization/virtulization_platform/stratovirt/vm_management.html)

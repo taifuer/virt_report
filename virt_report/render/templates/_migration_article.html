@@ -20,6 +20,8 @@
     <tr><th scope="row">外部资源</th><td>相同的磁盘内容、可用的网络和后端连接。本例采用共享存储；RAM 迁移流不负责复制镜像文件。</td></tr>
   </tbody></table>
   <p>两端 QEMU 分别创建本地对象和内存映射。迁移传递客户机可见的状态，目的端按本机的对象关系装载；源端的进程地址、指针和文件描述符不能直接作为跨主机恢复结果。</p>
+  <p>迁移前要分别检查存储和设备。openEuler 25.03 区分共享与非共享存储迁移；磁盘只在源端可用时，还要同步磁盘内容。Google Compute Engine 的维护策略允许部分带本地 SSD 的实例连同数据一起迁移，但带 GPU 或 Cloud RDMA 网卡的实例不支持这条热迁移路径。</p>
+  <p>兼容性也有方向。移动云从 BC-Linux 7 迁往 BC-Linux for Euler 的实践中，新 QEMU 需要先识别旧版私有机型。反向迁移时，新版键盘设备发出的 <code>kbd_extended_state</code> 又超出了旧端的接收范围。验证升级方案时，正向迁移和回迁要分别测试。</p>
 </section>
 
 <section id="principle" class="mechanism-section">
@@ -161,5 +163,8 @@ P1 再次被写入       后续脏页同步将 P1 重新标成 1</code></pre>
     <li><a href="{{ qemu_source }}migration/trace-events">QEMU trace 事件：定位迁移各阶段的耗时</a></li>
     <li><a href="{{ kernel_source }}Documentation/virt/kvm/api.rst">Linux KVM API：记录客户机写过的内存页</a></li>
     <li><a href="https://www.qemu.org/docs/master/devel/migration/dirty-limit.html">QEMU dirty-limit：限制客户机产生脏页的速度</a></li>
+    <li><a href="https://docs.openeuler.org/zh/docs/25.03/virtualization/virtualization_platform/virtualization/vm-live-migration.html">openEuler 25.03：共享与非共享存储的虚拟机热迁移</a></li>
+    <li><a href="https://docs.cloud.google.com/compute/docs/instances/live-migration-process">Google Compute Engine：热迁移流程及硬件限制</a></li>
+    <li><a href="https://www.openeuler.org/zh/blog/20230811-yidong/20230811-yidong.html">移动云：BC-Linux 7 与 BC-Linux for Euler 间的双向迁移适配</a></li>
   </ul>
 </section>

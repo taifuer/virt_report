@@ -26,6 +26,10 @@
       "ALI6": {
         "title": "OSDI 2024 · Burstable Cloud Block Storage with Data Processing Units",
         "url": "https://www.usenix.org/conference/osdi24/presentation/shu"
+      },
+      "ALI7": {
+        "title": "阿里云智能体沙箱：VM 隔离、检查点与克隆",
+        "url": "https://help.aliyun.com/zh/agent-sandbox/product-overview/agent-sandbox-overview"
       }
     },
     "cells": [
@@ -43,7 +47,7 @@
       {
         "ALI3": "早期神龙架构使用 MOC 卸载卡。",
         "ALI4": "RISTRETTO 本地盘由 ASIC 处理队列，Arm SoC 执行存储逻辑。",
-        "ALI6": "在云块存储中，DPU 上的存储代理连接虚拟机与后端存储集群。"
+        "ALI6": "云块存储的 DPU 代理在虚拟机与存储集群之间转发请求。BurstCBS 研究通过调整队列负载，优先保障租户的基础 I/O 额度。"
       },
       {
         "ALI5": "sgn7i-vws 提供 A10 的 1/12、1/6 和 1/3 分片。"
@@ -81,6 +85,17 @@
           "ALI4"
         ]
       }
+    },
+    "sandbox": {
+      "product": "Agent Sandbox",
+      "cells": [
+        {
+          "ALI7": "每个沙箱运行在独立虚拟机中。"
+        },
+        {
+          "ALI7": "在任务执行中创建检查点，可恢复原状态，也可从同一检查点克隆多个沙箱。"
+        }
+      ]
     }
   },
   {
@@ -369,6 +384,145 @@
     }
   },
   {
+    "name": "天翼云",
+    "product": "ECS · 紫金 DPU · GPU 云主机",
+    "sources": {
+      "CT1": {
+        "title": "弹性云主机 ECS：x86 规格清单，C6 与 C7",
+        "url": "https://www.ctyun.cn/document/10000015/10028553"
+      },
+      "CT2": {
+        "title": "Linux 云主机从 Xen 变更为 KVM：驱动与磁盘配置",
+        "url": "https://www.ctyun.cn/document/10000015/10029183"
+      },
+      "CT3": {
+        "title": "2022 天翼数字科技生态大会：紫金 DPU 的虚拟化卸载与协议加速",
+        "url": "https://www.ctyun.cn/newsboard/665387365891766272"
+      },
+      "CT4": {
+        "title": "NVIDIA GPU 云主机：PI2 与 G6 的 GPU 规格",
+        "url": "https://www.ctyun.cn/document/10029787/10348867"
+      }
+    },
+    "cells": [
+      {},
+      {
+        "CT1": "c6.large.2 使用 KVM，c7.large.2 采用 QingTian 极简虚拟化。"
+      },
+      {
+        "CT2": "Linux 实例由 Xen 转为 KVM 时，需检查 virtio 驱动和磁盘挂载配置。"
+      },
+      {
+        "CT3": "2022 年发布的紫金 DPU 将网络转发、NVMe-oF 协议处理和纠删码计算卸载到硬件。"
+      },
+      {
+        "CT4": "同为 NVIDIA T4，PI2 采用 GPU 直通，G6 采用 GRID 虚拟化。"
+      }
+    ],
+    "technologies": {
+      "KVM": {
+        "scope": "ECS c6.large.2",
+        "refs": [
+          "CT1"
+        ]
+      },
+      "virtio": {
+        "scope": "Linux 变更至 KVM",
+        "refs": [
+          "CT2"
+        ]
+      }
+    }
+  },
+  {
+    "name": "移动云",
+    "product": "大云磐石 · 天元 · 云主机迁移",
+    "sources": {
+      "CM1": {
+        "title": "中国移动招股说明书，第 173 页：大云磐石软硬一体化融合技术",
+        "url": "https://www.chinamobileltd.com/sc/ir/sse_filings/sca211221b.pdf#page=173"
+      },
+      "CM2": {
+        "title": "openEuler：大云天元操作系统的 KVM 优化",
+        "url": "https://www.openeuler.org/zh/news/20230217-yidong/20230117-yidong.html"
+      },
+      "CM3": {
+        "title": "移动云跨操作系统云主机迁移优化：QEMU、libvirt 与设备状态兼容",
+        "url": "https://www.openeuler.org/zh/blog/20230811-yidong/20230811-yidong.html"
+      },
+      "CM4": {
+        "title": "openEuler DPU Meetup 2024：移动云 DPU 操作系统与磐石 DPU 运维",
+        "url": "https://www.openeuler.org/zh/news/openEuler/20240914-DPU/20240914-DPU"
+      },
+      "CM5": {
+        "title": "OSCAR 2024 · 朱一民：移动云磐石 DPU 的 Midas 设备管理方案",
+        "url": "https://www.bagevent.com/event/8880954"
+      }
+    },
+    "cells": [
+      {
+        "CM1": "大云磐石平台承载云主机、裸金属和容器。"
+      },
+      {
+        "CM2": "天元操作系统增强 KVM，并在热迁移中引入脏页率预测。",
+        "CM3": "跨系统迁移时，QEMU 兼容旧机型，libvirt 处理 CPU 特性名称差异。"
+      },
+      {
+        "CM3": "迁移适配涉及 virtio 和 vhost-user 设备状态、OVS-DPDK 重连与 Ceph 卷复制。"
+      },
+      {
+        "CM4": "移动云 DPU 操作系统使用内核态 vDPA 和虚拟化 I/O 引擎。",
+        "CM5": "Midas 管理磐石 DPU 上的 vDPA 设备，2024 年已在多个资源池上线。"
+      },
+      {}
+    ],
+    "technologies": {
+      "KVM": {
+        "scope": "天元操作系统",
+        "refs": [
+          "CM2"
+        ]
+      },
+      "QEMU": {
+        "scope": "跨版本机型兼容",
+        "refs": [
+          "CM3"
+        ]
+      },
+      "libvirt": {
+        "scope": "CPU 特性检查",
+        "refs": [
+          "CM3"
+        ]
+      },
+      "virtio": {
+        "scope": "设备状态迁移",
+        "refs": [
+          "CM3"
+        ]
+      },
+      "vhost-user": {
+        "scope": "设备状态迁移",
+        "refs": [
+          "CM3"
+        ]
+      },
+      "DPDK": {
+        "scope": "OVS-DPDK",
+        "refs": [
+          "CM3"
+        ]
+      },
+      "vDPA": {
+        "scope": "磐石 DPU / Midas",
+        "refs": [
+          "CM4",
+          "CM5"
+        ]
+      }
+    }
+  },
+  {
     "name": "Google Cloud",
     "product": "Compute Engine",
     "sources": {
@@ -395,6 +549,14 @@
       "GCP6": {
         "title": "NSDI 2018 · Andromeda: Performance, Isolation, and Velocity at Scale in Cloud Network Virtualization",
         "url": "https://www.usenix.org/conference/nsdi18/presentation/dalton"
+      },
+      "GCP7": {
+        "title": "GKE Sandbox：gVisor 与 microVM 的实现及节点要求",
+        "url": "https://docs.cloud.google.com/kubernetes-engine/docs/concepts/sandbox-pods"
+      },
+      "GCP8": {
+        "title": "GKE Agent Sandbox：预热池、Pod 快照与运行时限制",
+        "url": "https://docs.cloud.google.com/kubernetes-engine/docs/concepts/machine-learning/agent-sandbox"
       }
     },
     "cells": [
@@ -429,6 +591,17 @@
           "GCP2"
         ]
       }
+    },
+    "sandbox": {
+      "product": "Agent Sandbox on GKE",
+      "cells": [
+        {
+          "GCP7": "gVisor 在用户态处理系统调用。microVM 模式通过 Kata Containers 和 Cloud Hypervisor 为每个 Pod 运行独立虚拟机。"
+        },
+        {
+          "GCP8": "预热池分配就绪的 Pod。Pod 快照仅适用于 gVisor，不能用于 microVM 模式。"
+        }
+      ]
     }
   },
   {
@@ -462,6 +635,10 @@
       "AZ7": {
         "title": "NSDI 2018 · Azure Accelerated Networking: SmartNICs in the Public Cloud",
         "url": "https://www.usenix.org/conference/nsdi18/presentation/firestone"
+      },
+      "AZ8": {
+        "title": "Azure Container Apps：动态会话与预热池",
+        "url": "https://learn.microsoft.com/en-us/azure/container-apps/sessions"
       }
     },
     "cells": [
@@ -498,6 +675,17 @@
           "AZ1"
         ]
       }
+    },
+    "sandbox": {
+      "product": "Container Apps 动态会话",
+      "cells": [
+        {
+          "AZ8": "通过 Hyper-V 隔离会话。"
+        },
+        {
+          "AZ8": "预热池保留尚未分配的环境，新会话从池中取得就绪实例。"
+        }
+      ]
     }
   },
   {
@@ -519,6 +707,10 @@
       "AWS4": {
         "title": "Amazon EC2 G6 Instances",
         "url": "https://aws.amazon.com/ec2/instance-types/g6/"
+      },
+      "AWS5": {
+        "title": "AWS 2026-11-12：新一代 AgentCore Runtime 的会话隔离与快照恢复",
+        "url": "https://aws.amazon.com/about-aws/whats-new/2026/11/new-agentcore-runtime-default/"
       }
     },
     "cells": [
@@ -553,6 +745,17 @@
           "AWS3"
         ]
       }
+    },
+    "sandbox": {
+      "product": "Bedrock AgentCore Runtime",
+      "cells": [
+        {
+          "AWS5": "新一代运行时为每个会话分配独立的 Firecracker microVM。"
+        },
+        {
+          "AWS5": "从智能体完成初始化时的快照恢复新会话，省去重复初始化。"
+        }
+      ]
     }
   },
   {

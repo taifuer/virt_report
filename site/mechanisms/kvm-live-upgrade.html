@@ -7,16 +7,16 @@
   <title>KVM 热升级：Orthus 与 Dual KVM - virt-report</title>
   <meta name="description" content="以数据库虚机的同机接管讲解 Orthus，再对比字节跳动 VMM Live Upgrade 与 HyperFresh 的替换边界、设备连续性和暂停开销。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=22e4627e39eb">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=22e4627e39eb">
-  <link rel="stylesheet" href="../assets/site.css?v=22e4627e39eb">
+  <link rel="shortcut icon" href="../favicon.ico?v=d1d482e5d80b">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=d1d482e5d80b">
+  <link rel="stylesheet" href="../assets/site.css?v=d1d482e5d80b">
 <link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
 <link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
 <link rel="canonical" href="https://virt.taifua.com/mechanisms/kvm-live-upgrade.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/kvm-live-upgrade.html"><meta property="og:title" content="KVM 热升级：Orthus 与 Dual KVM - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="以数据库虚机的同机接管讲解 Orthus，再对比字节跳动 VMM Live Upgrade 与 HyperFresh 的替换边界、设备连续性和暂停开销。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=22e4627e39eb" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=d1d482e5d80b" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -71,6 +71,7 @@
   <p>以一台运行数据库服务的虚拟机为例：它有 4 vCPU、8 GiB RAM 和一块直通网卡。宿主需要更新 KVM，客户机中已有的进程、内存内容和网络连接都应保留。如果每次修复都要求客户重启业务，更新就会受维护窗口限制；如果先把所有虚机迁走，云平台又要准备接收它们的服务器与网络容量。单台机器上的维护步骤，到了数万台宿主上就会成为升级进度的瓶颈。</p>
   <p>Orthus 利用同机升级的条件，把 Guest RAM 和物理设备留在原处，由新 KVM 与新 QEMU 接管运行状态。虚拟机会短暂停顿，随后从原来的执行位置继续，客户机操作系统不重新引导。本文沿上述数据库虚机的一次升级，介绍这条路径的设计、实现和效果；以下配置用于演示状态交接，论文的实测配置见实验部分。只更新 QEMU 的方式见 <a href="qemu-cpr-transfer.html">QEMU 热升级：CPR 的资源交接与状态恢复</a>。</p>
   <h3 id="history">同机升级的两条路线</h3>
+  <p>Orthus 论文记录了阿里云当时在生产环境中利用同机交接安装安全补丁的实践。保留原宿主上的内存和设备免去了跨机复制的开销，代价是新旧实现必须在同一台机器上协调执行权。</p>
   <p>2017 年的 HyperFresh 利用嵌套虚拟化，把运行客户机的管理层与底层控制分开；2019 年的 Orthus 则在同一宿主并存两套 KVM 实现，逐台交接虚机。切换期间，宿主基础内核或底层管理层保持运行。2020 年和 2022 年字节跳动的分享进一步讨论直通设备的待处理中断，以及保持 vhost-user 后端运行时的状态交接。</p>
 <p class="mechanism-baselines">论文依据：Orthus · ASPLOS 2019、HyperFresh · APSys 2017、HyperFresh · VEE 2019。</p></section>
 
@@ -388,11 +389,11 @@ sequenceDiagram
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
       <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=22e4627e39eb" width="18" height="18" alt=""></a>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=d1d482e5d80b" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=22e4627e39eb"></script>
+  <script defer src="../assets/site.js?v=d1d482e5d80b"></script>
 <script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
 </body>
 </html>

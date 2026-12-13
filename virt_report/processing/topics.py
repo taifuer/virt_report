@@ -5,7 +5,7 @@ import json
 import math
 import re
 import sqlite3
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
 from virt_report import db
@@ -15,7 +15,7 @@ from virt_report.report_links import (
 from . import architecture, category, engineering, events, mail_proof, ownership, revisions, review_context
 
 
-RULE_VERSION = 15
+RULE_VERSION = 16
 TOPIC_RULES = (
     ("migration", "热迁移", "跨主机迁移、脏页跟踪、停机时间与版本兼容性", (
         "热迁移", "migration", "migrate", "multifd", "postcopy", "precopy", "post-copy", "pre-copy",
@@ -30,25 +30,35 @@ TOPIC_RULES = (
         "vcpu unplug", "vcpu hotplug", "memory unplug", "memory hotplug",
         "device unplug", "device hotplug",
     )),
-    ("performance", "虚机性能", "CPU 超分、调度、内存利用率与 I/O 性能", (
+    ("performance", "资源与性能", "CPU 超分、调度、内存利用率与 I/O 性能", (
         "性能", "performance", "optimize", "optimization", "latency", "throughput",
         "acceleration", "accelerate", "scalability", "benchmark", "overhead",
         "fast path", "fast-path", "zero-copy", "ioeventfd", "pml", "tph",
     )),
-    ("lifecycle", "启动与生命周期", "虚拟机引导、暂停、恢复、重启与关机", (
+    ("lifecycle", "启动与恢复", "虚拟机引导、暂停、恢复、重启与关机", (
         "启动", "关机", "重启", "startup", "boot", "reboot", "shutdown", "reset",
         "suspend", "resume", "lifecycle",
     )),
-    ("security", "安全与漏洞", "虚拟机隔离、越界访问、信息泄漏与漏洞修复", ()),
+    ("vfio", "设备直通", "VFIO 设备分配、DMA 映射与中断重映射", ()),
+    ("virtio", "虚拟 I/O", "Virtio 队列、vhost 后端与设备卸载", ()),
+    ("confidential", "机密计算", "客户机私有内存、可信执行与远程证明", ()),
+    ("security", "安全缺陷", "虚拟机隔离、越界访问、信息泄漏与漏洞修复", ()),
 )
 
+_DEVICE_ASSIGNMENT = re.compile(r"\b(?:vfio\w*|iommufd|sr-iov|device assignment|pci passthrough)\b|设备直通")
+_VIRTUAL_IO = re.compile(r"\b(?:virtio|vhost|vdpa|vduse|virtqueues?)(?:\b|_)")
+_AGGREGATE = re.compile(r"\[(?:git pull|pull|stable[- ]\d)[^\]]*\]|\bpatch round-up\b|\brelease (?:candidate|of)\b", re.I)
 _CVE_RE = re.compile(r"\bCVE-\d{4}-\d{4,7}\b", re.IGNORECASE)
 _SECURITY_DEFECT_RE = re.compile(
-    r"\b(?:use-after-free|uaf|out-of-bounds|buffer overflow|heap overflow|"
+    r"\b(?:use-after-free|uaf|out-of-bounds|oob (?:read|write)|buffer overflow|heap overflow|"
     r"integer overflow|double free|denial of service|privilege escalation|"
-    r"information leak|memory corruption|security (?:bug|issue|fix)|dos)\b|"
+    r"information leak|memory corruption|security (?:bug|issue|fix)|dos(?! prevention))\b|"
     r"越界|释放后使用|拒绝服务|提权|信息泄漏|内存损坏|安全漏洞",
     re.IGNORECASE,
+)
+_BOUNDARY_IMPACT = re.compile(
+    r"\[security\]\s*\[(?:high|critical)\]|\b(?:guest[- ](?:triggered|controlled|to)|guest->)"
+    r".{0,36}\bhost\b|跨租户|客户机.{0,10}宿主", re.I,
 )
 _SECURITY_ENHANCEMENT_RE = re.compile(
     r"\b(?:sev(?:-snp)?|tdx|arm cca|confidential computing|confidential vm|"
@@ -90,18 +100,17 @@ _BOARD_BOOT_RE = re.compile(
     r"\bboot\b.*\b(?:soc|cortex|firmware|board|machine model)\b",
     re.IGNORECASE,
 )
-_VIRTUAL_LIFECYCLE_RE = re.compile(
-    r"\b(?:guest|vm|virtual machine|domain|qemu|kvm|libvirt|acpi|sev|tdx)\b",
-    re.IGNORECASE,
-)
 _VM_CONTEXT = re.compile(
-    r"\b(?:guests?|vms?|virtual machines?|domain|vcpus?|acpi|hypervisor)\b|客户机|虚机|虚拟机"
+    r"\b(?:guests?|(?:micro)?vms?|virtual machines?|domain|sev(?:-snp)?|tdx|nested hyper-v|"
+    r"nvmx|bhyve|libxl|device passthrough|gpu passed thr(?:u|ough))\b|客户机|虚机|虚拟机"
 )
 _VM_POWER = re.compile(
-    r"\b(?:boot(?:ing|ed|s)?|reboot\w*|startup|shutdown|lifecycle)\b|启动|关机|重启"
+    r"\b(?:boot(?:ing|ed|s)?|reboot\w*|startup|shutdown|suspend|resume|hibernate|power[- ]?off)\b"
+    r"|启动|关机|重启|挂起|暂停"
 )
-_POWER_TRANSITION = re.compile(
-    r"\b(?:suspend|resume|hibernate|restore|launch|power[- ]?off)\b|挂起|恢复|暂停"
+_VM_RESTORE = re.compile(
+    r"\b(?:restore|launch|start)(?: the| a)? (?:vm|domain|guest)\b(?! (?:state|register|page|memory|queue))"
+    r"|\b(?:guest|vm|domain) (?:restore|launch|start)\b|恢复虚拟机|虚拟机恢复"
 )
 _VM_RESET = re.compile(
     r"\b(?:vm|guest|domain|system|machine)[- ]reset\b|"
@@ -137,7 +146,14 @@ _LOW_INFORMATION_SUMMARY_RE = re.compile(
 def _security_evidence(title_text: str, cve_text: str,
                        labels: list[str]) -> tuple[str | None, list[str]]:
     """依据原始标题和明确标签识别安全类型，避免正文或回复造成误判。"""
-    cve_ids = sorted({match.upper() for match in _CVE_RE.findall(cve_text)})
+    identifiers = [m.group() for m in _CVE_RE.finditer(title_text)
+                   if not re.match(r"\s+(?:defect class|variant|lookalike)", title_text[m.end():], re.I)]
+    for line in cve_text.splitlines():
+        if line.strip() == "---" or line.startswith(("diff --git ", "-----Original Message-----")):
+            break
+        if re.match(r"^\s*CVE(?:[- ]ID)?\s*:", line, re.I):
+            identifiers.extend(_CVE_RE.findall(line))
+    cve_ids = sorted({match.upper() for match in identifiers})
     if cve_ids:
         return "cve", cve_ids
     if any(_EXPLICIT_SECURITY_LABEL_RE.match(label.strip()) for label in labels):
@@ -149,6 +165,26 @@ def _security_evidence(title_text: str, cve_text: str,
     return None, []
 
 
+def _vm_transition(text: str) -> bool:
+    if _BOARD_BOOT_RE.search(text) or re.search(r"\b(?:host|task|thread|daemon|device) (?:resume|startup|shutdown|suspend|boot)\b", text):
+        return False
+    return bool(_VM_RESET.search(text) or _VM_RESTORE.search(text) or
+                (_VM_CONTEXT.search(text) and _VM_POWER.search(text)))
+
+
+def _transition_in_body(body: str) -> bool:
+    for sentence in re.split(r"[.!?。！？;\n]", engineering.original_prose(body)):
+        if not _vm_transition(sentence.lower()):
+            continue
+        # A guest register restore alone is not a VM restore.
+        if not _VM_POWER.search(sentence.lower()) and not re.search(
+                r"\b(?:snapshot|checkpoint|saved image)\b|快照|检查点", sentence, re.I):
+            continue
+        if engineering.evidenced_operations(sentence) & {"启动", "恢复与可用性"}:
+            return True
+    return False
+
+
 def classify_item(item: dict, *, legacy: bool = False) -> list[str]:
     """返回条目命中的专题键；安全类型可由调用方预先提供。"""
     text = " ".join(
@@ -158,12 +194,13 @@ def classify_item(item: dict, *, legacy: bool = False) -> list[str]:
     # Match the operation itself, not e.g. a bootstrap tool or a register reset.
     keys = []
     body_ops = engineering.evidenced_operations(item.get("body_excerpt", "")) if not legacy else set()
-    supplemental = {"migration": {"迁移"}, "hotplug": {"热插拔"}, "live-upgrade": {"热升级"},
-                    "lifecycle": {"启动", "恢复与可用性"}}
-    if item.get("security_type"):
+    supplemental = {"migration": {"迁移"}, "hotplug": {"热插拔"}, "live-upgrade": {"热升级"}}
+    security_type = item.get("security_type") or _security_evidence(text, "", [])[0]
+    if security_type in {"cve", "defect"}:
         keys.append("security")
+        body_ops = set()
     for key, _name, _description, words in TOPIC_RULES:
-        if key == "security":
+        if key in {"security", "vfio", "virtio", "confidential"}:
             continue
         # “decodetree migrations”“migrate to meson”等是源码或构建系统迁移，
         # 与虚机状态迁移无关，不能仅凭裸 migration 关键词进入热迁移专题。
@@ -174,27 +211,36 @@ def classify_item(item: dict, *, legacy: bool = False) -> list[str]:
                 _NON_VM_MIGRATION_RE.search(text) or not _VM_MIGRATION_RE.search(text)):
             continue
         if key == "performance" and not legacy:
-            if not engineering.performance_topic(engineering.assess(text, item.get("body_excerpt", ""))):
+            assessment = engineering.assess(text, "" if "security" in keys else item.get("body_excerpt", ""))
+            if not engineering.performance_topic(assessment):
+                continue
+            if not (any(word in text for word in words) or assessment["measured_effect"]
+                    or engineering.performance_topic(engineering.assess(text))
+                    or "超分与调度" in assessment["operations"]):
                 continue
         elif key == "lifecycle":
-            if not (_VM_POWER.search(text) or _VM_RESET.search(text) or
-                    (_VM_CONTEXT.search(text) and _POWER_TRANSITION.search(text))):
+            if not (_vm_transition(text) or
+                    (body_ops & {"启动", "恢复与可用性"} and _transition_in_body(item["body_excerpt"]))):
                 continue
         elif key == "live-upgrade":
             if not engineering.OPERATIONS["热升级"].search(text) and not any(
                     word in text for word in (*words, "cpr-exec", "cpr-transfer")):
                 continue
         elif key == "hotplug":
-            if not (engineering.OPERATIONS["热插拔"].search(text)
-                    or any(word in text for word in words)):
+            if not engineering.OPERATIONS["热插拔"].search(text) and not any(
+                    word in text for word in ("vcpu unplug", "memory unplug", "device unplug")):
                 continue
         elif key != "migration" and not any(word in text for word in words):
             continue
-        # 裸机板卡/SoC 固件启动不等同于虚机启动与生命周期。
-        if (key == "lifecycle" and _BOARD_BOOT_RE.search(text)
-                and not _VIRTUAL_LIFECYCLE_RE.search(text)):
-            continue
         keys.append(key)
+    # Specific operations take precedence over the underlying device or platform.
+    if not keys:
+        if _SECURITY_ENHANCEMENT_RE.search(text):
+            keys.append("confidential")
+        elif _DEVICE_ASSIGNMENT.search(text):
+            keys.append("vfio")
+        elif _VIRTUAL_IO.search(text):
+            keys.append("virtio")
     return keys
 
 
@@ -281,26 +327,21 @@ def _thread_entry(conn: sqlite3.Connection, thread: sqlite3.Row,
          if item["native_id"] == root or item["message_id"] == root),
         rows[-1],
     )
-    labels = []
-    raw = {}
-    text_parts = [thread["subject"] or "", thread["topic_tag"] or ""]
-    for item in rows:
-        try:
-            item_labels = json.loads(item["labels"] or "[]")
-        except (TypeError, ValueError):
-            item_labels = []
-        labels.extend(str(label) for label in item_labels)
-        text_parts.extend((item["subject"] or "", item["body_excerpt"] or ""))
+    try:
+        labels = [str(label) for label in json.loads(primary["labels"] or "[]")]
+    except (TypeError, ValueError):
+        labels = []
     try:
         raw = json.loads(latest["raw_json"] or "{}")
     except (TypeError, ValueError):
         raw = {}
     title = thread["subject"] or latest["subject"] or "未命名讨论"
-    evidence_text = " ".join(text_parts)
-    title_text = " ".join((title, primary["subject"] or ""))
-    security_type, cve_ids = _security_evidence(title_text, evidence_text, labels)
-    summary = primary["body_excerpt"] or ""
-    summary = " ".join((summary or "").split())[:360]
+    body = primary["body_text"] or primary["body_excerpt"] or ""
+    opening = engineering.original_prose(body, 1800)
+    # A reply, quoted thread or shortlog may describe a completely different CVE.
+    evidence_text = title + " " + opening
+    security_type, cve_ids = _security_evidence(title, body, labels)
+    summary = opening[:360]
     proof = mail_proof.application_status([dict(i) for i in rows
                   if review_context.same_revision(dict(primary), dict(i))], primary["native_id"])
     state = {"series": "已应用", "partial": "部分已应用", "local": "本地测试树", "reverted": "已撤销",
@@ -313,12 +354,12 @@ def _thread_entry(conn: sqlite3.Connection, thread: sqlite3.Row,
         "author": primary["author"],
         "source": thread["source"], "title": title, "url": thread["url"] or latest["url"],
         "summary": summary, "activity_at": thread["last_seen"],
-        "category": category.classify_change(thread["kind"], title, passages=(engineering.original_prose(primary["body_text"] or primary["body_excerpt"] or "",1800),)),
+        "category": category.classify_change(thread["kind"], title, passages=(opening,)),
         "architectures": architecture.detect_architectures([
             title, " ".join(labels), evidence_text[:1200],
         ]),
         "cve_ids": cve_ids, "security_type": security_type,
-        "status": state or _status(primary, raw, title), "body_excerpt": primary["body_text"] or primary["body_excerpt"] or "",
+        "status": state or _status(primary, raw, title), "body_excerpt": body,
     }
 
 
@@ -352,6 +393,8 @@ def sync_topic_index(conn: sqlite3.Connection, *, force: bool = False) -> int:
                 entry = _thread_entry(conn,sub,{key:sorted(members,key=lambda r:r["activity_at"],reverse=True)})
                 if head is first:
                     entry["thread_key"]=archive
+                if _AGGREGATE.search(entry["title"]):
+                    continue
                 for topic_key in classify_item(entry):
                     conn.execute(
                         "INSERT OR REPLACE INTO topic_entries "
@@ -529,9 +572,17 @@ def _merge_series(items: list[dict], name: str) -> list[dict]:
         groups[key].append((identity[1] if identity else 0, item))
     result = []
     for group in groups.values():
-        versions = [v for v, _ in group]
-        bundles = ([group] if len(set(versions)) == len(versions) and events.compatible_targets([r for _, r in group])
-                   else [[entry] for entry in group])
+        # A duplicate revision number is ambiguous. Never join across that fork,
+        # but don't split later, independently identifiable revisions either.
+        counts = Counter(version for version, _ in group)
+        bundles = []
+        for entry in sorted(group, key=lambda pair: pair[0], reverse=True):
+            version, row = entry
+            if (bundles and counts[version] == 1 and counts[bundles[-1][0][0]] == 1
+                    and events.compatible_targets([row, *(r for _, r in bundles[-1])])):
+                bundles[-1].append(entry)
+            else:
+                bundles.append([entry])
         for bundle in bundles:
             ordered = sorted(bundle, key=lambda e: (e[0], e[1].get("activity_at",""), e[1].get("url","")), reverse=True)
             version, head = ordered[0]
@@ -604,11 +655,16 @@ def _deduplicate(items: list[dict]) -> list[dict]:
 
 def _partition_items(items: list[dict], topic_key: str, reference: datetime) -> tuple[list[dict], list[dict]]:
     """Split the raw candidate index into durable curation and short-lived watch items."""
-    # 安全能力建设不等同于漏洞。SEV/TDX/Arm CCA 等增强仍保留在内部索引和
-    # 周期报告中，但安全专题公开层只呈现明确 CVE 与具有强证据的缺陷。
+    # Cross-boundary defects may need attention before the next report or CVE assignment.
+    if topic_key in {"virtio", "vfio", "confidential"}:
+        items = [i for i in items if i["scope"] == "curated" or
+                 (i["daily_mentions"] and i["engineering_tier"] >= 2)]
     if topic_key == "security":
         items = [item for item in items
-                 if item.get("security_type") in {"cve", "defect"}]
+                 if item.get("security_type") == "cve" or
+                 (item.get("security_type") == "defect" and
+                  (item["scope"] == "curated" or item["daily_mentions"] or
+                   _BOUNDARY_IMPACT.search(item["title"])))]
     else:
         # Preserve actual publication evidence for older titles whose archived
         # text is inconclusive, without giving maintenance an engineering slot.
@@ -634,8 +690,7 @@ def _partition_items(items: list[dict], topic_key: str, reference: datetime) -> 
             if item.get("summary_source") == "rule":
                 item["summary"] = ""
             return True
-        if (topic_key == "security" and
-                item.get("security_type") in {"cve", "defect"}):
+        if topic_key == "security":
             item["scope"] = "recent"
             item["scope_label"] = "安全观察"
             return True
@@ -732,7 +787,7 @@ def _load_topic_snapshots(conn: sqlite3.Connection) -> dict[str, dict] | None:
     return payloads
 
 
-def build_topic_groups(conn: sqlite3.Connection, limit: int = 8, *,
+def build_topic_groups(conn: sqlite3.Connection, limit: int = 4, *,
                        allow_rebuild: bool = True) -> list[dict] | None:
     """从持久化快照构建专题概览；仅离线任务允许缺失时现场计算。"""
     payloads = _load_topic_snapshots(conn)
@@ -741,17 +796,20 @@ def build_topic_groups(conn: sqlite3.Connection, limit: int = 8, *,
             return None
         payloads = _compute_topic_payloads(conn)
     groups = []
+    featured_urls = set()
     for key, _name, _description, _words in TOPIC_RULES:
         payload = payloads[key]
-        curated = payload["curated"]
-        recent = payload["recent"]
-        recent_slots = min(len(recent), max(1, limit // 4)) if curated else limit
-        curated_slots = min(len(curated), limit - recent_slots)
-        featured = curated[:curated_slots] + recent[:recent_slots]
-        if len(featured) < limit:
-            featured.extend(curated[curated_slots:limit - len(featured) + curated_slots])
-        if len(featured) < limit:
-            featured.extend(recent[recent_slots:limit - len(featured) + recent_slots])
+        curated, recent = payload["curated"], payload["recent"]
+        # Keep overlaps searchable on detail pages, but show each story once here.
+        slots = max(0, limit - 1)
+        ranked = [*curated[:slots], *recent[:1], *curated[slots:], *recent[1:]]
+        featured = []
+        for item in ranked:
+            if len(featured) >= limit:
+                break
+            if item["url"] not in featured_urls:
+                featured.append(item)
+                featured_urls.add(item["url"])
         groups.append({
             "key": key, "name": payload["name"],
             "description": payload["description"],

@@ -451,7 +451,8 @@ def test_version_topics_only_include_reviewed_feature_releases(tmp_path, monkeyp
     versions._write_json(versions.CONTENT_DIR / "version_topics.json", {
         "vfio": {"label": "设备直通 / VFIO", "description": "按所属项目版本展示。",
                  "source_url": "https://docs.kernel.org/driver-api/vfio.html",
-                 "versions": ["qemu:11.1.0", "qemu:11.0.0", "qemu:11.1.1"]},
+                 "versions": {"qemu:11.1.0": ["核验后的设备更新"], "qemu:11.0.0": ["无要点"],
+                              "qemu:11.1.1": ["维护修复"]}},
     })
     content = versions.load_content(config, today=date(2026, 9, 9))
     by_version = {r["version"]: r for r in content["releases"]}
@@ -466,13 +467,19 @@ def test_version_topics_only_include_reviewed_feature_releases(tmp_path, monkeyp
     assert "untrusted" not in page and 'value="virtio"' not in page
     # Topic classification stays editorial, never part of automatically fetched data.
     exported = json.loads(versions.export_public_snapshot(config).read_text())
-    assert all("topics" not in row for row in exported["releases"])
+    assert all("topics" not in row and "note_topics" not in row for row in exported["releases"])
+    for highlights in (["改写后的说明。"], ["核验后的设备更新。", "核验后的设备更新：第二项。"]):
+        versions._write_json(versions.CONTENT_DIR / "version_notes.json", {
+            "qemu:11.1.0": {"highlights": highlights},
+        })
+        with pytest.raises(ValueError, match="ambiguous or missing"):
+            versions.load_content(config, today=date(2026, 9, 9))
 
 
 def test_bundled_version_topic_membership_has_notes_sources_and_no_duplicates():
     content = versions.load_content(Config())
     rows = {f'{r["project"]}:{r["version"]}': r for r in content["releases"]}
-    assert list(content["topics"]) == ["vfio", "virtio", "migration"]
+    assert list(content["topics"]) == ["vfio", "virtio", "migration", "cpu", "memory", "confidential"]
     for key, topic in content["topics"].items():
         assert topic["label"] and topic["description"]
         assert topic["source_url"].startswith(("https://docs.kernel.org/", "https://www.qemu.org/"))
@@ -481,11 +488,13 @@ def test_bundled_version_topic_membership_has_notes_sources_and_no_duplicates():
             row = rows[release_id]
             assert row["kind"] == "feature" and row["notes"]
             assert key in row["topics"]
+            assert any(key in row["note_topics"][note] for note in row["notes"][:5])
+            assert len(set(topic["versions"][release_id])) == len(topic["versions"][release_id])
             assert row["note_source_url"].startswith("https://")
     assert rows["qemu:1.3.0"]["topics"] == ["vfio"]
     assert rows["qemu:2.5.0"]["topics"] == ["virtio", "migration"]
     assert rows["qemu:4.0.0"]["topics"] == ["vfio", "virtio", "migration"]
-    assert not rows["kvm:5.15"]["topics"]  # General MMU changes are not VFIO.
+    assert rows["kvm:5.15"]["topics"] == ["memory"]  # General MMU changes are not VFIO.
 
 
 def test_migration_theme_keeps_upgrade_and_generic_storage_changes_out():
@@ -499,7 +508,7 @@ def test_migration_theme_keeps_upgrade_and_generic_storage_changes_out():
     assert '<option value="migration">热迁移</option>' in page
     topic_options = next(node for node in versions.Document(page).root.find('select')
                          if node.attrs.get('id') == 'version-topic').find('option')
-    assert [node.attrs['value'] for node in topic_options] == ['', 'vfio', 'virtio', 'migration']
+    assert [node.attrs['value'] for node in topic_options] == ['', *content["topics"]]
     assert 'for="version-topic">主题' in page
     assert "技术主题" not in page
     assert 'value="live-upgrade"' not in page

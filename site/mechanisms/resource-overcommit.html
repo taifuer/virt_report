@@ -7,16 +7,16 @@
   <title>虚拟机资源超分：CPU 调度与内存回收 - virt-report</title>
   <meta name="description" content="比较错峰负载、空闲核复用和内存回收，估算满足延迟目标时的虚机密度。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=22e4627e39eb">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=22e4627e39eb">
-  <link rel="stylesheet" href="../assets/site.css?v=22e4627e39eb">
+  <link rel="shortcut icon" href="../favicon.ico?v=d1d482e5d80b">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=d1d482e5d80b">
+  <link rel="stylesheet" href="../assets/site.css?v=d1d482e5d80b">
 <link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
 <link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
 <link rel="canonical" href="https://virt.taifua.com/mechanisms/resource-overcommit.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/resource-overcommit.html"><meta property="og:title" content="虚拟机资源超分：CPU 调度与内存回收 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="比较错峰负载、空闲核复用和内存回收，估算满足延迟目标时的虚机密度。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=22e4627e39eb" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=d1d482e5d80b" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -140,6 +140,7 @@
 </tbody>
 </table>
 <p>在最后两项同时生效、未配置额外突发预算时，4 个持续忙碌的线程可在约 50 毫秒内用完本周期配额。此后即使 CPU 4–7 都空闲，线程仍需等待预算补充。此时把虚机迁往另一台同样配置的空闲主机，限流现象也会随之出现。</p>
+<p>云平台还可以把最低保障与可用上限分开。Google Compute Engine 单租户节点按虚机设置最低 CPU 保证，所有虚机的保证值之和不能超过节点容量。在支持超分的节点上，某台虚机能否跑满规格中的 vCPU，要看其他虚机此时用了多少。与之相对，天翼云的规格说明将通用型 s3 列为共享 CPU，计算型 c6 列为独享且不超配。只知道实例共享 CPU，还无法算出整台宿主的超分比。</p>
 </section>
 <section id="idle" class="mechanism-section">
 <h2><span class="mechanism-heading-number">三、</span>空闲核的识别与复用</h2>
@@ -221,6 +222,7 @@
 </tr>
 </tbody>
 </table>
+<p>Google Compute Engine 的 E2 实例用 virtio 气球把空闲页归还宿主，客户机需求增长时再收缩气球。若虚机使用直通设备，容量规划还要扣除固定给设备的内存。例如，RHEL 9 的虚拟化支持范围要求设备直通时为 DMA 静态预分配虚机内存，这种配置不支持内存超分。</p>
 <h3 id="reclaim-rate"><span class="mechanism-heading-number">2. </span>回收量和回收速率</h3>
 <p>空闲页报告缩小当前驻留量，气球膨胀则持续减少客户机分配器可使用的页数。若 A 刚向宿主报告了 4 GiB 空闲页，下一轮分配就可能再次写回这 4 GiB。把这批页长期计入另一台虚机的保底容量，会高估宿主可用内存。</p>
 <p>回到上例。若 16 GiB 新写入集中在 2 秒内，按匀速写入计算，初始余量只能维持 1.25 秒。要在这 2 秒内释放 6 GiB，从起点开始就需要平均 3 GiB/s 的有效回收速率。若第 1 秒才启动回收，剩余一秒的平均要求升至 6 GiB/s。系统需要在余量耗尽前持续补足页框，回收启动延迟也要计入容量预算。</p>
@@ -264,6 +266,7 @@
 </tbody>
 </table>
 <p>若将两台虚机各自最高的预测值相加，结果是 52 GB；按窗口相加，最大值降为 46 GB。保底部分已包含在各台虚机的容量设计里，单独检查 28 GB 能否常驻。若 B 的 24 GB 峰值提前到第一段，同一对虚机在第一段就需要 52 GB，需要另选宿主。调度器对每种资源都执行相应检查，任一项容量不足都会改变放置结果。</p>
+<p>这里有两种不同的验证尺度。Coach 论文用 Hyper-V 验证单机机制，再用 Azure 虚机轨迹模拟集群放置。前者检验争用时能否守住保底容量，后者估算错峰放置能多容纳多少虚机。相比之下，mwait-sched 论文第 5.4 节记录了生产集群上线前后的争用和迁移次数，衡量的是调度器识别空闲 vCPU 后的实际效果。</p>
 <h3 id="diagnosis"><span class="mechanism-heading-number">2. </span>区分排队、限流和回收</h3>
 <p>固定实例规格、亲和性和请求轨迹，先让两台虚机分别运行，记录每秒吞吐与延迟；再合并运行，依次回放错峰、重叠和峰值延长三组轨迹。用同一时钟对齐以下计数器的相邻采样差值。</p>
 <table>
@@ -310,6 +313,10 @@
 <li><a href="https://docs.kernel.org/mm/free_page_reporting.html">Linux：空闲页报告与页面归还</a></li>
 <li><a href="https://github.com/qemu/qemu/blob/v10.2.0/hw/virtio/virtio-balloon.c">QEMU：气球膨胀、收缩与空闲页报告处理</a></li>
 <li><a href="https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html#command-query-cpus-fast">QEMU：query-cpus-fast 与宿主线程编号</a></li>
+<li><a href="https://docs.cloud.google.com/compute/docs/nodes/overcommitting-cpus-sole-tenant-vms?hl=en">Google Compute Engine：单租户节点 CPU 超分与最低保障</a></li>
+<li><a href="https://www.ctyun.cn/document/10026730/10138523">天翼云：共享型与独享型 CPU 规格</a></li>
+<li><a href="https://docs.cloud.google.com/docs/compute-area/memory">Google Compute Engine：E2 内存回收与 virtio 气球</a></li>
+<li><a href="https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/configuring_and_managing_virtualization/optimizing-virtual-machine-performance-in-rhel_configuring-and-managing-virtualization">Red Hat Enterprise Linux 9：内存超分和设备直通的限制</a></li>
 </ul>
 </section>
 </div>
@@ -319,11 +326,11 @@
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
       <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=22e4627e39eb" width="18" height="18" alt=""></a>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=d1d482e5d80b" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=22e4627e39eb"></script>
+  <script defer src="../assets/site.js?v=d1d482e5d80b"></script>
 <script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
 </body>
 </html>

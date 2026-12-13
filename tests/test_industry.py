@@ -534,13 +534,16 @@ def test_cloud_comparison_preserves_product_scope_and_per_claim_citations(config
     assert '<details' not in page.split('id="cloud-comparison"', 1)[1].split('</section>', 1)[0]
     vendors = industry.cloud_platforms()
     assert [vendor["name"] for vendor in vendors] == [
-        "阿里云", "腾讯云", "火山引擎", "华为云", "百度智能云",
+        "阿里云", "腾讯云", "火山引擎", "华为云", "百度智能云", "天翼云", "移动云",
         "Google Cloud", "Microsoft Azure", "AWS", "Oracle Cloud", "IBM Cloud",
     ]
     source_map = {str(s["number"]): s["url"] for v in vendors for s in v["sources"].values()}
     article, = Document(page).root.find("article")
     comparison, = [s for s in article.find("section") if s.attrs.get("id") == "cloud-comparison"]
-    architecture, matrix = comparison.find("table")
+    architecture, matrix, sandbox = comparison.find("table")
+    participants = [v for v in vendors if v.get("sandbox")]
+    assert [v["name"] for v in participants] == ["阿里云", "Google Cloud", "Microsoft Azure", "AWS"]
+    assert "Cloud Hypervisor" in sandbox.text() and "Firecracker" in sandbox.text()
     milestones = industry.technology_milestones(vendors)
     columns = matrix.find("thead")[0].find("th")[1:]
     for header, (name, item) in zip(columns, milestones.items(), strict=True):
@@ -551,9 +554,9 @@ def test_cloud_comparison_preserves_product_scope_and_per_claim_citations(config
         assert item["event"] in link.attrs["aria-label"]
     assert milestones["KVM"]["year"] == 2007
     assert milestones["vDPA"]["year"] == 2020
-    for table in (architecture, matrix):
+    for table in (architecture, matrix, sandbox):
         rows = table.find("tbody")[0].find("tr")
-        for row, vendor in zip(rows, vendors, strict=True):
+        for row, vendor in zip(rows, participants if table is sandbox else vendors, strict=True):
             assert vendor["name"] in row.find("th")[0].text()
             for cell in row.find("td"):
                 refs = cell.find("a")
@@ -562,6 +565,7 @@ def test_cloud_comparison_preserves_product_scope_and_per_claim_citations(config
                     assert bool(refs) == (cell.attrs["data-label"] in vendor["technologies"])
                 for ref in refs:
                     assert ref.attrs["href"] == source_map[ref.text().strip("[]")]
+                    assert ref.attrs["href"] in {s["url"] for s in vendor["sources"].values()}
                     assert ref.attrs["target"] == "_blank"
                     assert "noopener" in ref.attrs["rel"]
 
@@ -578,6 +582,11 @@ def test_cloud_evidence_distinguishes_products_and_published_designs():
     assert volc["SR-IOV"]["scope"] == "VCI 网络"
     assert "vhost-user" not in vendors["腾讯云"]["technologies"]
     assert "QEMU" not in vendors["Google Cloud"]["technologies"]
+    assert set(vendors["天翼云"]["technologies"]) == {"KVM", "virtio"}
+    assert vendors["天翼云"]["technologies"]["KVM"]["scope"] == "ECS c6.large.2"
+    assert vendors["移动云"]["technologies"]["vDPA"]["refs"] == ["CM4", "CM5"]
+    assert not vendors["移动云"]["cells"][-1]
+    assert "仅适用于 gVisor" in vendors["Google Cloud"]["sandbox"]["cells"][1]["GCP8"]
     for vendor, layer, key, author in [
         ("Google Cloud", 2, "GCP6", "dalton"),
         ("Microsoft Azure", 3, "AZ7", "firestone"),
@@ -590,7 +599,7 @@ def test_cloud_evidence_distinguishes_products_and_published_designs():
 def test_matrix_rejects_unscoped_or_unlinked_claims(tmp_path, monkeypatch):
     row = industry.cloud_platforms()[0]
     monkeypatch.setattr(industry, "OVERVIEW", tmp_path / "overview.json")
-    for change in (dict(scope="  "), dict(refs=["AZ1"]), dict(refs=["ALI2", "ALI2"])):
+    for change in (dict(scope="  "), dict(refs=["AZ1"]), dict(refs=["ALI7"]), dict(refs=["ALI2", "ALI2"])):
         invalid = deepcopy(row)
         invalid["technologies"]["KVM"].update(change)
         (tmp_path / "cloud_platforms.json").write_text(json.dumps([invalid]))

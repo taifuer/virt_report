@@ -67,7 +67,17 @@ def cloud_platforms() -> list[dict]:
             for ref, claim in facts.items():
                 _text(claim, "产品技术说明")
                 used.add(ref)
-        if len(provider["cells"]) != 5 or not used or used != refs.keys():
+        architecture_refs = used.copy()
+        if "sandbox" in provider:
+            sandbox = provider["sandbox"]
+            _text(sandbox["product"], "沙箱产品")
+            if len(sandbox["cells"]) != 2 or not all(sandbox["cells"]):
+                raise ValueError(f'{provider["name"]} 沙箱说明不完整')
+            for facts in sandbox["cells"]:
+                for ref, claim in facts.items():
+                    _text(claim, "沙箱技术说明")
+                    used.add(ref)
+        if len(provider["cells"]) != 5 or not architecture_refs or used != refs.keys():
             raise ValueError(f'{provider["name"]} 技术说明与出处不匹配')
         documents = set()
         for source in refs.values():
@@ -80,7 +90,7 @@ def cloud_platforms() -> list[dict]:
         for cell in provider["technologies"].values():
             _text(cell["scope"], "产品适用范围")
             cited = cell["refs"]
-            if not cited or len(set(cited)) != len(cited) or not set(cited) <= used:
+            if not cited or len(set(cited)) != len(cited) or not set(cited) <= architecture_refs:
                 raise ValueError(f'{provider["name"]} 技术矩阵引用错误')
     return providers
 

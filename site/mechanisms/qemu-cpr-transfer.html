@@ -7,16 +7,16 @@
   <title>虚拟机热升级：QEMU 进程替换与设备交接 - virt-report</title>
   <meta name="description" content="区分 QEMU 进程替换和 KVM 实现升级，沿 CPR-transfer 跟踪内存、文件描述符、设备和执行权的交接。">
   <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
-  <link rel="shortcut icon" href="../favicon.ico?v=22e4627e39eb">
-  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=22e4627e39eb">
-  <link rel="stylesheet" href="../assets/site.css?v=22e4627e39eb">
+  <link rel="shortcut icon" href="../favicon.ico?v=d1d482e5d80b">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=d1d482e5d80b">
+  <link rel="stylesheet" href="../assets/site.css?v=d1d482e5d80b">
 <link rel="stylesheet" href="../assets/mechanisms.css?v=d197a6661dce">
 <link rel="stylesheet" href="../assets/mechanism-viewer.css?v=d197a6661dce">
 <link rel="canonical" href="https://virt.taifua.com/mechanisms/qemu-cpr-transfer.html"><meta property="og:url" content="https://virt.taifua.com/mechanisms/qemu-cpr-transfer.html"><meta property="og:title" content="虚拟机热升级：QEMU 进程替换与设备交接 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="区分 QEMU 进程替换和 KVM 实现升级，沿 CPR-transfer 跟踪内存、文件描述符、设备和执行权的交接。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
-    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=22e4627e39eb" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=d1d482e5d80b" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
     <div class="mobile-head-tools">
       <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
       <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -78,6 +78,7 @@
 <span id="kvm" class="mechanism-topic-alias" aria-hidden="true"></span>
 <section id="scope" class="mechanism-section">
   <h2><span class="mechanism-heading-number">二、</span>QEMU、KVM 与 VFIO 的升级范围</h2>
+  <p>从客户机看，免重启维护也可能有短暂停顿。以 Azure VM 的宿主维护为例，平台可以暂停虚机并更新当前宿主，也可以把虚机热迁移到已经更新的宿主。区分两者的关键是恢复执行时还在不在原主机上。同机交接时，还要区分替换的是用户态进程还是内核中的虚拟化模块。</p>
   <table><thead><tr><th>关注对象</th><th>替换或保留的内容</th><th>典型路径</th></tr></thead><tbody>
     <tr><td>QEMU 进程替换</td><td>替换用户态 QEMU；宿主 KVM 实现继续运行，新进程重建 VM/vCPU 对象</td><td>CPR-transfer 在同机进程之间共享 RAM、交接资源 fd，再恢复 CPU 和设备状态</td></tr>
     <tr><td><a href="kvm-live-upgrade.html">KVM 热升级</a></td><td>替换承载客户机执行的 KVM 实现，接管内核对象及运行状态</td><td>Orthus 通过 Dual KVM 让两个版本共存，按虚拟机交接执行状态</td></tr>
@@ -357,6 +358,7 @@ TARGET_PID=$!</code></pre>
     <li><a href="https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/hw/vfio/cpr-iommufd.c#L198-L226">QEMU VFIO CPR：在 IOMMUFD 模式下复用设备资源</a></li>
     <li><a href="https://doi.org/10.1145/3297858.3304034">Orthus（ASPLOS 2019）：同机更换 VMM 与设备交接</a></li>
     <li><a href="https://github.com/qemu/qemu/blob/698104725efad4b29079d857dfdebbd804e34c99/migration/cpr-exec.c">QEMU cpr-exec：跨 exec 保留内存与描述符</a></li>
+    <li><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/maintenance-and-updates">Azure 虚拟机：宿主维护、内存保留与热迁移</a></li>
   </ul>
 </section></div>
   </div>
@@ -365,11 +367,11 @@ TARGET_PID=$!</code></pre>
   <footer class="site-foot"><div class="wrap foot-row">
     <div class="foot-brand">
       <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
-      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=22e4627e39eb" width="18" height="18" alt=""></a>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=d1d482e5d80b" width="18" height="18" alt=""></a>
     </div>
   </div></footer>
   <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-  <script defer src="../assets/site.js?v=22e4627e39eb"></script>
+  <script defer src="../assets/site.js?v=d1d482e5d80b"></script>
 <script src="../assets/mechanism-viewer.js?v=d197a6661dce" defer></script>
 </body>
 </html>

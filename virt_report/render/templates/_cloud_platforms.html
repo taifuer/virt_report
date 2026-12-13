@@ -2,12 +2,14 @@
 {% set tech = milestones.keys() %}
 <section id="cloud-comparison" aria-labelledby="cloud-title">
   <h2 id="cloud-title">主流云厂商虚拟化技术</h2>
-    {% for columns in [layers, tech] %}
-    {% set matrix = loop.last %}
-    {% if matrix %}<h3>分产品技术矩阵</h3>
+    {% for kind, columns in [('architecture', layers), ('technology', tech), ('sandbox', ['隔离方式', '启动与复用'])] %}
+    {% set matrix = kind == 'technology' %}
+    {% set sandbox = kind == 'sandbox' %}
+    {% if sandbox %}<h3 id="agent-sandbox">智能体沙箱与轻量级虚拟机</h3>
+    {% elif matrix %}<h3 id="technology-matrix">分产品技术矩阵</h3>
     <p class="cloud-dates-note">点击年份可查看技术公开里程碑，年份不代表厂商采用时间。各项技术仅对应格内注明的产品或场景，空白表示尚无直接公开依据。</p>{% endif %}
-    <div class="cloud-grid {{ 'technology' if matrix else 'architecture' }}">
-      <table role="table">
+    <div class="cloud-grid {{ kind }}">
+      <table role="table" aria-labelledby="{{ 'agent-sandbox' if sandbox else 'technology-matrix' if matrix else 'cloud-title' }}">
         <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">厂商与产品</th>{% for column in columns %}<th scope="col" role="columnheader">{{ column }}
           {%- if matrix %}
             {% set milestone = milestones[column] %}
@@ -15,16 +17,17 @@
           {% endif %}
         </th>{% endfor %}</tr></thead>
         <tbody role="rowgroup">
-          {% for vendor in providers %}
+          {% for vendor in providers if not sandbox or vendor.sandbox is defined %}
+          {% set entry = vendor.sandbox if sandbox else vendor %}
           <tr role="row">
-            <th scope="row" role="rowheader">{{ vendor.name }}<small>{{ vendor.product }}</small></th>
+            <th scope="row" role="rowheader">{{ vendor.name }}<small>{{ entry.product }}</small></th>
             {% for column in columns %}
             <td role="cell" data-label="{{ column }}">
               {%- if matrix -%}
                 {%- set item = vendor.technologies.get(column) -%}
                 {%- if item %}{{ item.scope }}{% for ref in item.refs %}{{ cite(vendor.sources[ref]) }}{% endfor %}{% endif -%}
               {%- else -%}
-                {%- for ref, fact in vendor.cells[loop.index0].items() %}<span class="cloud-fact">{{ fact }}&#8288;{{ cite(vendor.sources[ref]) }}</span>{% endfor -%}
+                {%- for ref, fact in entry.cells[loop.index0].items() %}<span class="cloud-fact">{{ fact }}&#8288;{{ cite(vendor.sources[ref]) }}</span>{% endfor -%}
               {%- endif -%}
             </td>
             {% endfor %}
