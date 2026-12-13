@@ -144,9 +144,22 @@ def source_url(value: object) -> str:
     return url
 
 
+def aws_announcement(url: str) -> str | None:
+    """Only individual What's New pages have a locale-independent, dated slug."""
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.netloc.lower() not in {"aws.amazon.com", "aws.amazon.com:443"}:
+        return None
+    match = re.fullmatch(
+        r"/(?:(?:cn|jp|ko|fr|de|es|it|pt|ru|tw|tr|id|ar|th|vi)/)?"
+        r"(about-aws/whats-new/20\d{2}/(?:0[1-9]|1[0-2])/[a-zA-Z0-9_-]+)/?", parts.path)
+    return f"https://aws.amazon.com/{match[1]}/" if match else None
+
+
 def source_identity(url: str) -> str:
     """A source document, independent of tracking parameters; dated anchors are locators."""
     parts = urlsplit(url)
+    if announcement := aws_announcement(url):
+        return announcement.rstrip("/")
     if parts.hostname == "techcommunity.microsoft.com" and (post := re.search(r"/(\d+)/?$", parts.path)):
         return "techcommunity-post:" + post[1]
     query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)

@@ -253,6 +253,37 @@ def _publication_date(root: Node) -> str | None:
     return dates.pop() if len(dates) == 1 else None
 
 
+def _aws_article(root: Node, url: str) -> dict | None:
+    """Read the article's own payload, not cookie text or recommendations."""
+    target = industry.aws_announcement(url)
+    if not target:
+        return None
+    for script in root.find("script"):
+        if script.attrs.get("type") != "application/json":
+            continue
+        try:
+            items = json.loads(script.raw_text())["data"]["items"]
+        except (KeyError, TypeError, ValueError, RecursionError):
+            continue
+        for item in items if isinstance(items, list) else []:
+            try:
+                fields = item["fields"]
+                if industry.aws_announcement(urljoin(target, fields["headlineUrl"])) != target:
+                    continue
+                stamp = datetime.fromisoformat(fields["postDateTime"])
+                if not stamp.tzinfo or not fields["headlineUrl"]:
+                    continue
+                title, text = _plain(fields["headline"]), _plain(fields["postBody"])
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+            if title and len(text) >= 60:
+                day = stamp.astimezone(industry.BEIJING).date().isoformat()
+                return dict(title=title, url=target, excerpt=text[:3100], evidence="原文节选",
+                            source_date=day, date=day, date_basis="发布日期",
+                            article_published_on=day, article_timestamp=stamp.isoformat())
+    return None
+
+
 def _azure_post_date(source: Source, url: str, fetch) -> str | None:
     """Tech Community may re-date an RSS item after editing. Read the original post timestamp."""
     ident = source_identity(url).removeprefix("techcommunity-post:")
@@ -468,6 +499,9 @@ def research(week: str, history: list[dict], web: discovery.WebTools | None = No
                 return item
             try:
                 root = Document(fetch(source, url).decode("utf-8", "replace")).root
+                if source.publisher == "AWS" and (article := _aws_article(root, url)):
+                    item.update(article, feed_date=item["date"])
+                    return item
                 published = _publication_date(root)
                 if published and source.kind == "feed":
                     item.update(feed_date=item["date"], date=published, source_date=published,
@@ -837,10 +871,41 @@ def desk_path(config: Config, week: str) -> Path:
     return industry.store_dir(config) / "drafts" / week
 
 
-def refresh_desk(base: Path, week: str, history: list[dict], *, use_search: bool = False) -> tuple[dict, dict]:
+def _recheck_aws(material: dict, prior: list[dict], history: list[dict], fetch=download) -> None:
+    """Use previous permalinks only for discovery when the live RSS window has moved."""
+    links = dict.fromkeys(industry.aws_announcement(s["url"]) for s in prior if s["publisher"] == "AWS")
+    current = material["candidates"]
+    verified = {industry.aws_announcement(c["url"]) for c in current if c.get("article_timestamp")}
+    source = next(s for s in SOURCES if s.publisher == "AWS")
+    for url in islice((u for u in links if u and u not in verified), industry.MAX_POINTS):
+        status = dict(publisher="AWS", url=url, via="原刊链接复核", status="checked", matched=0)
+        material["sources"].append(status)
+        try:
+            article = _aws_article(Document(fetch(source, url).decode("utf-8", "replace")).root, url)
+        except (requests.RequestException, OSError, ValueError, RecursionError) as exc:
+            status.update(status="failed", error=str(exc)[:200])
+            continue
+        if not article:
+            status.update(status="undated")
+            continue
+        # A matching article supersedes a dateline in a search excerpt, even if
+        # conversion of its exact timestamp moves it outside the issue window.
+        current[:] = [c for c in current if industry.aws_announcement(c["url"]) != url]
+        score = _score(article["title"], article["excerpt"])
+        if score:
+            key = hashlib.sha256((publication_identity(article) + "\n" + article["title"]).encode()).hexdigest()
+            current.append(dict(article, publisher="AWS", related="", score=score, id="s-" + key[:14]))
+            status.update(matched=1)
+    stamp_history(current, history, material["week"])
+
+
+def refresh_desk(base: Path, week: str, history: list[dict], *, use_search: bool = False,
+                 prior: list[dict] | None = None) -> tuple[dict, dict]:
     """Call under the week's collection lock; preserve any editorial copy."""
     web = discovery.WebTools(os.getenv("DEEPSEEK_API_KEY")) if use_search else None
     material = research(week, history, web)
+    if prior:
+        _recheck_aws(material, prior, history)
     industry.write_json(base / "research.json", material)
     industry.write_text(base / "review.txt", review_sheet(material))
     draft = dict(week=week, published_on=datetime.now(industry.BEIJING).date().isoformat(),

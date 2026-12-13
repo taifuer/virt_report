@@ -11,7 +11,7 @@ from virt_report.config import Config
 from virt_report.locking import process_lock
 
 log = logging.getLogger(__name__)
-DESK_POLICY_VERSION = 6
+DESK_POLICY_VERSION = 7
 EVIDENCE = """
 这是自动出版的中文资讯。优先交代 CPU、内存、磁盘、网络、GPU 直通和中断路径上的实际变化，
 或启动、迁移、热升级、超分和故障恢复的部署进展。产品明示的能力、开放范围和阶段分别写清；
@@ -173,7 +173,8 @@ def publish_week(config: Config, week: str, *, stage_revision: bool = False) -> 
         material = _retry_material(base, week, search)
         reused = material is not None
         if not reused:
-            material, raw = watch.refresh_desk(base, week, history, use_search=search)
+            prior = industry.get(config, week)["sources"] if stage_revision else None
+            material, raw = watch.refresh_desk(base, week, history, use_search=search, prior=prior)
         else:
             watch.stamp_history(material["candidates"], history, week)
             raw = dict(week=week, published_on=datetime.now(industry.BEIJING).date().isoformat(),

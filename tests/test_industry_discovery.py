@@ -1,6 +1,7 @@
 """Offline coverage for official-site search, dated evidence and published corrections."""
 import hashlib
 import json
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -135,15 +136,69 @@ def test_dated_original_recovery_uses_all_queries_without_trusting_search_metada
 
         def fetch(self, url):
             log.append(url)
-            return published if url.endswith("recover") else text
+            return published if url.endswith("recover/") else text
 
     checks, found = web.discover(Tools(), START, END, desks=[aws])
-    assert log == [root + "recover", root + "unverified"]
+    assert log == [root + "recover/", root + "unverified/"]
     assert {industry.source_identity(c["url"]) for c in found} == {root + "complete", root + "recover"}
     assert all(watch.verified_day(c) == "2026-11-25" for c in found)
     metrics = auto.desk_counts({"sources": checks}, {}, {}, {})["AWS"]["search"]
     assert metrics == dict(hits=8, official_hits=6, official_pages=4, unverified_pages=2,
                            fetch_calls=2, fetch_recovered=1, dated_events=2, off_topic=0)
+
+
+def test_localized_aws_launch_and_global_page_are_one_sourced_event():
+    desk = next(d for d in web.DESKS if d.publisher == "AWS")
+    path = "/about-aws/whats-new/2026/11/new-nitro-card/"
+    url = "https://aws.amazon.com" + path
+    translated = "https://aws.amazon.com/cn" + path + "?tag=ref#1"
+    assert desk.accepts(translated)
+    assert industry.source_identity(translated) == industry.source_identity(url)
+    assert not desk.accepts("https://aws.amazon.com/cn/ec2/instance-types/")
+    assert not desk.accepts("https://aws.amazon.com.example.org/cn" + path)
+    assert not desk.accepts("https://aws.amazon.com/cn" + path + "../other")
+
+    class Client:
+        key = "offline"
+
+        def search(self, query):
+            original = ("Select your cookie preferences\nPosted on: Nov 25, 2026\n"
+                        "Amazon EC2 now supports live migration with a new Nitro network card.")
+            return [dict(url=translated, title="New Nitro card", content=original),
+                    dict(url=url, title="New Nitro card", content="")]
+
+    checks, rows = web.discover(Client(), START, END, desks=[desk])
+    row, = rows
+    assert row["url"] == url and watch.verified_day(row) == "2026-11-25"
+    assert checks[0]["official_pages"] == 1 and checks[0]["fetch_calls"] == 0
+    assert "cookie" not in row["excerpt"]
+
+
+def test_aws_revision_refetches_only_missing_permalinks_and_reads_exact_local_day():
+    url = "https://aws.amazon.com/about-aws/whats-new/2026/11/edge/"
+    prior = [dict(publisher="AWS", url=u) for u in (url, url, "https://aws.amazon.com/ec2/")]
+    record = dict(week="2026-W49", candidates=[], sources=[])
+    fields = dict(headlineUrl=urlsplit(url).path, headline="EC2 VM recovery preview",
+                  postBody="<p>Amazon EC2 virtual machines now support automatic recovery after host failure.</p>",
+                  postDateTime="2026-11-29T16:00:00Z")
+    other = dict(fields, headlineUrl="/unrelated", postDateTime="2026-11-27T11:20:00Z")
+    calls = []
+
+    def fetch(src, link):
+        calls.append(link)
+        data = {"data": {"items": [{"fields": other}, {"fields": fields}]}}
+        return f'<script type="application/json">{json.dumps(data)}</script>'.encode()
+
+    watch._recheck_aws(record, prior, [], fetch)
+    watch._recheck_aws(record, prior, [], fetch)
+    row, = record["candidates"]
+    assert calls == [url] and row["date"] == "2026-11-30"
+    assert not watch.exclusion(row, "2026-11-30", "2026-12-06")
+    assert watch.exclusion(row, "2026-11-23", "2026-11-29")
+    record["candidates"].clear()
+    fields["postDateTime"] = "2026-11-29T16:00:00"
+    watch._recheck_aws(record, prior, [], fetch)
+    assert not record["candidates"] and record["sources"][-1]["status"] == "undated"
 
 
 def test_partial_copies_of_one_changelog_keep_each_release_once():

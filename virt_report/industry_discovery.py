@@ -24,6 +24,8 @@ class Desk:
     def accepts(self, url: object) -> bool:
         try:
             p = urlsplit(industry.source_url(url))
+            if self.publisher == "AWS" and industry.aws_announcement(url):
+                return True
             return p.port in (443, None) and any(p.hostname == host and p.path.lower().startswith(paths)
                                                 for host, paths in ((self.host, self.paths), *self.alternates))
         except ValueError:
@@ -190,7 +192,9 @@ def originals(title: str, body: str, url: str, start: date, end: date) -> list[d
             continue
         day, basis, proof = dated[0]
         offset = block.find(proof)
-        excerpt = block[max(0, offset-850):offset+2000].strip()
+        # AWS search extracts often prepend a large consent form before "Posted on".
+        first = offset if basis == "发布日期" and industry.aws_announcement(url) else max(0, offset-850)
+        excerpt = block[first:offset+2000].strip()
         rows.append(dict(title=heading, date=day, date_basis=basis, date_proof=proof,
                          source_date=pub, excerpt=excerpt, evidence="原文节选"))
         if sections and heading.startswith(title + " · "):
@@ -332,6 +336,8 @@ def discover(tools: WebTools, start: date, end: date, *, desks=DESKS, verify_dat
                 if not isinstance(title, str) or not title.strip():
                     continue
                 log["official"] = log.get("official", 0) + 1
+                if canonical := industry.aws_announcement(hit["url"]):
+                    hit = dict(hit, url=canonical)
                 identity = industry.source_identity(hit["url"])
                 pages.setdefault(identity, []).append(hit)
                 ranks[identity] = min(rank, ranks.get(identity, rank))
