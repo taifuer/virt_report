@@ -56,11 +56,23 @@ async function main() {
       await page.goto('https://editorial.test/daily/preview.html');
       const mobile = size === 'mobile';
       const toggle = page.locator('[data-site-menu-toggle]');
-      if (mobile) await toggle.click();
+      const toolbar = () => page.locator('.brand-mark,.brand,.brand-sub,.mobile-search-icon,.site-menu-toggle')
+        .evaluateAll(nodes => nodes.map(node => {
+          const {x, y, width, height} = node.getBoundingClientRect();
+          return [x, y, width, height];
+        }));
+      const closed = mobile && await toolbar();
+      if (mobile) {
+        await toggle.click();
+        assert.deepEqual(await toolbar(), closed, 'opening the menu must not shift the toolbar');
+      }
       const industry = page.locator('[data-nav-menu="reports"] + [data-nav-menu="industry"]>summary');
       assert.ok(await industry.isVisible());
       assert.equal(await industry.textContent(), '业界动态');
-      if (mobile) await toggle.click();
+      if (mobile) {
+        await toggle.click();
+        assert.deepEqual(await toolbar(), closed, 'closing the menu must not shift the toolbar');
+      }
       const highlights = page.getByRole('region', {name: '重点', exact: true});
       assert.deepEqual(await highlights.locator('.highlight-project').allTextContents(), ['Libvirt', 'KVM', 'QEMU']);
       assert.deepEqual(await page.locator('[data-report-toc] a').evaluateAll(nodes => nodes.map(n => n.hash)),

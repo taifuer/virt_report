@@ -62,14 +62,26 @@ def cloud_platforms() -> list[dict]:
     number = 0
     for provider in providers:
         refs = provider["sources"]
+        used = set()
+        for facts in provider["cells"]:
+            for ref, claim in facts.items():
+                _text(claim, "产品技术说明")
+                used.add(ref)
+        if len(provider["cells"]) != 5 or not used or used != refs.keys():
+            raise ValueError(f'{provider["name"]} 技术说明与出处不匹配')
+        documents = set()
         for source in refs.values():
             number += 1
+            _text(source["title"], "出处标题")
             source.update(number=number, url=source_url(source["url"]))
-        if len(provider["cells"]) != 5 or any(key not in refs for cell in provider["cells"] for key in cell):
-            raise ValueError(provider["name"])
+            documents.add(source_identity(source["url"]))
+        if len(documents) != len(refs):
+            raise ValueError(f'{provider["name"]} 出处重复')
         for cell in provider["technologies"].values():
-            if not cell["scope"] or not cell["refs"] or not set(cell["refs"]) <= refs.keys():
-                raise ValueError(provider["name"])
+            _text(cell["scope"], "产品适用范围")
+            cited = cell["refs"]
+            if not cited or len(set(cited)) != len(cited) or not set(cited) <= used:
+                raise ValueError(f'{provider["name"]} 技术矩阵引用错误')
     return providers
 
 

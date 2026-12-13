@@ -34,7 +34,9 @@
 
 [固定来源](../virt_report/industry_watch.py)包括国内外云厂商产品公告、官方博客、RSS、计算服务发布记录、Intel TDX 与 AMD MxGPU 项目发布页、NVIDIA vGPU 订阅等。
 
-[定向检索](../virt_report/industry_discovery.py)按官方域名与路径查找阿里云、腾讯云、华为云、火山引擎、AWS、Azure 和 Google Cloud 的材料。启用后调用 DeepSeek Search，缺少正文时限量使用 Fetch。按条目核对事件日期和引文；网站索引更新时间只用于发现线索。来源失败、材料未入选和没有合格条目分别记录在[采编目录](USAGE.md#虚拟化业界周报)。
+海外直连渠道包括 AWS 公告与计算博客、Azure 技术社区与 [Azure Updates](https://www.microsoft.com/releasecommunications/api/v2/azure/rss)、[Compute Engine 发布记录](https://docs.cloud.google.com/compute/docs/release-notes)以及 [Oracle Cloud Compute 订阅](https://docs.oracle.com/en-us/iaas/releasenotes/services/compute/feed)。Google 主站不可用或未返回日期标题时，改读官方区域站。Azure Updates 以独立公告 ID、订阅摘要和发布日期为准，不从通用页面提取正文。
+
+[定向检索](../virt_report/industry_discovery.py)另查阿里云、腾讯云、华为云、火山引擎、AWS、Azure 和 Google Cloud 的官方域名和路径。每次采集最多调用 21 次 [DeepSeek Search](https://api-docs.deepseek.com/zh-cn/guides/search/)，每次最多 10 条结果。先按页面归并，再为缺少正文或日期依据的材料限量调用 Fetch（每家最多 2 次，合计最多 14 次，含日期复核与备用抓取）。同页独立发布按各自的日期和小节处理。搜索摘要和索引时间不作证据。
 
 ## 版本与规范
 

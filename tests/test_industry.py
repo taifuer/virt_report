@@ -564,3 +564,35 @@ def test_cloud_comparison_preserves_product_scope_and_per_claim_citations(config
                     assert ref.attrs["href"] == source_map[ref.text().strip("[]")]
                     assert ref.attrs["target"] == "_blank"
                     assert "noopener" in ref.attrs["rel"]
+
+
+def test_cloud_evidence_distinguishes_products_and_published_designs():
+    vendors = {v["name"]: v for v in industry.cloud_platforms()}
+    ali = vendors["阿里云"]
+    assert "ESPRESSO" in ali["technologies"]["SPDK"]["scope"]
+    assert "DOPPIO / RISTRETTO" in ali["technologies"]["SR-IOV"]["scope"]
+    assert "fast26-yang.pdf" in ali["sources"]["ALI4"]["url"]
+    assert "osdi24/presentation/shu" in ali["sources"]["ALI6"]["url"]
+    volc = vendors["火山引擎"]["technologies"]
+    assert volc["KVM"]["scope"] == "边缘 VM"
+    assert volc["SR-IOV"]["scope"] == "VCI 网络"
+    assert "vhost-user" not in vendors["腾讯云"]["technologies"]
+    assert "QEMU" not in vendors["Google Cloud"]["technologies"]
+    for vendor, layer, key, author in [
+        ("Google Cloud", 2, "GCP6", "dalton"),
+        ("Microsoft Azure", 3, "AZ7", "firestone"),
+    ]:
+        row = vendors[vendor]
+        assert "2018" in row["cells"][layer][key]
+        assert row["sources"][key]["url"].endswith("/nsdi18/presentation/" + author)
+
+
+def test_matrix_rejects_unscoped_or_unlinked_claims(tmp_path, monkeypatch):
+    row = industry.cloud_platforms()[0]
+    monkeypatch.setattr(industry, "OVERVIEW", tmp_path / "overview.json")
+    for change in (dict(scope="  "), dict(refs=["AZ1"]), dict(refs=["ALI2", "ALI2"])):
+        invalid = deepcopy(row)
+        invalid["technologies"]["KVM"].update(change)
+        (tmp_path / "cloud_platforms.json").write_text(json.dumps([invalid]))
+        with pytest.raises(ValueError):
+            industry.cloud_platforms()

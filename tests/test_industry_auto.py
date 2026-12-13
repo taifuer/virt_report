@@ -41,6 +41,37 @@ def point(key="a", **changes):
                                                    evidence=[dict(ref=key, quote=QUOTE)])]), **changes)
 
 
+def test_passage_ids_are_source_bound_and_resolve_to_original_text(cfg, monkeypatch):
+    from virt_report import industry_auto as auto
+    original = "VMs with local NVMe storage now support live migration in public preview (x86-64)."
+    a = candidate(excerpt=original + " This change applies to X9g/X9gd.")
+    b = candidate("b", excerpt=a["excerpt"])
+    materials(monkeypatch, [a, b])
+
+    def propose(config, material, sources, instructions):
+        card = watch._prompt(material, [sources["a"]])["candidates"][0]
+        passage = next(iter(card["passages"]))
+        assert card["passages"][passage] == original
+        assert "excerpt" not in card
+        good = point()
+        good["paragraphs"][0]["evidence"] = [dict(ref="a", passage=passage)]
+        wrong = point("b")
+        wrong["paragraphs"][0]["evidence"] = [dict(ref="b", passage=passage)]
+        with pytest.raises(ValueError, match="片段"):
+            auto._verified_point(wrong, sources)
+        spoof = deepcopy(good)
+        spoof["paragraphs"][0]["evidence"][0]["quote"] = "Generally available"
+        with pytest.raises(ValueError, match="片段"):
+            auto._verified_point(spoof, sources)
+        return dict(points=[wrong, good])
+
+    monkeypatch.setattr(watch, "write_proposal", propose)
+    assert auto.publish_week(cfg, WEEK)
+    checks = json.loads((watch.desk_path(cfg, WEEK) / "publication-checks.json").read_text())
+    assert checks[-1]["evidence"] == [dict(ref="a", quote=original)]
+    assert len(industry.get(cfg)["points"]) == 1
+
+
 def test_shared_official_release_log_end_to_end(cfg, monkeypatch):
     from virt_report import industry_auto as auto
     src = next(s for s in watch.SOURCES if s.kind == "api-history")
@@ -115,7 +146,7 @@ def test_auto_only_admits_proven_items_and_recovers_export_without_regeneration(
     bad_quote = point("b", title="虚构结论")
     bad_quote["paragraphs"][0]["evidence"][0]["quote"] = "This does not appear in the original."
     def propose(config, material, sources, instructions):
-        assert set(sources) == {"a", "b"} and "逐字" in instructions
+        assert set(sources) == {"a", "b"} and '"passage"' in instructions
         return dict(lead="虚构导语", points=[wrong_date, bad_quote, point("unknown"), good, deepcopy(good)])
     monkeypatch.setattr(watch, "write_proposal", propose)
     base = watch.desk_path(cfg, WEEK)

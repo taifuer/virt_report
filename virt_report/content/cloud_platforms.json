@@ -1,7 +1,7 @@
 [
   {
     "name": "阿里云",
-    "product": "ECS",
+    "product": "ECS · 本地盘与云盘",
     "sources": {
       "ALI1": {
         "title": "A Detailed Explanation about Alibaba Cloud CIPU",
@@ -16,12 +16,16 @@
         "url": "https://developer.aliyun.com/article/767355"
       },
       "ALI4": {
-        "title": "Here, There and Everywhere: The Past, the Present and the Future of Local Storage in Cloud",
+        "title": "FAST 2026 · Here, There and Everywhere: The Past, the Present and the Future of Local Storage in Cloud",
         "url": "https://www.usenix.org/system/files/fast26-yang.pdf"
       },
       "ALI5": {
         "title": "GPU 虚拟化型实例的特点及规格",
         "url": "https://help.aliyun.com/zh/egs/vgpu-accelerated-instance-families"
+      },
+      "ALI6": {
+        "title": "OSDI 2024 · Burstable Cloud Block Storage with Data Processing Units",
+        "url": "https://www.usenix.org/conference/osdi24/presentation/shu"
       }
     },
     "cells": [
@@ -29,15 +33,17 @@
         "ALI1": "飞天 Apsara"
       },
       {
-        "ALI2": "ecs.g5 使用 KVM，ecs.g7 采用神龙架构，早期 t1、s1 使用 Xen。"
+        "ALI2": "ecs.g5 使用 KVM，ecs.g7 采用神龙架构，早期 t1、s1 使用 Xen。",
+        "ALI3": "2020 年公开的神龙架构使用 Dragonfly Hypervisor。"
       },
       {
         "ALI1": "CIPU 提供 virtio-net、virtio-blk 与 NVMe 接口。",
-        "ALI4": "本地盘从 SPDK 的 vhost-user 后端演进到 SR-IOV NVMe VF。"
+        "ALI4": "本地盘方案中，ESPRESSO 采用 SPDK 与 vhost-user，通过 KVM 注入完成中断。DOPPIO 和 RISTRETTO 则以 SR-IOV 向虚拟机分配 NVMe VF。"
       },
       {
-        "ALI3": "神龙早期采用 MOC 卸载卡。",
-        "ALI4": "RISTRETTO 本地盘由 ASIC 处理队列，Arm SoC 执行存储逻辑。"
+        "ALI3": "早期神龙架构使用 MOC 卸载卡。",
+        "ALI4": "RISTRETTO 本地盘由 ASIC 处理队列，Arm SoC 执行存储逻辑。",
+        "ALI6": "在云块存储中，DPU 上的存储代理连接虚拟机与后端存储集群。"
       },
       {
         "ALI5": "sgn7i-vws 提供 A10 的 1/12、1/6 和 1/3 分片。"
@@ -45,9 +51,10 @@
     ],
     "technologies": {
       "KVM": {
-        "scope": "ecs.g5",
+        "scope": "ecs.g5 / ESPRESSO 本地盘",
         "refs": [
-          "ALI2"
+          "ALI2",
+          "ALI4"
         ]
       },
       "virtio": {
@@ -63,13 +70,13 @@
         ]
       },
       "SPDK": {
-        "scope": "本地盘",
+        "scope": "ESPRESSO 本地盘",
         "refs": [
           "ALI4"
         ]
       },
       "SR-IOV": {
-        "scope": "本地盘 NVMe VF",
+        "scope": "DOPPIO / RISTRETTO 本地盘",
         "refs": [
           "ALI4"
         ]
@@ -111,10 +118,10 @@
       },
       {
         "TC1": "CVM 采用 KVM。",
-        "TC2": "Windows 实例关机时，libvirt 通过 QMP 通知 QEMU 发送 ACPI 事件。"
+        "TC2": "Windows CVM 关机时，libvirt 通过 QMP 通知 QEMU 发送 ACPI 事件。"
       },
       {
-        "TC3": "CBS 3.0 通过 SPDK vhost 处理虚拟磁盘请求，后端支持 RDMA。"
+        "TC3": "CBS 3.0 采用 SPDK vhost 处理虚拟磁盘请求。极速型 SSD 云硬盘将存储网络从 TCP 切换到 RDMA。"
       },
       {
         "TC4": "水杉、银杉 DPU 承载 virtio 硬件后端。",
@@ -132,10 +139,9 @@
         ]
       },
       "QEMU": {
-        "scope": "CVM",
+        "scope": "Windows CVM 关机",
         "refs": [
-          "TC2",
-          "TC4"
+          "TC2"
         ]
       },
       "libvirt": {
@@ -160,7 +166,7 @@
   },
   {
     "name": "火山引擎",
-    "product": "ECS · 边缘云",
+    "product": "ECS · VCI · 边缘云",
     "sources": {
       "VOL1": {
         "title": "突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘",
@@ -177,6 +183,10 @@
       "VOL4": {
         "title": "NVIDIA 驱动安装指引",
         "url": "https://docs.volcengine.com/docs/gpu/nvidia-driver-installation-guide?lang=zh"
+      },
+      "VOL5": {
+        "title": "火山引擎 ECS · 制作 Linux 镜像：安装 Virtio 1.1 驱动",
+        "url": "https://docs.volcengine.com/docs/ecs/creating-linux-images?lang=zh"
       }
     },
     "cells": [
@@ -188,7 +198,8 @@
         "VOL2": "边缘虚拟机采用 QEMU 和 KVM。"
       },
       {
-        "VOL1": "BVS 通过 DPDK vhost-user 或 vDPA 服务虚拟网卡，VCI、HPC 等场景支持 SR-IOV。"
+        "VOL1": "BVS 为 ECS 提供 DPDK vhost-user 或 vDPA 网络路径，为弹性容器实例（VCI）提供 SR-IOV 卸载。",
+        "VOL5": "自研 DPU 架构的 ECS 实例要求 Linux 镜像支持 Virtio 1.1。"
       },
       {
         "VOL1": "BVS Offload 将网络转发卸载至自研 DPU。"
@@ -212,9 +223,9 @@
         ]
       },
       "virtio": {
-        "scope": "ECS 网络路径",
+        "scope": "DPU 架构 ECS（Virtio 1.1）",
         "refs": [
-          "VOL1"
+          "VOL5"
         ]
       },
       "vhost-user": {
@@ -230,7 +241,7 @@
         ]
       },
       "SR-IOV": {
-        "scope": "VCI / HPC",
+        "scope": "VCI 网络",
         "refs": [
           "VOL1"
         ]
@@ -266,7 +277,7 @@
     },
     "cells": [
       {
-        "HW1": "级联层采用 OpenStack。"
+        "HW1": "公有云的级联层使用 OpenStack。"
       },
       {
         "HW3": "ECS 按规格区分 Xen、KVM 和擎天。",
@@ -284,7 +295,7 @@
     ],
     "technologies": {
       "KVM": {
-        "scope": "KVM 实例",
+        "scope": "ECS 指定规格（如 G6v）",
         "refs": [
           "HW3",
           "HW4"
@@ -309,8 +320,8 @@
     "product": "BCC · ERI",
     "sources": {
       "BD1": {
-        "title": "Detecting Image Using Image Detection Tool",
-        "url": "https://intl.cloud.baidu.com/en/doc/BCC/s/Ojwvyngak-intl-en"
+        "title": "使用镜像检测工具检测镜像 · 云服务器 BCC",
+        "url": "https://cloud.baidu.com/doc/BCC/s/Ojwvyngak"
       },
       "BD2": {
         "title": "打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践",
@@ -324,27 +335,27 @@
     "cells": [
       {},
       {
-        "BD1": "BCC 采用 KVM，镜像需包含 virtio 驱动。"
+        "BD1": "BCC 支持 KVM，导入的镜像需要安装 virtio 驱动。"
       },
       {
         "BD2": "第五代本地盘通过 SR-IOV 划分；ERI 弹性 RDMA 网卡由 DPU 的 VF 提供。"
       },
       {
-        "BD2": "太行 DPU 卸载部分云主机管理与 I/O 处理。"
+        "BD2": "第六代 BCC 将部分管理和 I/O 处理卸载到太行 DPU，按实例控制服务质量（QoS）。"
       },
       {
-        "BD3": "vGN3-Q 提供 T4 vGPU，支持 1/8、1/4 和 1/2 分片。"
+        "BD3": "vGN3-Q 提供 T4 的 1/8、1/4 和 1/2 分片，文档标注为白名单开放。"
       }
     ],
     "technologies": {
       "KVM": {
-        "scope": "BCC",
+        "scope": "BCC 镜像导入",
         "refs": [
           "BD1"
         ]
       },
       "virtio": {
-        "scope": "BCC 驱动",
+        "scope": "BCC 导入镜像驱动",
         "refs": [
           "BD1"
         ]
@@ -380,24 +391,29 @@
       "GCP5": {
         "title": "About GPU instances",
         "url": "https://docs.cloud.google.com/compute/docs/gpus/about-gpus"
+      },
+      "GCP6": {
+        "title": "NSDI 2018 · Andromeda: Performance, Isolation, and Velocity at Scale in Cloud Network Virtualization",
+        "url": "https://www.usenix.org/conference/nsdi18/presentation/dalton"
       }
     },
     "cells": [
       {
-        "GCP1": "Borg 编排承载虚机的基础设施服务。"
+        "GCP1": "Borg 编排运行在基础设施上的服务，包括承载 Compute Engine 虚拟机的服务。"
       },
       {
         "GCP2": "Compute Engine 采用 KVM。",
         "GCP3": "2017 年披露了自研用户态 VMM。"
       },
       {
-        "GCP2": "网络接口包括 VirtIO 和 gVNIC，磁盘使用 SCSI 或 NVMe，具体组合随实例系列变化。"
+        "GCP2": "第一、二代虚拟机系列默认使用 VirtIO 网卡，C3、C4 等系列要求使用 gVNIC。磁盘接口因机型而异，有 SCSI 和 NVMe 两种。",
+        "GCP6": "2018 年公开的 Andromeda 按功能和性能要求选择网络流处理路径，将计算密集型操作交给协处理线程。"
       },
       {
         "GCP4": "Titanium 由主机侧 IPU 与主机外卸载服务协同处理网络和存储。"
       },
       {
-        "GCP5": "G4 提供 GPU 分片，G2 工作站使用整卡。"
+        "GCP5": "启用 NVIDIA RTX vWS 后，G4 可选分片 GPU 规格，G2 使用整卡。"
       }
     ],
     "technologies": {
@@ -408,7 +424,7 @@
         ]
       },
       "virtio": {
-        "scope": "第一/二代网络",
+        "scope": "第一、二代虚拟机默认网卡",
         "refs": [
           "GCP2"
         ]
@@ -442,6 +458,10 @@
       "AZ6": {
         "title": "Scale your AI transformation with a powerful, secure, and adaptive cloud infrastructure",
         "url": "https://azure.microsoft.com/en-us/blog/scale-your-ai-transformation-with-a-powerful-secure-and-adaptive-cloud-infrastructure/"
+      },
+      "AZ7": {
+        "title": "NSDI 2018 · Azure Accelerated Networking: SmartNICs in the Public Cloud",
+        "url": "https://www.usenix.org/conference/nsdi18/presentation/firestone"
       }
     },
     "cells": [
@@ -455,6 +475,7 @@
         "AZ2": "合成网卡通过 VMBus 和 NetVSC 通信，加速网络另提供 SR-IOV VF。"
       },
       {
+        "AZ7": "2018 年公开的 Azure 加速网络方案将主机网络处理卸载到 FPGA 智能网卡。",
         "AZ3": "Azure Boost 卸载网络与存储，向虚机提供 MANA 网卡和 NVMe 接口。",
         "AZ6": "微软于 2024 年发布 Boost DPU。"
       },
@@ -565,7 +586,7 @@
         "OCI1": "OCI 虚拟机采用 KVM。"
       },
       {
-        "OCI4": "半虚拟化模式使用 virtio 驱动。",
+        "OCI4": "迁入 OCI 的 Linux 虚拟机在半虚拟化模式下需要 virtio 驱动。",
         "OCI2": "SR-IOV 网络使用 VFIO；AcceleratedPV 由 SmartNIC 卸载，受实例规格与镜像限制。"
       },
       {
@@ -583,7 +604,7 @@
         ]
       },
       "virtio": {
-        "scope": "PV 驱动",
+        "scope": "Linux 迁入（半虚拟化）",
         "refs": [
           "OCI4"
         ]
@@ -604,7 +625,7 @@
   },
   {
     "name": "IBM Cloud",
-    "product": "VPC x86 · Gen 3 GPU",
+    "product": "VPC 块存储 · Gen 3 GPU",
     "sources": {
       "IBM1": {
         "title": "Data encryption for IBM Cloud VPC: Secure storage solutions",
@@ -618,7 +639,7 @@
     "cells": [
       {},
       {
-        "IBM1": "VPC x86 虚拟机使用 KVM 和 QEMU。"
+        "IBM1": "从 IBM 提供的标准镜像创建 VPC 块存储卷时，运行在 KVM 上的 QEMU 生成数据加密密钥。"
       },
       {
         "IBM2": "Gen 3 GPU 实例使用 virtio 网卡和块设备。H100、H200 集群通过 SR-IOV 分配 ConnectX-7 VF。"
@@ -628,13 +649,13 @@
     ],
     "technologies": {
       "KVM": {
-        "scope": "VPC",
+        "scope": "VPC 标准镜像建卷",
         "refs": [
           "IBM1"
         ]
       },
       "QEMU": {
-        "scope": "VPC",
+        "scope": "VPC 标准镜像建卷",
         "refs": [
           "IBM1"
         ]

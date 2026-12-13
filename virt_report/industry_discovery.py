@@ -50,7 +50,12 @@ DESKS = (
 FETCH_LIMIT = 14  # Up to two missing originals per desk.
 GCE_NOTES = "https://docs.cloud.google.com/compute/docs/release-notes"
 GCE_REGIONAL_NOTES = "https://docs.cloud.google.cn/compute/docs/release-notes?hl=en"
-RESULTS_PER_QUERY = 5
+RESULTS_PER_QUERY = 10
+ENGLISH_QUERIES = {
+    "AWS": ("Amazon EC2 Nitro", "EC2 EBS network acceleration", "Amazon EC2 instances"),
+    "Azure": ("Azure Virtual Machines", "Azure compute confidential VM", "Azure Boost networking"),
+    "Google Cloud": ("Compute Engine VM", "Compute Engine release notes", "Google Cloud VM GPU"),
+}
 STAMP = re.compile(r"(?<!\d)(20\d{2})\s*[-./年]\s*(\d{1,2})\s*[-./月]\s*(\d{1,2})(?!\d)\s*日?")
 ACTION = re.compile(r"生效|正式商[用业]|商业化|首发|正式发布|发布了|上线|推出|新增|开放.{0,8}预览|开始.{0,12}(?:部署|提供|支持)|起.{0,12}(?:启用|执行)")
 UPDATED = re.compile(r"最近更新|更新时间|更新日期|最后修改|最后编辑|上次更新|last updated", re.I)
@@ -108,9 +113,11 @@ def queries(desk: Desk, start: date, end: date) -> tuple[str, ...]:
     if desk.language == "en":
         dates = f"after:{start - timedelta(days=1)} before:{end + timedelta(days=1)}"
         secondary = desk.alternates[0][0] if desk.alternates else desk.host
-        return (f"{desk.topic} site:{desk.host} lang:en {dates}",
-                f"VM live migration memory confidential computing site:{secondary} lang:en {dates}",
-                f"GPU network storage offload virtualization site:{desk.host} lang:en {dates}")
+        primary, technical, rollout = ENGLISH_QUERIES[desk.publisher]
+        month = f"{MONTHS[end.month - 1]} {end.year}"
+        return (f"{primary} site:{desk.host} lang:en {dates}",
+                f"{technical} site:{secondary} lang:en {dates}",
+                f"{rollout} {month} site:{desk.host} lang:en")
     scope = " OR ".join(f"site:{host}" for host in (desk.host, *(h for h, _ in desk.alternates))) + " lang:zh"
     months = " ".join(dict.fromkeys(f"{d.year}年{d.month}月" for d in (start, end)))
     window = f"{scope} after:{start - timedelta(days=1)} before:{end + timedelta(days=1)}"
@@ -191,11 +198,13 @@ def originals(title: str, body: str, url: str, start: date, end: date) -> list[d
     return rows
 
 
+COMPUTE_HEADER = re.compile(rf"^[ \t]*(?:#{{1,4}}\s*)?({MONTH}\s+\d{{1,2}},\s+20\d{{2}})[ \t]*$", re.I | re.M)
+
+
 def compute_notes(body: str, start: date, end: date) -> list[dict]:
     """Split the official Compute Engine log at its date headings; keep each day's permalink."""
-    header = re.compile(rf"^[ \t]*(?:#{{1,4}}\s*)?({MONTH}\s+\d{{1,2}},\s+20\d{{2}})[ \t]*$", re.I | re.M)
     body = _clean(body[:350000])
-    headings = list(header.finditer(body))
+    headings = list(COMPUTE_HEADER.finditer(body))
     rows = []
     for i, h in enumerate(headings):
         label = h[1]
@@ -216,6 +225,41 @@ def _candidate_id(url: str, row: dict) -> str:
     return "s-" + hashlib.sha256(f"{url}\n{row['title']}\n{row['date']}".encode()).hexdigest()[:14]
 
 
+def _search_rows(desk: Desk, hit: dict, body: str, start: date, end: date) -> list[dict]:
+    if desk.publisher == "Google Cloud" and urlsplit(hit["url"]).path.rstrip("/") == "/compute/docs/release-notes":
+        return compute_notes(body, start, end)
+    return originals(hit["title"], body, hit["url"], start, end)
+
+
+def _needs_original(body: str) -> bool:
+    """A long search extract may still omit the article's dateline."""
+    if len(body.strip()) < 60:
+        return True
+    body = _clean(body[:30000])
+    return not _dated_lines(body) and not UPDATED.search(body)
+
+
+def _page_events(desk: Desk, copies: list[dict], start: date, end: date, fetch_page) -> list[dict]:
+    """Keep independently dated sections from different extracts; never splice their contents."""
+    sections = {}
+    for hit in copies:
+        body = hit.get("content")
+        if not isinstance(body, str):
+            continue
+        for row in _search_rows(desk, hit, body, start, end):
+            key = row.get("url") or row.get("event_locator") or "article"
+            if key not in sections or len(row["excerpt"]) > len(sections[key]["excerpt"]):
+                sections[key] = row
+    if sections:
+        return list(sections.values())
+    if all(_needs_original(h["content"] if isinstance(h.get("content"), str) else "") for h in copies):
+        hit = copies[0]
+        original = fetch_page(hit["url"])
+        if original:
+            return _search_rows(desk, hit, original, start, end)
+    return []
+
+
 def discover(tools: WebTools, start: date, end: date, *, desks=DESKS, verify_dates=(), need_gce=False) -> tuple[list, list]:
     """Bound costs and isolate provider failures. Summaries and index dates are never evidence."""
     statuses, candidates = [], []
@@ -228,19 +272,29 @@ def discover(tools: WebTools, start: date, end: date, *, desks=DESKS, verify_dat
         if not tools.key or disabled:
             stat.update(status="failed", error=disabled or "未配置 DEEPSEEK_API_KEY")
             continue
-        seen = set()
+        pages, ranks = {}, {}
+        fetched = {}
+
         def fetch_page(url, log):
-            nonlocal remaining
+            nonlocal remaining, disabled
+            identity = industry.source_identity(url)
+            if identity in fetched:
+                return fetched[identity]
+            if disabled:
+                return ""
             if not remaining or stat["fetch_calls"] >= 2:
                 log["fetch_budget_exhausted"] = True
                 return ""
             remaining -= 1
             stat["fetch_calls"] += 1
+            fetched[identity] = ""
             try:
-                return tools.fetch(url)
+                fetched[identity] = tools.fetch(url)
             except (ValueError, requests.RequestException) as exc:
                 log.setdefault("fetch_errors", []).append(dict(url=url, error=str(exc)[:200]))
-                return ""
+                if isinstance(exc, ToolError) and exc.status in {401, 402, 429}:
+                    disabled = str(exc)
+            return fetched[identity]
 
         if desk.publisher == "Google Cloud" and need_gce:
             for row in compute_notes(fetch_page(GCE_NOTES, stat), start, end):
@@ -258,6 +312,8 @@ def discover(tools: WebTools, start: date, end: date, *, desks=DESKS, verify_dat
                     if len(dates) == 1:
                         stat.setdefault("article_dates", {})[url] = dates.pop()
         for query in queries(desk, start, end):
+            if disabled:
+                break
             log = dict(query=query)
             stat["queries"].append(log)
             try:
@@ -269,28 +325,36 @@ def discover(tools: WebTools, start: date, end: date, *, desks=DESKS, verify_dat
                     disabled = log["error"]
                     break
                 continue
-            for hit in hits:
+            for rank, hit in enumerate(hits):
                 if not isinstance(hit, dict) or not desk.accepts(hit.get("url")):
                     continue
-                url, title = hit["url"], hit.get("title")
-                if url in seen or not isinstance(title, str) or not title.strip():
+                title = hit.get("title")
+                if not isinstance(title, str) or not title.strip():
                     continue
-                content = hit.get("content")
-                if not isinstance(content, str) or len(content.strip()) < 60:
-                    content = fetch_page(url, log)
-                    if not content:
-                        continue
-                seen.add(url)
-                rows = (compute_notes(content, start, end) if desk.publisher == "Google Cloud"
-                        and urlsplit(url).path.rstrip("/") == "/compute/docs/release-notes"
-                        else originals(title, content, url, start, end))
-                for row in rows:
-                    permalink = row.get("url", url)
-                    candidates.append(dict(row, publisher=desk.publisher, url=permalink, related="",
-                                           id=_candidate_id(permalink, row), via="DeepSeek"))
-                    stat["matched"] += 1
-        if all("error" in query for query in stat["queries"]):
-            stat.update(status="failed", error=stat["queries"][0]["error"])
-        elif stat.get("fetch_errors") or any(q.get("error") or q.get("fetch_errors") for q in stat["queries"]):
+                log["official"] = log.get("official", 0) + 1
+                identity = industry.source_identity(hit["url"])
+                pages.setdefault(identity, []).append(hit)
+                ranks[identity] = min(rank, ranks.get(identity, rank))
+        stat["official_pages"] = len(pages)
+        # Group first: a later search can supply the dateline missing from an
+        # earlier result. Do not spend the two Fetch slots on repeated URLs.
+        for identity in sorted(pages, key=ranks.get):
+            copies = pages[identity]
+            before = stat["fetch_calls"]
+            rows = _page_events(desk, copies, start, end, lambda url: fetch_page(url, stat))
+            if rows and stat["fetch_calls"] > before:
+                stat["fetch_recovered"] = stat.get("fetch_recovered", 0) + 1
+            if not rows:
+                stat["unverified_pages"] = stat.get("unverified_pages", 0) + 1
+            for row in rows:
+                permalink = row.get("url", copies[0]["url"])
+                if row.get("url") and any(c["url"] == permalink for c in candidates):
+                    continue  # Also collected through the direct Compute Engine fallback.
+                candidates.append(dict(row, publisher=desk.publisher, url=permalink, related="",
+                                       id=_candidate_id(permalink, row), via="DeepSeek"))
+                stat["matched"] += 1
+        if not stat["queries"] or all("error" in query for query in stat["queries"]):
+            stat.update(status="failed", error=disabled or stat["queries"][0]["error"])
+        elif stat.get("fetch_errors") or stat.get("fetch_budget_exhausted") or any(q.get("error") for q in stat["queries"]):
             stat["status"] = "partial"
     return statuses, candidates

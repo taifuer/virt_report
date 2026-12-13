@@ -91,7 +91,7 @@ cp -n .env.example .env
 .venv/bin/virt-report industry-auto-publish 2026-W49 --stage-revision
 ```
 
-采编记录在 `data/industry/drafts/<周>/`。排查缺稿时依次查看 `source-coverage.json`（来源与候选）、`input-budget.json`（送入模型的材料）、`selection.json`（选取原因）和 `publication-checks.json`（引文核验）。
+采编记录在 `data/industry/drafts/<周>/`。排查缺稿时先看 `source-coverage.json`：各渠道是否正常、命中多少官方页面、补抓找回多少页面、多少事件通过日期核验。再看 `input-budget.json`（送入模型的材料）、`selection.json`（选取原因）和 `publication-checks.json`（按来源和片段编号还原的引文）。片段核验检查引文能否定位到原文，不判断中文转述是否准确。
 
 人工编辑可参考[完整样例](../virt_report/content/industry/2026-W47.json)。校对 `brief.json` 或 `proposal.json` 后显式发布。将下面的 `YYYY-Www` 替换成尚未发布的期号；示例中的 2026-W49 已随包收录。
 

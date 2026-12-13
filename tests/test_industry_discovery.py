@@ -111,6 +111,66 @@ def test_failure_budget_and_free_mode(monkeypatch):
     assert not rows and statuses[0]["fetch_calls"] == 1 and statuses[0]["status"] == "partial"
 
 
+def test_dated_original_recovery_uses_all_queries_without_trusting_search_metadata():
+    aws = next(d for d in web.DESKS if d.publisher == "AWS")
+    root = "https://aws.amazon.com/about-aws/whats-new/2026/11/"
+    text = "An EC2 hypervisor now supports migration of a VM with attached local NVMe storage."
+    published = "Posted on: November 25, 2026\n" + text
+    log = []
+
+    class Tools:
+        key = "offline"
+        calls = 0
+
+        def search(self, query):
+            self.calls += 1
+            if self.calls == 1:
+                return [dict(url=root + slug, title="EC2 migration", content=body,
+                             summary=published, snippet=published, date="2026-11-25")
+                        for slug, body in (("complete", ""), ("recover", text),
+                                           ("outside", "November 10, 2026\n" + text),
+                                           ("unverified", text))]
+            return [dict(url=root + "complete?utm_source=test", title="EC2 migration", content=published),
+                    dict(url="https://aws.amazon.com.example.org/", title="EC2", content=published)]
+
+        def fetch(self, url):
+            log.append(url)
+            return published if url.endswith("recover") else text
+
+    checks, found = web.discover(Tools(), START, END, desks=[aws])
+    assert log == [root + "recover", root + "unverified"]
+    assert {industry.source_identity(c["url"]) for c in found} == {root + "complete", root + "recover"}
+    assert all(watch.verified_day(c) == "2026-11-25" for c in found)
+    metrics = auto.desk_counts({"sources": checks}, {}, {}, {})["AWS"]["search"]
+    assert metrics == dict(hits=8, official_hits=6, official_pages=4, unverified_pages=2,
+                           fetch_calls=2, fetch_recovered=1, dated_events=2, off_topic=0)
+
+
+def test_partial_copies_of_one_changelog_keep_each_release_once():
+    desk = next(d for d in web.DESKS if d.publisher == "腾讯云")
+    url = "https://cloud.tencent.com/document/api/213/history"
+
+    class Client:
+        key = "offline"
+        releases = iter([41, 42, 41])
+
+        def search(self, query):
+            n = next(self.releases)
+            body = (f"## 第 {n} 次发布\n发布时间：2026-11-26 01:02:30\n"
+                    f"镜像预热任务 {n} 支持按实例指定预热目标及有效期，"
+                    "优化批量启动场景，支持指定实例类型和并发限制。")
+            return [dict(url=url, title="接口变更", content=body)]
+
+        def fetch(self, url):
+            pytest.fail("already have the two dated extracts")
+
+    checks, rows = web.discover(Client(), START, END, desks=[desk])
+    assert checks[0]["official_pages"] == 1
+    assert checks[0]["matched"] == len(rows) == 2
+    assert len({watch.publication_identity(row) for row in rows}) == 2
+    assert "任务 42" not in rows[0]["excerpt"] and "任务 41" not in rows[1]["excerpt"]
+
+
 def test_tencent_changelog_isolates_each_release_from_the_document_update():
     src = next(s for s in watch.SOURCES if s.kind == "api-history")
     doc = """<div id="docArticleContent"><div>最近更新时间：2026-11-30</div>
@@ -212,13 +272,16 @@ def test_azure_official_post_time_overrides_rss_republication_and_checks_message
     assert watch._azure_post_date(source, article.replace("1234", "4321"), fetch) is None
 
 
-def test_google_official_mirror_recovers_primary_failure_without_search():
+@pytest.mark.parametrize("blocked", [None, b"<html><p>Sign in</p></html>"])
+def test_google_official_mirror_recovers_primary_failure_without_search(blocked):
     source = next(s for s in watch.SOURCES if s.kind == "dated-notes")
     calls = []
     def fetch(src, url):
         calls.append(url)
         assert src.allows(url)
         if url == source.url:
+            if blocked:
+                return blocked
             raise OSError("timeout")
         return (b"<article><h2>December 02, 2026</h2><p>Preview of Compute Engine VM failover using a controller "
                 b"to reattach regional disks in a secondary zone.</p><h2>November 25, 2026</h2><p>Other</p></article>")
@@ -228,6 +291,49 @@ def test_google_official_mirror_recovers_primary_failure_without_search():
     assert row["url"] == web.GCE_NOTES + "#December_02_2026"
     assert watch.verified_day(row) == "2026-12-02" and "Other" not in row["excerpt"]
     assert research["sources"][0]["mirror_url"] == web.GCE_REGIONAL_NOTES
+
+
+def test_azure_product_rss_uses_dated_summary_not_updates_shell_or_blog_api():
+    source = next(s for s in watch.SOURCES if s.url == watch.AZURE_UPDATES)
+    article = "https://azure.microsoft.com/updates?id=582171"
+    calls = []
+
+    def fetch(src, url):
+        calls.append(url)
+        links = [article, article.replace("582171", "582172"),
+                 "https://azure.microsoft.com/updates", article + "&id=1", "https://www.microsoft.com/"]
+        items = "".join(f"<item><link>{link.replace('&', '&amp;')}</link>"
+                        "<title>Azure Site Recovery for virtual machines</title>"
+                        "<description>Virtual machines now support zonal disaster recovery for Ultra disks.</description>"
+                        "<pubDate>Tue, 24 Nov 2026 17:48:22 Z</pubDate></item>" for link in links)
+        return f'<rss version="2.0"><channel>{items}</channel></rss>'.encode()
+
+    result = watch.research("2026-W48", [], sources=[source], fetch=fetch, web=web.WebTools(None))
+    assert calls == [source.url]
+    assert len(result["candidates"]) == 2
+    for row in result["candidates"]:
+        assert row["evidence"] == "订阅摘要"
+        assert not watch.exclusion(row, result["start"], result["end"])
+    assert source.allows(article)
+
+
+def test_oci_compute_uses_release_permalink_and_rejects_stale_window():
+    source = next(s for s in watch.SOURCES if s.publisher == "Oracle Cloud")
+    link = "https://docs.oracle.com/iaas/releasenotes/compute/migration.htm"
+    payload = (f'<rss version="2.0"><channel><item><title>VM migration</title><link>{link}</link>'
+               '<pubDate>Thu, 26 Nov 2026 12:00:00 +0000</pubDate>'
+               '<description>Dedicated VM hosts now support live migration and recovery.</description>'
+               '</item></channel></rss>').encode()
+
+    def fetch(src, url):
+        if url == link:
+            raise OSError("no article")
+        return payload
+
+    row, = watch.research("2026-W48", [], sources=[source], fetch=fetch)["candidates"]
+    assert row["url"] == link and not watch.exclusion(row, START.isoformat(), END.isoformat())
+    stale = watch.research("2026-W49", [], sources=[source], fetch=fetch)
+    assert not stale["candidates"] and stale["sources"][0]["status"] == "stale"
 
 
 def test_context_overflow_preserves_date_proof_and_limits_total_input():

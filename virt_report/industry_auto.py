@@ -11,7 +11,7 @@ from virt_report.config import Config
 from virt_report.locking import process_lock
 
 log = logging.getLogger(__name__)
-DESK_POLICY_VERSION = 5
+DESK_POLICY_VERSION = 6
 EVIDENCE = """
 这是自动出版的中文资讯。优先交代 CPU、内存、磁盘、网络、GPU 直通和中断路径上的实际变化，
 或启动、迁移、热升级、超分和故障恢复的部署进展。产品明示的能力、开放范围和阶段分别写清；
@@ -23,8 +23,9 @@ EVIDENCE = """
 date 使用官方原文明确写出的事件日（date_proof），否则使用原文发布日期（source_date）。
 提前公告、本周开始实施的变更写明生效日。保留预览、正式发布的区别，省略无法确认的细节。
 引用性能数字时注明测试方、比较基线、负载与公开配置。未公布基线时改写为已核实的能力或部署变化。
-每段 paragraphs 除 text 外必须提供 evidence 数组，格式为 [{"ref":"资料 id","quote":"原文连续片段"}]。
-从对应 excerpt 逐字摘取能支持该段具体变化、阶段或数字的原文，不翻译引文，不用省略号拼接。
+每段 paragraphs 除 text 外必须提供 evidence 数组，格式为 [{"ref":"资料 id","passage":"该资料 passages 中的键"}]。
+选择直接支持本段变化、范围、阶段与数字的最少原文片段。多处依据分列多项，不复制或改写英文引文。
+每条至少一段引用与事件日期一致的标题来源。不能用标题、网页更新时间、搜索摘要或背景介绍证明新发布。
 官方订阅摘要也是一手资料；摘要能核实一项技术或部署变化时，写一段简讯并引用它。无需凑满两段或补写未披露的机制。
 每条标题 refs 都要有正文引文支撑。引文仅用于内部校验，不写入中文正文。无合适要点时返回空 points。
 检查每一家来源。另用 omitted 数组简记未选资料及理由，格式为 [{"ref":"资料 id","reason":"例行地域扩展"}]；
@@ -45,9 +46,21 @@ def desk_counts(material: dict, usable: dict, rejected: dict, audit: dict) -> di
         return result.setdefault(name, dict(routes={}, candidates=0, eligible=0, considered=0, cited=0))
     for source in material.get("sources", []):
         if source.get("publisher"):
-            routes = desk(source["publisher"])["routes"]
+            counts = desk(source["publisher"])
+            routes = counts["routes"]
             key = source["status"]
             routes[key] = routes.get(key, 0) + 1
+            if source.get("via") == "DeepSeek Search":
+                counts["search"] = dict(
+                    hits=sum(q.get("results", 0) for q in source["queries"]),
+                    official_hits=sum(q.get("official", 0) for q in source["queries"]),
+                    official_pages=source.get("official_pages", 0),
+                    unverified_pages=source.get("unverified_pages", 0),
+                    fetch_calls=source["fetch_calls"],
+                    fetch_recovered=source.get("fetch_recovered", 0),
+                    dated_events=source["matched"],
+                    off_topic=len(source.get("off_topic", [])),
+                )
     for key, entry in audit.items():
         counts = desk(entry["publisher"])
         counts["candidates"] += 1
@@ -109,10 +122,17 @@ def _verified_point(point: dict, usable: dict) -> tuple[dict, dict, list]:
         for entry in quotes:
             key = entry.get("ref") if isinstance(entry, dict) else None
             quote = entry.get("quote") if isinstance(entry, dict) else None
-            if not isinstance(key, str) or key not in usable or not isinstance(quote, str):
+            if not isinstance(key, str) or key not in usable:
                 raise ValueError("引文来源无效")
-            quoted = " ".join(quote.split())
             source = usable[key]
+            if "passage" in entry:
+                handle = entry["passage"]
+                if not isinstance(handle, str) or "quote" in entry:
+                    raise ValueError("引文片段格式无效")
+                quote = watch.passages(source).get(handle)
+            if not isinstance(quote, str):
+                raise ValueError("引文未匹配资料片段")
+            quoted = " ".join(quote.split())
             if len(quoted) < 12 or quoted not in " ".join(source["excerpt"].split()):
                 raise ValueError("引文未匹配采集的原文")
             evidence.append(dict(ref=key, quote=quoted))
