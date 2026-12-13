@@ -63,10 +63,10 @@
   <h2 id="cloud-title">主流云厂商虚拟化技术</h2>
     <div class="cloud-grid architecture">
       <table role="table" aria-labelledby="cloud-title">
-        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">厂商与产品</th><th scope="col" role="columnheader">云平台与调度        </th><th scope="col" role="columnheader">虚拟化层        </th><th scope="col" role="columnheader">网络与存储        </th><th scope="col" role="columnheader">硬件卸载        </th><th scope="col" role="columnheader">GPU 虚拟化        </th></tr></thead>
+        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">厂商与云服务器</th><th scope="col" role="columnheader">云平台与调度        </th><th scope="col" role="columnheader">虚拟化层        </th><th scope="col" role="columnheader">网络与存储        </th><th scope="col" role="columnheader">硬件卸载        </th><th scope="col" role="columnheader">GPU 虚拟化        </th></tr></thead>
         <tbody role="rowgroup">
           <tr role="row">
-            <th scope="row" role="rowheader">阿里云<small>ECS · 本地盘与云盘</small></th>
+            <th scope="row" role="rowheader">阿里云<small>ECS</small></th>
             <td role="cell" data-label="云平台与调度"><span class="cloud-fact">飞天 Apsara&#8288;<a class="cloud-ref" href="https://www.alibabacloud.com/blog/a-detailed-explanation-about-alibaba-cloud-cipu_599183" target="_blank" rel="noopener noreferrer" title="A Detailed Explanation about Alibaba Cloud CIPU" aria-label="来源 1：A Detailed Explanation about Alibaba Cloud CIPU">[1]</a></span></td>
             <td role="cell" data-label="虚拟化层"><span class="cloud-fact">ecs.g5 使用 KVM，ecs.g7 采用神龙架构，早期 t1、s1 使用 Xen。&#8288;<a class="cloud-ref" href="https://www.alibabacloud.com/help/en/ecs/how-do-i-resolve-downtime-issues-with-migrated-instances" target="_blank" rel="noopener noreferrer" title="How do I resolve downtime issues with migrated instances?" aria-label="来源 2：How do I resolve downtime issues with migrated instances?">[2]</a></span><span class="cloud-fact">2020 年公开的神龙架构使用 Dragonfly Hypervisor。&#8288;<a class="cloud-ref" href="https://developer.aliyun.com/article/767355" target="_blank" rel="noopener noreferrer" title="阿里云神龙架构的软硬融合与三代技术演进" aria-label="来源 3：阿里云神龙架构的软硬融合与三代技术演进">[3]</a></span></td>
             <td role="cell" data-label="网络与存储"><span class="cloud-fact">CIPU 提供 virtio-net、virtio-blk 与 NVMe 接口。&#8288;<a class="cloud-ref" href="https://www.alibabacloud.com/blog/a-detailed-explanation-about-alibaba-cloud-cipu_599183" target="_blank" rel="noopener noreferrer" title="A Detailed Explanation about Alibaba Cloud CIPU" aria-label="来源 1：A Detailed Explanation about Alibaba Cloud CIPU">[1]</a></span><span class="cloud-fact">本地盘方案中，ESPRESSO 采用 SPDK 与 vhost-user，通过 KVM 注入完成中断。DOPPIO 和 RISTRETTO 则以 SR-IOV 向虚拟机分配 NVMe VF。&#8288;<a class="cloud-ref" href="https://www.usenix.org/system/files/fast26-yang.pdf" target="_blank" rel="noopener noreferrer" title="FAST 2026 · Here, There and Everywhere: The Past, the Present and the Future of Local Storage in Cloud" aria-label="来源 4：FAST 2026 · Here, There and Everywhere: The Past, the Present and the Future of Local Storage in Cloud">[4]</a></span></td>
@@ -74,7 +74,7 @@
             <td role="cell" data-label="GPU 虚拟化"><span class="cloud-fact">sgn7i-vws 提供 A10 的 1/12、1/6 和 1/3 分片。&#8288;<a class="cloud-ref" href="https://help.aliyun.com/zh/egs/vgpu-accelerated-instance-families" target="_blank" rel="noopener noreferrer" title="GPU 虚拟化型实例的特点及规格" aria-label="来源 5：GPU 虚拟化型实例的特点及规格">[5]</a></span></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">腾讯云<small>CVM · CBS</small></th>
+            <th scope="row" role="rowheader">腾讯云<small>CVM</small></th>
             <td role="cell" data-label="云平台与调度"><span class="cloud-fact">Vstation&#8288;<a class="cloud-ref" href="https://cloud.tencent.com/edu/learning/course-1053-950" target="_blank" rel="noopener noreferrer" title="腾讯云云服务器 CVM 技术架构（官方课程）" aria-label="来源 8：腾讯云云服务器 CVM 技术架构（官方课程）">[8]</a></span></td>
             <td role="cell" data-label="虚拟化层"><span class="cloud-fact">CVM 采用 KVM。&#8288;<a class="cloud-ref" href="https://cloud.tencent.com/edu/learning/course-1053-950" target="_blank" rel="noopener noreferrer" title="腾讯云云服务器 CVM 技术架构（官方课程）" aria-label="来源 8：腾讯云云服务器 CVM 技术架构（官方课程）">[8]</a></span><span class="cloud-fact">Windows CVM 关机时，libvirt 通过 QMP 通知 QEMU 发送 ACPI 事件。&#8288;<a class="cloud-ref" href="https://cloud.tencent.com/document/product/213/2917" target="_blank" rel="noopener noreferrer" title="Windows 实例关机操作指引" aria-label="来源 9：Windows 实例关机操作指引">[9]</a></span></td>
             <td role="cell" data-label="网络与存储"><span class="cloud-fact">CBS 3.0 采用 SPDK vhost 处理虚拟磁盘请求。极速型 SSD 云硬盘将存储网络从 TCP 切换到 RDMA。&#8288;<a class="cloud-ref" href="https://cloud.tencent.com/developer/article/1688911" target="_blank" rel="noopener noreferrer" title="腾讯云全新云硬盘！百微秒时延、超百万 IOPS 是如何炼成的？" aria-label="来源 10：腾讯云全新云硬盘！百微秒时延、超百万 IOPS 是如何炼成的？">[10]</a></span></td>
@@ -82,41 +82,41 @@
             <td role="cell" data-label="GPU 虚拟化"><span class="cloud-fact">GPU 实例提供整卡直通和 vGPU 分片。&#8288;<a class="cloud-ref" href="https://www.tencentcloud.com/zh/products/gpu" target="_blank" rel="noopener noreferrer" title="GPU 云服务器" aria-label="来源 13：GPU 云服务器">[13]</a></span></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">火山引擎<small>ECS · VCI · 边缘云</small></th>
-            <td role="cell" data-label="云平台与调度"><span class="cloud-fact">边缘 IaaS 采用 Kubernetes 与 veEN。&#8288;<a class="cloud-ref" href="https://developer.volcengine.com/articles/7250889470759665721" target="_blank" rel="noopener noreferrer" title="全面揭秘！火山引擎边缘 IaaS 混合部署架构实践" aria-label="来源 16：全面揭秘！火山引擎边缘 IaaS 混合部署架构实践">[16]</a></span></td>
-            <td role="cell" data-label="虚拟化层"><span class="cloud-fact">ECS 网络接入 QEMU。&#8288;<a class="cloud-ref" href="https://developer.volcengine.com/articles/7133167631380512782" target="_blank" rel="noopener noreferrer" title="突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘" aria-label="来源 14：突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘">[14]</a></span><span class="cloud-fact">边缘虚拟机采用 QEMU 和 KVM。&#8288;<a class="cloud-ref" href="https://developer.volcengine.com/articles/7455586747624521738" target="_blank" rel="noopener noreferrer" title="性能媲美裸金属，边缘场景高性能虚拟机技术揭秘" aria-label="来源 15：性能媲美裸金属，边缘场景高性能虚拟机技术揭秘">[15]</a></span></td>
-            <td role="cell" data-label="网络与存储"><span class="cloud-fact">BVS 为 ECS 提供 DPDK vhost-user 或 vDPA 网络路径，为弹性容器实例（VCI）提供 SR-IOV 卸载。&#8288;<a class="cloud-ref" href="https://developer.volcengine.com/articles/7133167631380512782" target="_blank" rel="noopener noreferrer" title="突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘" aria-label="来源 14：突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘">[14]</a></span><span class="cloud-fact">自研 DPU 架构的 ECS 实例要求 Linux 镜像支持 Virtio 1.1。&#8288;<a class="cloud-ref" href="https://docs.volcengine.com/docs/ecs/creating-linux-images?lang=zh" target="_blank" rel="noopener noreferrer" title="火山引擎 ECS · 制作 Linux 镜像：安装 Virtio 1.1 驱动" aria-label="来源 18：火山引擎 ECS · 制作 Linux 镜像：安装 Virtio 1.1 驱动">[18]</a></span></td>
+            <th scope="row" role="rowheader">火山引擎<small>ECS</small></th>
+            <td role="cell" data-label="云平台与调度"></td>
+            <td role="cell" data-label="虚拟化层"><span class="cloud-fact">QEMU 通过 vhost 接入虚拟交换机 BVS。&#8288;<a class="cloud-ref" href="https://developer.volcengine.com/articles/7133167631380512782" target="_blank" rel="noopener noreferrer" title="突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘" aria-label="来源 14：突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘">[14]</a></span></td>
+            <td role="cell" data-label="网络与存储"><span class="cloud-fact">BVS 为 ECS 提供 DPDK vhost-user 或 vDPA 网络路径，支持热迁移。&#8288;<a class="cloud-ref" href="https://developer.volcengine.com/articles/7133167631380512782" target="_blank" rel="noopener noreferrer" title="突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘" aria-label="来源 14：突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘">[14]</a></span><span class="cloud-fact">自研 DPU 架构的 ECS 实例要求 Linux 镜像支持 Virtio 1.1。&#8288;<a class="cloud-ref" href="https://docs.volcengine.com/docs/ecs/creating-linux-images?lang=zh" target="_blank" rel="noopener noreferrer" title="火山引擎 ECS · 制作 Linux 镜像：安装 Virtio 1.1 驱动" aria-label="来源 16：火山引擎 ECS · 制作 Linux 镜像：安装 Virtio 1.1 驱动">[16]</a></span></td>
             <td role="cell" data-label="硬件卸载"><span class="cloud-fact">BVS Offload 将网络转发卸载至自研 DPU。&#8288;<a class="cloud-ref" href="https://developer.volcengine.com/articles/7133167631380512782" target="_blank" rel="noopener noreferrer" title="突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘" aria-label="来源 14：突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘">[14]</a></span></td>
-            <td role="cell" data-label="GPU 虚拟化"><span class="cloud-fact">GPU 云服务器支持整卡直通。&#8288;<a class="cloud-ref" href="https://docs.volcengine.com/docs/gpu/nvidia-driver-installation-guide?lang=zh" target="_blank" rel="noopener noreferrer" title="NVIDIA 驱动安装指引" aria-label="来源 17：NVIDIA 驱动安装指引">[17]</a></span></td>
+            <td role="cell" data-label="GPU 虚拟化"><span class="cloud-fact">GPU 云服务器支持整卡直通。&#8288;<a class="cloud-ref" href="https://docs.volcengine.com/docs/gpu/nvidia-driver-installation-guide?lang=zh" target="_blank" rel="noopener noreferrer" title="NVIDIA 驱动安装指引" aria-label="来源 15：NVIDIA 驱动安装指引">[15]</a></span></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">华为云<small>ECS · 擎天</small></th>
-            <td role="cell" data-label="云平台与调度"><span class="cloud-fact">公有云的级联层使用 OpenStack。&#8288;<a class="cloud-ref" href="https://www.huaweicloud.com/intl/zh-cn/securecenter/compliance/compliance-center/security/infrastructure.html" target="_blank" rel="noopener noreferrer" title="基础设施安全" aria-label="来源 19：基础设施安全">[19]</a></span></td>
-            <td role="cell" data-label="虚拟化层"><span class="cloud-fact">ECS 按规格区分 Xen、KVM 和擎天。&#8288;<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/usermanual-ecs/ecs_03_0163.html" target="_blank" rel="noopener noreferrer" title="Manually Changing a Xen ECS to a KVM ECS (Linux)" aria-label="来源 21：Manually Changing a Xen ECS to a KVM ECS (Linux)">[21]</a></span><span class="cloud-fact">擎天使用 QingTian Hypervisor。&#8288;<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/twp-ecs/twp-ecs-pdf.pdf" target="_blank" rel="noopener noreferrer" title="QingTian System Security Technical White Paper" aria-label="来源 20：QingTian System Security Technical White Paper">[20]</a></span></td>
-            <td role="cell" data-label="网络与存储"><span class="cloud-fact">网卡与磁盘采用 virtio-PCI 接口，虚拟机通过 SR-IOV 获得 VF。&#8288;<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/twp-ecs/twp-ecs-pdf.pdf" target="_blank" rel="noopener noreferrer" title="QingTian System Security Technical White Paper" aria-label="来源 20：QingTian System Security Technical White Paper">[20]</a></span></td>
-            <td role="cell" data-label="硬件卸载"><span class="cloud-fact">擎天卡承担管理、网络、存储与加密任务。&#8288;<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/twp-ecs/twp-ecs-pdf.pdf" target="_blank" rel="noopener noreferrer" title="QingTian System Security Technical White Paper" aria-label="来源 20：QingTian System Security Technical White Paper">[20]</a></span></td>
-            <td role="cell" data-label="GPU 虚拟化"><span class="cloud-fact">G6v 在 KVM 上提供 T4 的 1/8、1/4 和 1/2 分片。&#8288;<a class="cloud-ref" href="https://support.huaweicloud.com/productdesc-ecs/ecs_01_0045.html" target="_blank" rel="noopener noreferrer" title="GPU 加速型" aria-label="来源 22：GPU 加速型">[22]</a></span></td>
+            <th scope="row" role="rowheader">华为云<small>ECS</small></th>
+            <td role="cell" data-label="云平台与调度"><span class="cloud-fact">公有云的级联层使用 OpenStack。&#8288;<a class="cloud-ref" href="https://www.huaweicloud.com/intl/zh-cn/securecenter/compliance/compliance-center/security/infrastructure.html" target="_blank" rel="noopener noreferrer" title="基础设施安全" aria-label="来源 17：基础设施安全">[17]</a></span></td>
+            <td role="cell" data-label="虚拟化层"><span class="cloud-fact">ECS 按规格区分 Xen、KVM 和擎天。&#8288;<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/usermanual-ecs/ecs_03_0163.html" target="_blank" rel="noopener noreferrer" title="Manually Changing a Xen ECS to a KVM ECS (Linux)" aria-label="来源 19：Manually Changing a Xen ECS to a KVM ECS (Linux)">[19]</a></span><span class="cloud-fact">擎天使用 QingTian Hypervisor。&#8288;<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/twp-ecs/twp-ecs-pdf.pdf" target="_blank" rel="noopener noreferrer" title="QingTian System Security Technical White Paper" aria-label="来源 18：QingTian System Security Technical White Paper">[18]</a></span></td>
+            <td role="cell" data-label="网络与存储"><span class="cloud-fact">网卡与磁盘采用 virtio-PCI 接口，虚拟机通过 SR-IOV 获得 VF。&#8288;<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/twp-ecs/twp-ecs-pdf.pdf" target="_blank" rel="noopener noreferrer" title="QingTian System Security Technical White Paper" aria-label="来源 18：QingTian System Security Technical White Paper">[18]</a></span></td>
+            <td role="cell" data-label="硬件卸载"><span class="cloud-fact">擎天卡承担管理、网络、存储与加密任务。&#8288;<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/twp-ecs/twp-ecs-pdf.pdf" target="_blank" rel="noopener noreferrer" title="QingTian System Security Technical White Paper" aria-label="来源 18：QingTian System Security Technical White Paper">[18]</a></span></td>
+            <td role="cell" data-label="GPU 虚拟化"><span class="cloud-fact">G6v 在 KVM 上提供 T4 的 1/8、1/4 和 1/2 分片。&#8288;<a class="cloud-ref" href="https://support.huaweicloud.com/productdesc-ecs/ecs_01_0045.html" target="_blank" rel="noopener noreferrer" title="GPU 加速型" aria-label="来源 20：GPU 加速型">[20]</a></span></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">百度智能云<small>BCC · ERI</small></th>
+            <th scope="row" role="rowheader">百度智能云<small>BCC</small></th>
             <td role="cell" data-label="云平台与调度"></td>
-            <td role="cell" data-label="虚拟化层"><span class="cloud-fact">BCC 支持 KVM，导入的镜像需要安装 virtio 驱动。&#8288;<a class="cloud-ref" href="https://cloud.baidu.com/doc/BCC/s/Ojwvyngak" target="_blank" rel="noopener noreferrer" title="使用镜像检测工具检测镜像 · 云服务器 BCC" aria-label="来源 23：使用镜像检测工具检测镜像 · 云服务器 BCC">[23]</a></span></td>
-            <td role="cell" data-label="网络与存储"><span class="cloud-fact">第五代本地盘通过 SR-IOV 划分；ERI 弹性 RDMA 网卡由 DPU 的 VF 提供。&#8288;<a class="cloud-ref" href="https://cloud.baidu.com/article/320314" target="_blank" rel="noopener noreferrer" title="打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践" aria-label="来源 24：打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践">[24]</a></span></td>
-            <td role="cell" data-label="硬件卸载"><span class="cloud-fact">第六代 BCC 将部分管理和 I/O 处理卸载到太行 DPU，按实例控制服务质量（QoS）。&#8288;<a class="cloud-ref" href="https://cloud.baidu.com/article/320314" target="_blank" rel="noopener noreferrer" title="打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践" aria-label="来源 24：打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践">[24]</a></span></td>
-            <td role="cell" data-label="GPU 虚拟化"><span class="cloud-fact">vGN3-Q 提供 T4 的 1/8、1/4 和 1/2 分片，文档标注为白名单开放。&#8288;<a class="cloud-ref" href="https://intl.cloud.baidu.com/zh/doc/GPU/s/7kps0icpo-intl" target="_blank" rel="noopener noreferrer" title="GPU 渲染型" aria-label="来源 25：GPU 渲染型">[25]</a></span></td>
+            <td role="cell" data-label="虚拟化层"><span class="cloud-fact">BCC 支持 KVM，导入的镜像需要安装 virtio 驱动。&#8288;<a class="cloud-ref" href="https://cloud.baidu.com/doc/BCC/s/Ojwvyngak" target="_blank" rel="noopener noreferrer" title="使用镜像检测工具检测镜像 · 云服务器 BCC" aria-label="来源 21：使用镜像检测工具检测镜像 · 云服务器 BCC">[21]</a></span></td>
+            <td role="cell" data-label="网络与存储"><span class="cloud-fact">第五代 BCC 通过 SR-IOV 划分本地盘。&#8288;<a class="cloud-ref" href="https://cloud.baidu.com/article/320314" target="_blank" rel="noopener noreferrer" title="打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践" aria-label="来源 22：打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践">[22]</a></span></td>
+            <td role="cell" data-label="硬件卸载"><span class="cloud-fact">第六代 BCC 将部分管理和 I/O 处理卸载到太行 DPU，按实例控制服务质量（QoS）。&#8288;<a class="cloud-ref" href="https://cloud.baidu.com/article/320314" target="_blank" rel="noopener noreferrer" title="打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践" aria-label="来源 22：打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践">[22]</a></span></td>
+            <td role="cell" data-label="GPU 虚拟化"><span class="cloud-fact">vGN3-Q 提供 T4 的 1/8、1/4 和 1/2 分片，文档标注为白名单开放。&#8288;<a class="cloud-ref" href="https://intl.cloud.baidu.com/zh/doc/GPU/s/7kps0icpo-intl" target="_blank" rel="noopener noreferrer" title="GPU 渲染型" aria-label="来源 23：GPU 渲染型">[23]</a></span></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">天翼云<small>ECS · 紫金 DPU · GPU 云主机</small></th>
-            <td role="cell" data-label="云平台与调度"></td>
+            <th scope="row" role="rowheader">天翼云<small>ECS</small></th>
+            <td role="cell" data-label="云平台与调度"><span class="cloud-fact">天翼云 4.0 采用自研的 TeleCloudOS 4.0 统一调度计算资源。&#8288;<a class="cloud-ref" href="https://www.ctyun.cn/newsboard/645905489582085120" target="_blank" rel="noopener noreferrer" title="天翼云 4.0：TeleCloudOS 4.0 的资源管理与统一调度" aria-label="来源 24：天翼云 4.0：TeleCloudOS 4.0 的资源管理与统一调度">[24]</a></span><span class="cloud-fact">其计算管理与调度技术可替代 OpenStack 核心组件。&#8288;<a class="cloud-ref" href="https://www.ctyun.cn/newsboard/1000026263" target="_blank" rel="noopener noreferrer" title="天翼云分布式云操作系统：自研计算调度技术与 OpenStack 核心组件" aria-label="来源 25：天翼云分布式云操作系统：自研计算调度技术与 OpenStack 核心组件">[25]</a></span></td>
             <td role="cell" data-label="虚拟化层"><span class="cloud-fact">c6.large.2 使用 KVM，c7.large.2 采用 QingTian 极简虚拟化。&#8288;<a class="cloud-ref" href="https://www.ctyun.cn/document/10000015/10028553" target="_blank" rel="noopener noreferrer" title="弹性云主机 ECS：x86 规格清单，C6 与 C7" aria-label="来源 26：弹性云主机 ECS：x86 规格清单，C6 与 C7">[26]</a></span></td>
             <td role="cell" data-label="网络与存储"><span class="cloud-fact">Linux 实例由 Xen 转为 KVM 时，需检查 virtio 驱动和磁盘挂载配置。&#8288;<a class="cloud-ref" href="https://www.ctyun.cn/document/10000015/10029183" target="_blank" rel="noopener noreferrer" title="Linux 云主机从 Xen 变更为 KVM：驱动与磁盘配置" aria-label="来源 27：Linux 云主机从 Xen 变更为 KVM：驱动与磁盘配置">[27]</a></span></td>
             <td role="cell" data-label="硬件卸载"><span class="cloud-fact">2022 年发布的紫金 DPU 将网络转发、NVMe-oF 协议处理和纠删码计算卸载到硬件。&#8288;<a class="cloud-ref" href="https://www.ctyun.cn/newsboard/665387365891766272" target="_blank" rel="noopener noreferrer" title="2022 天翼数字科技生态大会：紫金 DPU 的虚拟化卸载与协议加速" aria-label="来源 28：2022 天翼数字科技生态大会：紫金 DPU 的虚拟化卸载与协议加速">[28]</a></span></td>
             <td role="cell" data-label="GPU 虚拟化"><span class="cloud-fact">同为 NVIDIA T4，PI2 采用 GPU 直通，G6 采用 GRID 虚拟化。&#8288;<a class="cloud-ref" href="https://www.ctyun.cn/document/10029787/10348867" target="_blank" rel="noopener noreferrer" title="NVIDIA GPU 云主机：PI2 与 G6 的 GPU 规格" aria-label="来源 29：NVIDIA GPU 云主机：PI2 与 G6 的 GPU 规格">[29]</a></span></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">移动云<small>大云磐石 · 天元 · 云主机迁移</small></th>
-            <td role="cell" data-label="云平台与调度"><span class="cloud-fact">大云磐石平台承载云主机、裸金属和容器。&#8288;<a class="cloud-ref" href="https://www.chinamobileltd.com/sc/ir/sse_filings/sca211221b.pdf#page=173" target="_blank" rel="noopener noreferrer" title="中国移动招股说明书，第 173 页：大云磐石软硬一体化融合技术" aria-label="来源 30：中国移动招股说明书，第 173 页：大云磐石软硬一体化融合技术">[30]</a></span></td>
-            <td role="cell" data-label="虚拟化层"><span class="cloud-fact">天元操作系统增强 KVM，并在热迁移中引入脏页率预测。&#8288;<a class="cloud-ref" href="https://www.openeuler.org/zh/news/20230217-yidong/20230117-yidong.html" target="_blank" rel="noopener noreferrer" title="openEuler：大云天元操作系统的 KVM 优化" aria-label="来源 31：openEuler：大云天元操作系统的 KVM 优化">[31]</a></span><span class="cloud-fact">跨系统迁移时，QEMU 兼容旧机型，libvirt 处理 CPU 特性名称差异。&#8288;<a class="cloud-ref" href="https://www.openeuler.org/zh/blog/20230811-yidong/20230811-yidong.html" target="_blank" rel="noopener noreferrer" title="移动云跨操作系统云主机迁移优化：QEMU、libvirt 与设备状态兼容" aria-label="来源 32：移动云跨操作系统云主机迁移优化：QEMU、libvirt 与设备状态兼容">[32]</a></span></td>
+            <th scope="row" role="rowheader">移动云<small>云主机</small></th>
+            <td role="cell" data-label="云平台与调度"><span class="cloud-fact">在大云（Big Cloud）公有云架构中，OpenStack 负责资源管理。&#8288;<a class="cloud-ref" href="https://superuser.openinfra.org/articles/how-china-mobile-cloud-gave-its-openstack-cloud-a-60-pb-arm-block-storage-foundation-on-openatom-openeuler/" target="_blank" rel="noopener noreferrer" title="OpenInfra：移动云公有云的 OpenStack/KVM 架构与虚拟机磁盘服务" aria-label="来源 30：OpenInfra：移动云公有云的 OpenStack/KVM 架构与虚拟机磁盘服务">[30]</a></span></td>
+            <td role="cell" data-label="虚拟化层"><span class="cloud-fact">云主机使用 KVM。&#8288;<a class="cloud-ref" href="https://superuser.openinfra.org/articles/how-china-mobile-cloud-gave-its-openstack-cloud-a-60-pb-arm-block-storage-foundation-on-openatom-openeuler/" target="_blank" rel="noopener noreferrer" title="OpenInfra：移动云公有云的 OpenStack/KVM 架构与虚拟机磁盘服务" aria-label="来源 30：OpenInfra：移动云公有云的 OpenStack/KVM 架构与虚拟机磁盘服务">[30]</a></span><span class="cloud-fact">大云天元操作系统在热迁移时预测脏页率。&#8288;<a class="cloud-ref" href="https://www.openeuler.org/zh/news/20230217-yidong/20230117-yidong.html" target="_blank" rel="noopener noreferrer" title="openEuler：大云天元操作系统的 KVM 优化" aria-label="来源 31：openEuler：大云天元操作系统的 KVM 优化">[31]</a></span><span class="cloud-fact">跨系统迁移时，QEMU 兼容旧机型，libvirt 处理 CPU 特性名称差异。&#8288;<a class="cloud-ref" href="https://www.openeuler.org/zh/blog/20230811-yidong/20230811-yidong.html" target="_blank" rel="noopener noreferrer" title="移动云跨操作系统云主机迁移优化：QEMU、libvirt 与设备状态兼容" aria-label="来源 32：移动云跨操作系统云主机迁移优化：QEMU、libvirt 与设备状态兼容">[32]</a></span></td>
             <td role="cell" data-label="网络与存储"><span class="cloud-fact">迁移适配涉及 virtio 和 vhost-user 设备状态、OVS-DPDK 重连与 Ceph 卷复制。&#8288;<a class="cloud-ref" href="https://www.openeuler.org/zh/blog/20230811-yidong/20230811-yidong.html" target="_blank" rel="noopener noreferrer" title="移动云跨操作系统云主机迁移优化：QEMU、libvirt 与设备状态兼容" aria-label="来源 32：移动云跨操作系统云主机迁移优化：QEMU、libvirt 与设备状态兼容">[32]</a></span></td>
             <td role="cell" data-label="硬件卸载"><span class="cloud-fact">移动云 DPU 操作系统使用内核态 vDPA 和虚拟化 I/O 引擎。&#8288;<a class="cloud-ref" href="https://www.openeuler.org/zh/news/openEuler/20240914-DPU/20240914-DPU" target="_blank" rel="noopener noreferrer" title="openEuler DPU Meetup 2024：移动云 DPU 操作系统与磐石 DPU 运维" aria-label="来源 33：openEuler DPU Meetup 2024：移动云 DPU 操作系统与磐石 DPU 运维">[33]</a></span><span class="cloud-fact">Midas 管理磐石 DPU 上的 vDPA 设备，2024 年已在多个资源池上线。&#8288;<a class="cloud-ref" href="https://www.bagevent.com/event/8880954" target="_blank" rel="noopener noreferrer" title="OSCAR 2024 · 朱一民：移动云磐石 DPU 的 Midas 设备管理方案" aria-label="来源 34：OSCAR 2024 · 朱一民：移动云磐石 DPU 的 Midas 设备管理方案">[34]</a></span></td>
             <td role="cell" data-label="GPU 虚拟化"></td>
@@ -154,10 +154,10 @@
             <td role="cell" data-label="GPU 虚拟化"><span class="cloud-fact">A10 虚拟机使用 GPU 直通。&#8288;<a class="cloud-ref" href="https://docs.oracle.com/en/learn/deploy-nvidia-rtx-oci/" target="_blank" rel="noopener noreferrer" title="Deploy NVIDIA RTX Virtual Workstation on Oracle Cloud Infrastructure" aria-label="来源 60：Deploy NVIDIA RTX Virtual Workstation on Oracle Cloud Infrastructure">[60]</a></span></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">IBM Cloud<small>VPC 块存储 · Gen 3 GPU</small></th>
+            <th scope="row" role="rowheader">IBM Cloud<small>Virtual Servers for VPC</small></th>
             <td role="cell" data-label="云平台与调度"></td>
-            <td role="cell" data-label="虚拟化层"><span class="cloud-fact">从 IBM 提供的标准镜像创建 VPC 块存储卷时，运行在 KVM 上的 QEMU 生成数据加密密钥。&#8288;<a class="cloud-ref" href="https://cloud.ibm.com/docs/vpc?interface=ui&amp;locale=en&amp;topic=vpc-vpc-encryption-about" target="_blank" rel="noopener noreferrer" title="Data encryption for IBM Cloud VPC: Secure storage solutions" aria-label="来源 61：Data encryption for IBM Cloud VPC: Secure storage solutions">[61]</a></span></td>
-            <td role="cell" data-label="网络与存储"><span class="cloud-fact">Gen 3 GPU 实例使用 virtio 网卡和块设备。H100、H200 集群通过 SR-IOV 分配 ConnectX-7 VF。&#8288;<a class="cloud-ref" href="https://cloud.ibm.com/docs/vpc?topic=vpc-accelerated-profile-family" target="_blank" rel="noopener noreferrer" title="Accelerated (GPU) instance profiles - Gen 3" aria-label="来源 62：Accelerated (GPU) instance profiles - Gen 3">[62]</a></span></td>
+            <td role="cell" data-label="虚拟化层"><span class="cloud-fact">VPC 中的 Intel 虚拟服务器采用 IBM 托管的 KVM。&#8288;<a class="cloud-ref" href="https://cloud.ibm.com/docs/sap?topic=sap-intro-sap-cloud-vpc" target="_blank" rel="noopener noreferrer" title="IBM Cloud VPC：Intel 虚拟服务器的托管 KVM 架构" aria-label="来源 61：IBM Cloud VPC：Intel 虚拟服务器的托管 KVM 架构">[61]</a></span></td>
+            <td role="cell" data-label="网络与存储"><span class="cloud-fact">从标准镜像创建 VPC 块存储卷时，QEMU 生成数据加密密钥。&#8288;<a class="cloud-ref" href="https://cloud.ibm.com/docs/vpc?interface=ui&amp;locale=en&amp;topic=vpc-vpc-encryption-about" target="_blank" rel="noopener noreferrer" title="Data encryption for IBM Cloud VPC: Secure storage solutions" aria-label="来源 62：Data encryption for IBM Cloud VPC: Secure storage solutions">[62]</a></span><span class="cloud-fact">第三代 GPU 实例使用 virtio 网卡和块设备。H100、H200 集群网络通过 SR-IOV 分配 ConnectX-7 VF。&#8288;<a class="cloud-ref" href="https://cloud.ibm.com/docs/vpc?topic=vpc-accelerated-profile-family" target="_blank" rel="noopener noreferrer" title="Accelerated (GPU) instance profiles - Gen 3" aria-label="来源 63：Accelerated (GPU) instance profiles - Gen 3">[63]</a></span></td>
             <td role="cell" data-label="硬件卸载"></td>
             <td role="cell" data-label="GPU 虚拟化"></td>
           </tr>
@@ -167,7 +167,7 @@
 <h3 id="technology-matrix">分产品技术矩阵</h3>
     <p class="cloud-dates-note">点击年份可查看技术公开里程碑，年份不代表厂商采用时间。各项技术仅对应格内注明的产品或场景，空白表示尚无直接公开依据。</p>    <div class="cloud-grid technology">
       <table role="table" aria-labelledby="technology-matrix">
-        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">厂商与产品</th><th scope="col" role="columnheader">KVM            <a class="cloud-year" href="https://kernelnewbies.org/Linux_2_6_20" target="_blank" rel="noopener noreferrer" title="Linux 2.6.20" aria-label="KVM，2007 年：Linux 2.6.20">2007</a>
+        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">厂商与云服务器</th><th scope="col" role="columnheader">KVM            <a class="cloud-year" href="https://kernelnewbies.org/Linux_2_6_20" target="_blank" rel="noopener noreferrer" title="Linux 2.6.20" aria-label="KVM，2007 年：Linux 2.6.20">2007</a>
         </th><th scope="col" role="columnheader">Hyper-V            <a class="cloud-year" href="https://techcommunity.microsoft.com/blog/coreinfrastructureandsecurityblog/hyper-v-hits-rtm/333167" target="_blank" rel="noopener noreferrer" title="Windows Server 2008 正式发布 Hyper-V" aria-label="Hyper-V，2008 年：Windows Server 2008 正式发布 Hyper-V">2008</a>
         </th><th scope="col" role="columnheader">QEMU            <a class="cloud-year" href="https://www.winehq.org/pipermail/wine-devel/2003-March/015577.html" target="_blank" rel="noopener noreferrer" title="QEMU 0.1 发布" aria-label="QEMU，2003 年：QEMU 0.1 发布">2003</a>
         </th><th scope="col" role="columnheader">libvirt            <a class="cloud-year" href="https://download.libvirt.org/old/" target="_blank" rel="noopener noreferrer" title="libvirt 0.0.3 发布" aria-label="libvirt，2006 年：libvirt 0.0.3 发布">2006</a>
@@ -181,7 +181,7 @@
         </th></tr></thead>
         <tbody role="rowgroup">
           <tr role="row">
-            <th scope="row" role="rowheader">阿里云<small>ECS · 本地盘与云盘</small></th>
+            <th scope="row" role="rowheader">阿里云<small>ECS</small></th>
             <td role="cell" data-label="KVM">ecs.g5 / ESPRESSO 本地盘<a class="cloud-ref" href="https://www.alibabacloud.com/help/en/ecs/how-do-i-resolve-downtime-issues-with-migrated-instances" target="_blank" rel="noopener noreferrer" title="How do I resolve downtime issues with migrated instances?" aria-label="来源 2：How do I resolve downtime issues with migrated instances?">[2]</a><a class="cloud-ref" href="https://www.usenix.org/system/files/fast26-yang.pdf" target="_blank" rel="noopener noreferrer" title="FAST 2026 · Here, There and Everywhere: The Past, the Present and the Future of Local Storage in Cloud" aria-label="来源 4：FAST 2026 · Here, There and Everywhere: The Past, the Present and the Future of Local Storage in Cloud">[4]</a></td>
             <td role="cell" data-label="Hyper-V"></td>
             <td role="cell" data-label="QEMU"></td>
@@ -195,7 +195,7 @@
             <td role="cell" data-label="vDPA"></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">腾讯云<small>CVM · CBS</small></th>
+            <th scope="row" role="rowheader">腾讯云<small>CVM</small></th>
             <td role="cell" data-label="KVM">CVM<a class="cloud-ref" href="https://cloud.tencent.com/edu/learning/course-1053-950" target="_blank" rel="noopener noreferrer" title="腾讯云云服务器 CVM 技术架构（官方课程）" aria-label="来源 8：腾讯云云服务器 CVM 技术架构（官方课程）">[8]</a></td>
             <td role="cell" data-label="Hyper-V"></td>
             <td role="cell" data-label="QEMU">Windows CVM 关机<a class="cloud-ref" href="https://cloud.tencent.com/document/product/213/2917" target="_blank" rel="noopener noreferrer" title="Windows 实例关机操作指引" aria-label="来源 9：Windows 实例关机操作指引">[9]</a></td>
@@ -209,49 +209,49 @@
             <td role="cell" data-label="vDPA"></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">火山引擎<small>ECS · VCI · 边缘云</small></th>
-            <td role="cell" data-label="KVM">边缘 VM<a class="cloud-ref" href="https://developer.volcengine.com/articles/7455586747624521738" target="_blank" rel="noopener noreferrer" title="性能媲美裸金属，边缘场景高性能虚拟机技术揭秘" aria-label="来源 15：性能媲美裸金属，边缘场景高性能虚拟机技术揭秘">[15]</a></td>
+            <th scope="row" role="rowheader">火山引擎<small>ECS</small></th>
+            <td role="cell" data-label="KVM"></td>
             <td role="cell" data-label="Hyper-V"></td>
-            <td role="cell" data-label="QEMU">ECS / 边缘<a class="cloud-ref" href="https://developer.volcengine.com/articles/7133167631380512782" target="_blank" rel="noopener noreferrer" title="突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘" aria-label="来源 14：突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘">[14]</a><a class="cloud-ref" href="https://developer.volcengine.com/articles/7455586747624521738" target="_blank" rel="noopener noreferrer" title="性能媲美裸金属，边缘场景高性能虚拟机技术揭秘" aria-label="来源 15：性能媲美裸金属，边缘场景高性能虚拟机技术揭秘">[15]</a></td>
+            <td role="cell" data-label="QEMU">ECS 网络<a class="cloud-ref" href="https://developer.volcengine.com/articles/7133167631380512782" target="_blank" rel="noopener noreferrer" title="突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘" aria-label="来源 14：突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘">[14]</a></td>
             <td role="cell" data-label="libvirt"></td>
-            <td role="cell" data-label="virtio">DPU 架构 ECS（Virtio 1.1）<a class="cloud-ref" href="https://docs.volcengine.com/docs/ecs/creating-linux-images?lang=zh" target="_blank" rel="noopener noreferrer" title="火山引擎 ECS · 制作 Linux 镜像：安装 Virtio 1.1 驱动" aria-label="来源 18：火山引擎 ECS · 制作 Linux 镜像：安装 Virtio 1.1 驱动">[18]</a></td>
+            <td role="cell" data-label="virtio">DPU 架构 ECS（Virtio 1.1）<a class="cloud-ref" href="https://docs.volcengine.com/docs/ecs/creating-linux-images?lang=zh" target="_blank" rel="noopener noreferrer" title="火山引擎 ECS · 制作 Linux 镜像：安装 Virtio 1.1 驱动" aria-label="来源 16：火山引擎 ECS · 制作 Linux 镜像：安装 Virtio 1.1 驱动">[16]</a></td>
             <td role="cell" data-label="vhost-user">ECS 网络<a class="cloud-ref" href="https://developer.volcengine.com/articles/7133167631380512782" target="_blank" rel="noopener noreferrer" title="突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘" aria-label="来源 14：突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘">[14]</a></td>
             <td role="cell" data-label="DPDK">BVS 网络<a class="cloud-ref" href="https://developer.volcengine.com/articles/7133167631380512782" target="_blank" rel="noopener noreferrer" title="突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘" aria-label="来源 14：突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘">[14]</a></td>
             <td role="cell" data-label="SPDK"></td>
             <td role="cell" data-label="VFIO"></td>
-            <td role="cell" data-label="SR-IOV">VCI 网络<a class="cloud-ref" href="https://developer.volcengine.com/articles/7133167631380512782" target="_blank" rel="noopener noreferrer" title="突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘" aria-label="来源 14：突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘">[14]</a></td>
+            <td role="cell" data-label="SR-IOV"></td>
             <td role="cell" data-label="vDPA">ECS 网络<a class="cloud-ref" href="https://developer.volcengine.com/articles/7133167631380512782" target="_blank" rel="noopener noreferrer" title="突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘" aria-label="来源 14：突破性能瓶颈，火山引擎自研 vSwitch 技术实践揭秘">[14]</a></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">华为云<small>ECS · 擎天</small></th>
-            <td role="cell" data-label="KVM">ECS 指定规格（如 G6v）<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/usermanual-ecs/ecs_03_0163.html" target="_blank" rel="noopener noreferrer" title="Manually Changing a Xen ECS to a KVM ECS (Linux)" aria-label="来源 21：Manually Changing a Xen ECS to a KVM ECS (Linux)">[21]</a><a class="cloud-ref" href="https://support.huaweicloud.com/productdesc-ecs/ecs_01_0045.html" target="_blank" rel="noopener noreferrer" title="GPU 加速型" aria-label="来源 22：GPU 加速型">[22]</a></td>
+            <th scope="row" role="rowheader">华为云<small>ECS</small></th>
+            <td role="cell" data-label="KVM">ECS 指定规格（如 G6v）<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/usermanual-ecs/ecs_03_0163.html" target="_blank" rel="noopener noreferrer" title="Manually Changing a Xen ECS to a KVM ECS (Linux)" aria-label="来源 19：Manually Changing a Xen ECS to a KVM ECS (Linux)">[19]</a><a class="cloud-ref" href="https://support.huaweicloud.com/productdesc-ecs/ecs_01_0045.html" target="_blank" rel="noopener noreferrer" title="GPU 加速型" aria-label="来源 20：GPU 加速型">[20]</a></td>
             <td role="cell" data-label="Hyper-V"></td>
             <td role="cell" data-label="QEMU"></td>
             <td role="cell" data-label="libvirt"></td>
-            <td role="cell" data-label="virtio">擎天 virtio-PCI<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/twp-ecs/twp-ecs-pdf.pdf" target="_blank" rel="noopener noreferrer" title="QingTian System Security Technical White Paper" aria-label="来源 20：QingTian System Security Technical White Paper">[20]</a></td>
+            <td role="cell" data-label="virtio">擎天 virtio-PCI<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/twp-ecs/twp-ecs-pdf.pdf" target="_blank" rel="noopener noreferrer" title="QingTian System Security Technical White Paper" aria-label="来源 18：QingTian System Security Technical White Paper">[18]</a></td>
             <td role="cell" data-label="vhost-user"></td>
             <td role="cell" data-label="DPDK"></td>
             <td role="cell" data-label="SPDK"></td>
             <td role="cell" data-label="VFIO"></td>
-            <td role="cell" data-label="SR-IOV">擎天 VF<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/twp-ecs/twp-ecs-pdf.pdf" target="_blank" rel="noopener noreferrer" title="QingTian System Security Technical White Paper" aria-label="来源 20：QingTian System Security Technical White Paper">[20]</a></td>
+            <td role="cell" data-label="SR-IOV">擎天 VF<a class="cloud-ref" href="https://support.huaweicloud.com/intl/en-us/twp-ecs/twp-ecs-pdf.pdf" target="_blank" rel="noopener noreferrer" title="QingTian System Security Technical White Paper" aria-label="来源 18：QingTian System Security Technical White Paper">[18]</a></td>
             <td role="cell" data-label="vDPA"></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">百度智能云<small>BCC · ERI</small></th>
-            <td role="cell" data-label="KVM">BCC 镜像导入<a class="cloud-ref" href="https://cloud.baidu.com/doc/BCC/s/Ojwvyngak" target="_blank" rel="noopener noreferrer" title="使用镜像检测工具检测镜像 · 云服务器 BCC" aria-label="来源 23：使用镜像检测工具检测镜像 · 云服务器 BCC">[23]</a></td>
+            <th scope="row" role="rowheader">百度智能云<small>BCC</small></th>
+            <td role="cell" data-label="KVM">BCC 镜像导入<a class="cloud-ref" href="https://cloud.baidu.com/doc/BCC/s/Ojwvyngak" target="_blank" rel="noopener noreferrer" title="使用镜像检测工具检测镜像 · 云服务器 BCC" aria-label="来源 21：使用镜像检测工具检测镜像 · 云服务器 BCC">[21]</a></td>
             <td role="cell" data-label="Hyper-V"></td>
             <td role="cell" data-label="QEMU"></td>
             <td role="cell" data-label="libvirt"></td>
-            <td role="cell" data-label="virtio">BCC 导入镜像驱动<a class="cloud-ref" href="https://cloud.baidu.com/doc/BCC/s/Ojwvyngak" target="_blank" rel="noopener noreferrer" title="使用镜像检测工具检测镜像 · 云服务器 BCC" aria-label="来源 23：使用镜像检测工具检测镜像 · 云服务器 BCC">[23]</a></td>
+            <td role="cell" data-label="virtio">BCC 导入镜像驱动<a class="cloud-ref" href="https://cloud.baidu.com/doc/BCC/s/Ojwvyngak" target="_blank" rel="noopener noreferrer" title="使用镜像检测工具检测镜像 · 云服务器 BCC" aria-label="来源 21：使用镜像检测工具检测镜像 · 云服务器 BCC">[21]</a></td>
             <td role="cell" data-label="vhost-user"></td>
             <td role="cell" data-label="DPDK"></td>
             <td role="cell" data-label="SPDK"></td>
             <td role="cell" data-label="VFIO"></td>
-            <td role="cell" data-label="SR-IOV">第五代本地盘；ERI VF<a class="cloud-ref" href="https://cloud.baidu.com/article/320314" target="_blank" rel="noopener noreferrer" title="打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践" aria-label="来源 24：打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践">[24]</a></td>
+            <td role="cell" data-label="SR-IOV">第五代 BCC 本地盘<a class="cloud-ref" href="https://cloud.baidu.com/article/320314" target="_blank" rel="noopener noreferrer" title="打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践" aria-label="来源 22：打造高性能 IaaS 计算架构，百度智能云 DPU 落地实践">[22]</a></td>
             <td role="cell" data-label="vDPA"></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">天翼云<small>ECS · 紫金 DPU · GPU 云主机</small></th>
+            <th scope="row" role="rowheader">天翼云<small>ECS</small></th>
             <td role="cell" data-label="KVM">ECS c6.large.2<a class="cloud-ref" href="https://www.ctyun.cn/document/10000015/10028553" target="_blank" rel="noopener noreferrer" title="弹性云主机 ECS：x86 规格清单，C6 与 C7" aria-label="来源 26：弹性云主机 ECS：x86 规格清单，C6 与 C7">[26]</a></td>
             <td role="cell" data-label="Hyper-V"></td>
             <td role="cell" data-label="QEMU"></td>
@@ -265,8 +265,8 @@
             <td role="cell" data-label="vDPA"></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">移动云<small>大云磐石 · 天元 · 云主机迁移</small></th>
-            <td role="cell" data-label="KVM">天元操作系统<a class="cloud-ref" href="https://www.openeuler.org/zh/news/20230217-yidong/20230117-yidong.html" target="_blank" rel="noopener noreferrer" title="openEuler：大云天元操作系统的 KVM 优化" aria-label="来源 31：openEuler：大云天元操作系统的 KVM 优化">[31]</a></td>
+            <th scope="row" role="rowheader">移动云<small>云主机</small></th>
+            <td role="cell" data-label="KVM">公有云虚拟机<a class="cloud-ref" href="https://superuser.openinfra.org/articles/how-china-mobile-cloud-gave-its-openstack-cloud-a-60-pb-arm-block-storage-foundation-on-openatom-openeuler/" target="_blank" rel="noopener noreferrer" title="OpenInfra：移动云公有云的 OpenStack/KVM 架构与虚拟机磁盘服务" aria-label="来源 30：OpenInfra：移动云公有云的 OpenStack/KVM 架构与虚拟机磁盘服务">[30]</a></td>
             <td role="cell" data-label="Hyper-V"></td>
             <td role="cell" data-label="QEMU">跨版本机型兼容<a class="cloud-ref" href="https://www.openeuler.org/zh/blog/20230811-yidong/20230811-yidong.html" target="_blank" rel="noopener noreferrer" title="移动云跨操作系统云主机迁移优化：QEMU、libvirt 与设备状态兼容" aria-label="来源 32：移动云跨操作系统云主机迁移优化：QEMU、libvirt 与设备状态兼容">[32]</a></td>
             <td role="cell" data-label="libvirt">CPU 特性检查<a class="cloud-ref" href="https://www.openeuler.org/zh/blog/20230811-yidong/20230811-yidong.html" target="_blank" rel="noopener noreferrer" title="移动云跨操作系统云主机迁移优化：QEMU、libvirt 与设备状态兼容" aria-label="来源 32：移动云跨操作系统云主机迁移优化：QEMU、libvirt 与设备状态兼容">[32]</a></td>
@@ -335,17 +335,17 @@
             <td role="cell" data-label="vDPA"></td>
           </tr>
           <tr role="row">
-            <th scope="row" role="rowheader">IBM Cloud<small>VPC 块存储 · Gen 3 GPU</small></th>
-            <td role="cell" data-label="KVM">VPC 标准镜像建卷<a class="cloud-ref" href="https://cloud.ibm.com/docs/vpc?interface=ui&amp;locale=en&amp;topic=vpc-vpc-encryption-about" target="_blank" rel="noopener noreferrer" title="Data encryption for IBM Cloud VPC: Secure storage solutions" aria-label="来源 61：Data encryption for IBM Cloud VPC: Secure storage solutions">[61]</a></td>
+            <th scope="row" role="rowheader">IBM Cloud<small>Virtual Servers for VPC</small></th>
+            <td role="cell" data-label="KVM">Intel 虚拟服务器<a class="cloud-ref" href="https://cloud.ibm.com/docs/sap?topic=sap-intro-sap-cloud-vpc" target="_blank" rel="noopener noreferrer" title="IBM Cloud VPC：Intel 虚拟服务器的托管 KVM 架构" aria-label="来源 61：IBM Cloud VPC：Intel 虚拟服务器的托管 KVM 架构">[61]</a></td>
             <td role="cell" data-label="Hyper-V"></td>
-            <td role="cell" data-label="QEMU">VPC 标准镜像建卷<a class="cloud-ref" href="https://cloud.ibm.com/docs/vpc?interface=ui&amp;locale=en&amp;topic=vpc-vpc-encryption-about" target="_blank" rel="noopener noreferrer" title="Data encryption for IBM Cloud VPC: Secure storage solutions" aria-label="来源 61：Data encryption for IBM Cloud VPC: Secure storage solutions">[61]</a></td>
+            <td role="cell" data-label="QEMU">VPC 标准镜像建卷<a class="cloud-ref" href="https://cloud.ibm.com/docs/vpc?interface=ui&amp;locale=en&amp;topic=vpc-vpc-encryption-about" target="_blank" rel="noopener noreferrer" title="Data encryption for IBM Cloud VPC: Secure storage solutions" aria-label="来源 62：Data encryption for IBM Cloud VPC: Secure storage solutions">[62]</a></td>
             <td role="cell" data-label="libvirt"></td>
-            <td role="cell" data-label="virtio">GPU VM 网络/块设备<a class="cloud-ref" href="https://cloud.ibm.com/docs/vpc?topic=vpc-accelerated-profile-family" target="_blank" rel="noopener noreferrer" title="Accelerated (GPU) instance profiles - Gen 3" aria-label="来源 62：Accelerated (GPU) instance profiles - Gen 3">[62]</a></td>
+            <td role="cell" data-label="virtio">第三代 GPU 实例<a class="cloud-ref" href="https://cloud.ibm.com/docs/vpc?topic=vpc-accelerated-profile-family" target="_blank" rel="noopener noreferrer" title="Accelerated (GPU) instance profiles - Gen 3" aria-label="来源 63：Accelerated (GPU) instance profiles - Gen 3">[63]</a></td>
             <td role="cell" data-label="vhost-user"></td>
             <td role="cell" data-label="DPDK"></td>
             <td role="cell" data-label="SPDK"></td>
             <td role="cell" data-label="VFIO"></td>
-            <td role="cell" data-label="SR-IOV">H100/H200 集群网络<a class="cloud-ref" href="https://cloud.ibm.com/docs/vpc?topic=vpc-accelerated-profile-family" target="_blank" rel="noopener noreferrer" title="Accelerated (GPU) instance profiles - Gen 3" aria-label="来源 62：Accelerated (GPU) instance profiles - Gen 3">[62]</a></td>
+            <td role="cell" data-label="SR-IOV">H100/H200 集群网络<a class="cloud-ref" href="https://cloud.ibm.com/docs/vpc?topic=vpc-accelerated-profile-family" target="_blank" rel="noopener noreferrer" title="Accelerated (GPU) instance profiles - Gen 3" aria-label="来源 63：Accelerated (GPU) instance profiles - Gen 3">[63]</a></td>
             <td role="cell" data-label="vDPA"></td>
           </tr>
         </tbody>
@@ -354,7 +354,7 @@
 <h3 id="agent-sandbox">智能体沙箱与轻量级虚拟机</h3>
     <div class="cloud-grid sandbox">
       <table role="table" aria-labelledby="agent-sandbox">
-        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">厂商与产品</th><th scope="col" role="columnheader">隔离方式        </th><th scope="col" role="columnheader">启动与复用        </th></tr></thead>
+        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">厂商与沙箱产品</th><th scope="col" role="columnheader">隔离方式        </th><th scope="col" role="columnheader">启动与复用        </th></tr></thead>
         <tbody role="rowgroup">
           <tr role="row">
             <th scope="row" role="rowheader">阿里云<small>Agent Sandbox</small></th>
@@ -417,11 +417,11 @@
 <tr role="row">
 <th class="industry-group" scope="rowgroup" rowspan="3">CPU</th>          <td class="industry-providers" role="cell">Intel</td>
           <th scope="row" role="rowheader"><span><a href="https://www.intel.cn/content/www/cn/zh/products/details/processors/xeon.html" target="_blank" rel="noopener noreferrer" aria-label="Intel：Xeon 官方介绍" title="Xeon 官方介绍">Xeon</a></span><small>第 4、5 代至强可扩展处理器，至强 6</small></th>
-          <td role="cell">通过 VT-x 执行客户机代码，通过 EPT 转换客户机物理地址。支持 TDX 的型号可为机密虚拟机隔离内存。&#8288;<a class="cloud-ref" href="https://www.intel.com/content/www/us/en/developer/tools/trust-domain-extensions/overview.html" target="_blank" rel="noopener noreferrer" title="Xeon：TDX" aria-label="来源 63：Xeon：TDX">[63]</a></td>
+          <td role="cell">通过 VT-x 执行客户机代码，通过 EPT 转换客户机物理地址。支持 TDX 的型号可为机密虚拟机隔离内存。&#8288;<a class="cloud-ref" href="https://www.intel.com/content/www/us/en/developer/tools/trust-domain-extensions/overview.html" target="_blank" rel="noopener noreferrer" title="Xeon：TDX" aria-label="来源 64：Xeon：TDX">[64]</a></td>
         </tr><tr role="row">
           <td class="industry-providers" role="cell">AMD</td>
           <th scope="row" role="rowheader"><span><a href="https://www.amd.com/zh-cn/products/processors/server/epyc.html" target="_blank" rel="noopener noreferrer" aria-label="AMD：EPYC 官方介绍" title="EPYC 官方介绍">EPYC</a></span><small>7003、9004、9005 系列</small></th>
-          <td role="cell">通过 AMD-V 与嵌套页表支持虚拟机运行。SEV-SNP 通过反向映射表检查加密内存页的归属。&#8288;<a class="cloud-ref" href="https://www.amd.com/en/developer/sev.html" target="_blank" rel="noopener noreferrer" title="EPYC：SEV-SNP" aria-label="来源 64：EPYC：SEV-SNP">[64]</a></td>
+          <td role="cell">通过 AMD-V 与嵌套页表支持虚拟机运行。SEV-SNP 通过反向映射表检查加密内存页的归属。&#8288;<a class="cloud-ref" href="https://www.amd.com/en/developer/sev.html" target="_blank" rel="noopener noreferrer" title="EPYC：SEV-SNP" aria-label="来源 65：EPYC：SEV-SNP">[65]</a></td>
         </tr><tr role="row">
           <td class="industry-providers" role="cell">NVIDIA</td>
           <th scope="row" role="rowheader"><span><a href="https://www.nvidia.cn/data-center/grace-cpu/" target="_blank" rel="noopener noreferrer" aria-label="NVIDIA：Grace CPU 官方介绍" title="Grace CPU 官方介绍">Grace CPU</a></span></th>
@@ -431,15 +431,15 @@
 <tr role="row">
 <th class="industry-group" scope="rowgroup" rowspan="3">GPU</th>          <td class="industry-providers" role="cell">NVIDIA</td>
           <th scope="row" role="rowheader"><span><a href="https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/tesla-product-literature/Tesla-V100-PCIe-Product-Brief.pdf" target="_blank" rel="noopener noreferrer" aria-label="NVIDIA：V100 官方介绍" title="V100 官方介绍">V100</a>、<a href="https://www.nvidia.com/en-us/data-center/tesla-t4/" target="_blank" rel="noopener noreferrer" aria-label="NVIDIA：T4 官方介绍" title="T4 官方介绍">T4</a>、<a href="https://www.nvidia.com/en-us/data-center/products/a10-gpu/" target="_blank" rel="noopener noreferrer" aria-label="NVIDIA：A10 官方介绍" title="A10 官方介绍">A10</a>、<a href="https://www.nvidia.com/en-us/data-center/l4/" target="_blank" rel="noopener noreferrer" aria-label="NVIDIA：L4 官方介绍" title="L4 官方介绍">L4</a></span><small>Volta、Turing、Ampere、Ada Lovelace</small></th>
-          <td role="cell">分时 vGPU 为每台虚拟机分配一定容量的显存，由调度器在多个虚拟机之间轮换 GPU 的执行时间。&#8288;<a class="cloud-ref" href="https://docs.nvidia.com/vgpu/19.0/grid-vgpu-user-guide/grid-vgpu-introduction.html" target="_blank" rel="noopener noreferrer" title="V100、T4、A10、L4：分时 vGPU" aria-label="来源 65：V100、T4、A10、L4：分时 vGPU">[65]</a></td>
+          <td role="cell">分时 vGPU 为每台虚拟机分配一定容量的显存，由调度器在多个虚拟机之间轮换 GPU 的执行时间。&#8288;<a class="cloud-ref" href="https://docs.nvidia.com/vgpu/19.0/grid-vgpu-user-guide/grid-vgpu-introduction.html" target="_blank" rel="noopener noreferrer" title="V100、T4、A10、L4：分时 vGPU" aria-label="来源 66：V100、T4、A10、L4：分时 vGPU">[66]</a></td>
         </tr><tr role="row">
           <td class="industry-providers" role="cell">NVIDIA</td>
           <th scope="row" role="rowheader"><span><a href="https://www.nvidia.com/en-us/data-center/a100/" target="_blank" rel="noopener noreferrer" aria-label="NVIDIA：A100 官方介绍" title="A100 官方介绍">A100</a>、<a href="https://www.nvidia.com/en-us/data-center/h100/" target="_blank" rel="noopener noreferrer" aria-label="NVIDIA：H100 官方介绍" title="H100 官方介绍">H100</a>、<a href="https://www.nvidia.com/en-us/data-center/h200/" target="_blank" rel="noopener noreferrer" aria-label="NVIDIA：H200 官方介绍" title="H200 官方介绍">H200</a>、<a href="https://www.nvidia.com/en-us/data-center/hgx/" target="_blank" rel="noopener noreferrer" aria-label="NVIDIA：B200 官方介绍" title="B200 官方介绍">B200</a></span></th>
-          <td role="cell">Ampere（A100）、Hopper（H100、H200）与 Blackwell（B200）支持多实例 GPU（MIG）。单卡最多划分为 7 个 GPU 实例，每个实例独占一组计算单元与显存分区。&#8288;<a class="cloud-ref" href="https://docs.nvidia.com/datacenter/tesla/mig-user-guide/latest/supported-gpus.html" target="_blank" rel="noopener noreferrer" title="A100、H100、H200、B200：多实例 GPU（MIG）" aria-label="来源 66：A100、H100、H200、B200：多实例 GPU（MIG）">[66]</a></td>
+          <td role="cell">Ampere（A100）、Hopper（H100、H200）与 Blackwell（B200）支持多实例 GPU（MIG）。单卡最多划分为 7 个 GPU 实例，每个实例独占一组计算单元与显存分区。&#8288;<a class="cloud-ref" href="https://docs.nvidia.com/datacenter/tesla/mig-user-guide/latest/supported-gpus.html" target="_blank" rel="noopener noreferrer" title="A100、H100、H200、B200：多实例 GPU（MIG）" aria-label="来源 67：A100、H100、H200、B200：多实例 GPU（MIG）">[67]</a></td>
         </tr><tr role="row">
           <td class="industry-providers" role="cell">AMD</td>
           <th scope="row" role="rowheader"><span><a href="https://www.amd.com/en/products/accelerators/instinct/mi300/mi300x.html" target="_blank" rel="noopener noreferrer" aria-label="AMD：Instinct MI300X 官方介绍" title="Instinct MI300X 官方介绍">Instinct MI300X</a>、<a href="https://www.amd.com/en/products/accelerators/instinct/mi300/mi325x.html" target="_blank" rel="noopener noreferrer" aria-label="AMD：Instinct MI325X 官方介绍" title="Instinct MI325X 官方介绍">Instinct MI325X</a>、<a href="https://www.amd.com/en/products/accelerators/instinct/mi350/mi350x.html" target="_blank" rel="noopener noreferrer" aria-label="AMD：Instinct MI350X 官方介绍" title="Instinct MI350X 官方介绍">Instinct MI350X</a></span></th>
-          <td role="cell">MxGPU 驱动在宿主机上启用 SR-IOV，将 GPU 的虚拟功能（VF）分配给虚拟机。客户机驱动通过 VF 提交计算任务。&#8288;<a class="cloud-ref" href="https://instinct.docs.amd.com/projects/virt-drv/en/latest/" target="_blank" rel="noopener noreferrer" title="Instinct MI300X、Instinct MI325X、Instinct MI350X：MxGPU 驱动" aria-label="来源 67：Instinct MI300X、Instinct MI325X、Instinct MI350X：MxGPU 驱动">[67]</a></td>
+          <td role="cell">MxGPU 驱动在宿主机上启用 SR-IOV，将 GPU 的虚拟功能（VF）分配给虚拟机。客户机驱动通过 VF 提交计算任务。&#8288;<a class="cloud-ref" href="https://instinct.docs.amd.com/projects/virt-drv/en/latest/" target="_blank" rel="noopener noreferrer" title="Instinct MI300X、Instinct MI325X、Instinct MI350X：MxGPU 驱动" aria-label="来源 68：Instinct MI300X、Instinct MI325X、Instinct MI350X：MxGPU 驱动">[68]</a></td>
         </tr>      </tbody>
       <tbody role="rowgroup">
 <tr role="row">
@@ -449,7 +449,7 @@
         </tr><tr role="row">
           <td class="industry-providers" role="cell">Intel</td>
           <th scope="row" role="rowheader"><span><a href="https://www.intel.com/content/www/us/en/products/details/ethernet/800-controllers/e810-controllers.html" target="_blank" rel="noopener noreferrer" aria-label="Intel：Ethernet E810 官方介绍" title="Ethernet E810 官方介绍">Ethernet E810</a></span></th>
-          <td role="cell">通过 SR-IOV 为虚拟机分配网卡虚拟功能。客户机使用自适应虚拟功能（AVF）驱动访问收发队列。&#8288;<a class="cloud-ref" href="https://www.intel.com/content/www/us/en/support/articles/000005722/ethernet-products.html" target="_blank" rel="noopener noreferrer" title="Ethernet E810：SR-IOV" aria-label="来源 68：Ethernet E810：SR-IOV">[68]</a></td>
+          <td role="cell">通过 SR-IOV 为虚拟机分配网卡虚拟功能。客户机使用自适应虚拟功能（AVF）驱动访问收发队列。&#8288;<a class="cloud-ref" href="https://www.intel.com/content/www/us/en/support/articles/000005722/ethernet-products.html" target="_blank" rel="noopener noreferrer" title="Ethernet E810：SR-IOV" aria-label="来源 69：Ethernet E810：SR-IOV">[69]</a></td>
         </tr>      </tbody>
       <tbody role="rowgroup">
 <tr role="row">
@@ -459,7 +459,7 @@
         </tr><tr role="row">
           <td class="industry-providers" role="cell">AMD</td>
           <th scope="row" role="rowheader"><span><a href="https://www.amd.com/en/products/data-processing-units/pensando.html" target="_blank" rel="noopener noreferrer" aria-label="AMD：Pensando 官方介绍" title="Pensando 官方介绍">Pensando</a></span><small>Elba、Salina</small></th>
-          <td role="cell">Elba 通过可编程数据路径处理网络、存储与安全服务。Salina 支持 SR-IOV，可隔离不同负载的流量和资源。&#8288;<a class="cloud-ref" href="https://www.amd.com/content/dam/amd/en/documents/pensando-technical-docs/product-briefs/pensando-salina-product-brief.pdf" target="_blank" rel="noopener noreferrer" title="Pensando：Salina" aria-label="来源 69：Pensando：Salina">[69]</a></td>
+          <td role="cell">Elba 通过可编程数据路径处理网络、存储与安全服务。Salina 支持 SR-IOV，可隔离不同负载的流量和资源。&#8288;<a class="cloud-ref" href="https://www.amd.com/content/dam/amd/en/documents/pensando-technical-docs/product-briefs/pensando-salina-product-brief.pdf" target="_blank" rel="noopener noreferrer" title="Pensando：Salina" aria-label="来源 70：Pensando：Salina">[70]</a></td>
         </tr>      </tbody>
       <tbody role="rowgroup">
 <tr role="row">
@@ -483,15 +483,15 @@
         </tr><tr role="row">
           <td class="industry-providers" role="cell">Canonical</td>
           <th scope="row" role="rowheader"><span><a href="https://ubuntu.com/server" target="_blank" rel="noopener noreferrer" aria-label="Canonical：Ubuntu Server 官方介绍" title="Ubuntu Server 官方介绍">Ubuntu Server</a></span></th>
-          <td role="cell">官方云镜像通过 cloud-init 读取实例元数据，在首次启动时配置用户、SSH 密钥和网络。&#8288;<a class="cloud-ref" href="https://ubuntu.com/cloud/public-cloud/docs/all-clouds-explanation/understanding-ubuntu-cloud-images/" target="_blank" rel="noopener noreferrer" title="Ubuntu Server：官方云镜像" aria-label="来源 70：Ubuntu Server：官方云镜像">[70]</a></td>
+          <td role="cell">官方云镜像通过 cloud-init 读取实例元数据，在首次启动时配置用户、SSH 密钥和网络。&#8288;<a class="cloud-ref" href="https://ubuntu.com/cloud/public-cloud/docs/all-clouds-explanation/understanding-ubuntu-cloud-images/" target="_blank" rel="noopener noreferrer" title="Ubuntu Server：官方云镜像" aria-label="来源 71：Ubuntu Server：官方云镜像">[71]</a></td>
         </tr><tr role="row">
           <td class="industry-providers" role="cell">SUSE</td>
           <th scope="row" role="rowheader"><span><a href="https://www.suse.com/products/server/" target="_blank" rel="noopener noreferrer" aria-label="SUSE：SUSE Linux Enterprise Server 官方介绍" title="SUSE Linux Enterprise Server 官方介绍">SUSE Linux Enterprise Server</a></span></th>
-          <td role="cell">SLES 15 SP6 提供 KVM 和 Xen 两种虚拟化环境，可通过 libvirt 管理虚拟机、虚拟网络和存储。&#8288;<a class="cloud-ref" href="https://documentation.suse.com/sles/15-SP6/single-html/SLES-virtualization/" target="_blank" rel="noopener noreferrer" title="SUSE Linux Enterprise Server：虚拟化支持" aria-label="来源 71：SUSE Linux Enterprise Server：虚拟化支持">[71]</a></td>
+          <td role="cell">SLES 15 SP6 提供 KVM 和 Xen 两种虚拟化环境，可通过 libvirt 管理虚拟机、虚拟网络和存储。&#8288;<a class="cloud-ref" href="https://documentation.suse.com/sles/15-SP6/single-html/SLES-virtualization/" target="_blank" rel="noopener noreferrer" title="SUSE Linux Enterprise Server：虚拟化支持" aria-label="来源 72：SUSE Linux Enterprise Server：虚拟化支持">[72]</a></td>
         </tr><tr role="row">
           <td class="industry-providers" role="cell">Debian 社区</td>
           <th scope="row" role="rowheader"><span><a href="https://www.debian.org/intro/about" target="_blank" rel="noopener noreferrer" aria-label="Debian 社区：Debian 官方介绍" title="Debian 官方介绍">Debian</a></span></th>
-          <td role="cell">内核提供 KVM 模块，QEMU 创建设备模型。可以通过 libvirt 统一配置并管理多台虚拟机。&#8288;<a class="cloud-ref" href="https://wiki.debian.org/KVM" target="_blank" rel="noopener noreferrer" title="Debian：虚拟化支持" aria-label="来源 72：Debian：虚拟化支持">[72]</a></td>
+          <td role="cell">内核提供 KVM 模块，QEMU 创建设备模型。可以通过 libvirt 统一配置并管理多台虚拟机。&#8288;<a class="cloud-ref" href="https://wiki.debian.org/KVM" target="_blank" rel="noopener noreferrer" title="Debian：虚拟化支持" aria-label="来源 73：Debian：虚拟化支持">[73]</a></td>
         </tr><tr role="row">
           <td class="industry-providers" role="cell">openEuler 社区</td>
           <th scope="row" role="rowheader"><span><a href="https://www.openeuler.org/zh/wiki/about/introduce/" target="_blank" rel="noopener noreferrer" aria-label="openEuler 社区：openEuler 官方介绍" title="openEuler 官方介绍">openEuler</a></span></th>
@@ -499,11 +499,11 @@
         </tr><tr role="row">
           <td class="industry-providers" role="cell">龙蜥社区（OpenAnolis）</td>
           <th scope="row" role="rowheader"><span><a href="https://docs.openanolis.cn/anolisos" target="_blank" rel="noopener noreferrer" aria-label="龙蜥社区（OpenAnolis）：Anolis OS 官方介绍" title="Anolis OS 官方介绍">Anolis OS</a></span></th>
-          <td role="cell">阿里云 ECS 提供 Anolis OS 客户机镜像，覆盖 x86-64 和 Arm 架构，包含采用龙蜥内核（ANCK）的版本。&#8288;<a class="cloud-ref" href="https://help.aliyun.com/zh/ecs/anolis-os" target="_blank" rel="noopener noreferrer" title="Anolis OS：客户机镜像" aria-label="来源 73：Anolis OS：客户机镜像">[73]</a></td>
+          <td role="cell">阿里云 ECS 提供 Anolis OS 客户机镜像，覆盖 x86-64 和 Arm 架构，包含采用龙蜥内核（ANCK）的版本。&#8288;<a class="cloud-ref" href="https://help.aliyun.com/zh/ecs/anolis-os" target="_blank" rel="noopener noreferrer" title="Anolis OS：客户机镜像" aria-label="来源 74：Anolis OS：客户机镜像">[74]</a></td>
         </tr><tr role="row">
           <td class="industry-providers" role="cell">OpenCloudOS 社区</td>
           <th scope="row" role="rowheader"><span><a href="https://docs.opencloudos.org/release/oc_intro/" target="_blank" rel="noopener noreferrer" aria-label="OpenCloudOS 社区：OpenCloudOS 官方介绍" title="OpenCloudOS 官方介绍">OpenCloudOS</a></span></th>
-          <td role="cell">OpenCloudOS Stream 的虚拟化指南以 QEMU/KVM 为例，介绍通过 libvirt 配置虚拟机、磁盘、网络和直通设备的方法。&#8288;<a class="cloud-ref" href="https://docs.opencloudos.org/OCS/Virtualization_and_Containers_Guide/Virtualization_userguide/" target="_blank" rel="noopener noreferrer" title="OpenCloudOS：虚拟化支持" aria-label="来源 74：OpenCloudOS：虚拟化支持">[74]</a></td>
+          <td role="cell">OpenCloudOS Stream 的虚拟化指南以 QEMU/KVM 为例，介绍通过 libvirt 配置虚拟机、磁盘、网络和直通设备的方法。&#8288;<a class="cloud-ref" href="https://docs.opencloudos.org/OCS/Virtualization_and_Containers_Guide/Virtualization_userguide/" target="_blank" rel="noopener noreferrer" title="OpenCloudOS：虚拟化支持" aria-label="来源 75：OpenCloudOS：虚拟化支持">[75]</a></td>
         </tr>      </tbody>
       <tbody role="rowgroup">
 <tr role="row">
@@ -523,7 +523,7 @@
 <tr role="row">
 <th class="industry-group" scope="rowgroup" rowspan="4">Hypervisor</th>          <td class="industry-providers" role="cell">Linux 内核社区</td>
           <th scope="row" role="rowheader"><span><a href="https://www.linux-kvm.org/page/Main_Page#Kernel_Virtual_Machine" target="_blank" rel="noopener noreferrer" aria-label="Linux 内核社区：KVM 官方介绍" title="KVM 官方介绍">KVM</a></span></th>
-          <td role="cell">用户态程序通过 /dev/kvm 获取虚拟化接口，创建虚拟机、注册内存并运行 vCPU。内核与硬件协作完成客户机执行和中断注入。&#8288;<a class="cloud-ref" href="https://docs.kernel.org/virt/kvm/api.html" target="_blank" rel="noopener noreferrer" title="KVM：/dev/kvm" aria-label="来源 75：KVM：/dev/kvm">[75]</a></td>
+          <td role="cell">用户态程序通过 /dev/kvm 获取虚拟化接口，创建虚拟机、注册内存并运行 vCPU。内核与硬件协作完成客户机执行和中断注入。&#8288;<a class="cloud-ref" href="https://docs.kernel.org/virt/kvm/api.html" target="_blank" rel="noopener noreferrer" title="KVM：/dev/kvm" aria-label="来源 76：KVM：/dev/kvm">[76]</a></td>
         </tr><tr role="row">
           <td class="industry-providers" role="cell">Xen Project 社区</td>
           <th scope="row" role="rowheader"><span><a href="https://xenproject.org/projects/hypervisor/" target="_blank" rel="noopener noreferrer" aria-label="Xen Project 社区：Xen 官方介绍" title="Xen 官方介绍">Xen</a></span></th>
@@ -555,7 +555,7 @@
 <tr role="row">
 <th class="industry-group" scope="rowgroup" rowspan="2">虚拟 I/O</th>          <td class="industry-providers" role="cell">OASIS VIRTIO 技术委员会</td>
           <th scope="row" role="rowheader"><span><a href="https://docs.oasis-open.org/virtio/virtio/v1.4/virtio-v1.4.html" target="_blank" rel="noopener noreferrer" aria-label="OASIS VIRTIO 技术委员会：virtio 官方介绍" title="virtio 官方介绍">virtio</a></span></th>
-          <td role="cell">定义设备类型、特性协商和 virtqueue。客户机驱动通过共享队列提交缓冲区，设备处理请求后返回完成状态。&#8288;<a class="cloud-ref" href="https://docs.oasis-open.org/virtio/virtio/v1.3/virtio-v1.3.html" target="_blank" rel="noopener noreferrer" title="virtio：virtqueue" aria-label="来源 76：virtio：virtqueue">[76]</a></td>
+          <td role="cell">定义设备类型、特性协商和 virtqueue。客户机驱动通过共享队列提交缓冲区，设备处理请求后返回完成状态。&#8288;<a class="cloud-ref" href="https://docs.oasis-open.org/virtio/virtio/v1.3/virtio-v1.3.html" target="_blank" rel="noopener noreferrer" title="virtio：virtqueue" aria-label="来源 77：virtio：virtqueue">[77]</a></td>
         </tr><tr role="row">
           <td class="industry-providers" role="cell">Linux 内核社区、QEMU 社区</td>
           <th scope="row" role="rowheader"><span><a href="https://linux-kvm.org/page/UsingVhost" target="_blank" rel="noopener noreferrer" aria-label="Linux 内核社区：vhost-net 官方介绍" title="vhost-net 官方介绍">vhost-net</a>、<a href="https://www.qemu.org/docs/master/interop/vhost-user.html" target="_blank" rel="noopener noreferrer" aria-label="QEMU 社区：vhost-user 官方介绍" title="vhost-user 官方介绍">vhost-user</a></span></th>
@@ -585,7 +585,7 @@
 <tr role="row">
 <th class="industry-group" scope="rowgroup" rowspan="2">资源编排</th>          <td class="industry-providers" role="cell">OpenStack 社区</td>
           <th scope="row" role="rowheader"><span><a href="https://www.openstack.org/software/" target="_blank" rel="noopener noreferrer" aria-label="OpenStack 社区：OpenStack 官方介绍" title="OpenStack 官方介绍">OpenStack</a></span></th>
-          <td role="cell">Nova 选择计算节点并管理实例，Neutron 配置租户网络，Cinder 管理块存储卷。三项服务协作完成带网络和持久磁盘的实例部署。&#8288;<a class="cloud-ref" href="https://docs.openstack.org/nova/latest/install/get-started-compute.html" target="_blank" rel="noopener noreferrer" title="OpenStack：Nova" aria-label="来源 77：OpenStack：Nova">[77]</a></td>
+          <td role="cell">Nova 选择计算节点并管理实例，Neutron 配置租户网络，Cinder 管理块存储卷。三项服务协作完成带网络和持久磁盘的实例部署。&#8288;<a class="cloud-ref" href="https://docs.openstack.org/nova/latest/install/get-started-compute.html" target="_blank" rel="noopener noreferrer" title="OpenStack：Nova" aria-label="来源 78：OpenStack：Nova">[78]</a></td>
         </tr><tr role="row">
           <td class="industry-providers" role="cell">KubeVirt 社区</td>
           <th scope="row" role="rowheader"><span><a href="https://kubevirt.io/user-guide/architecture/architecture/" target="_blank" rel="noopener noreferrer" aria-label="KubeVirt 社区：KubeVirt 官方介绍" title="KubeVirt 官方介绍">KubeVirt</a></span></th>
@@ -603,7 +603,7 @@
         </tr><tr role="row">
           <td class="industry-providers" role="cell">Amazon Web Services（AWS）</td>
           <th scope="row" role="rowheader"><span><a href="https://aws.amazon.com/cn/ec2/nitro/" target="_blank" rel="noopener noreferrer" aria-label="Amazon Web Services（AWS）：AWS Nitro System 官方介绍" title="AWS Nitro System 官方介绍">AWS Nitro System</a></span></th>
-          <td role="cell">Nitro Hypervisor 管理虚拟机的处理器和内存，Nitro Cards 分担 VPC 网络、EBS 块存储和管理操作。&#8288;<a class="cloud-ref" href="https://docs.aws.amazon.com/whitepapers/latest/security-design-of-aws-nitro-system/the-components-of-the-nitro-system.html" target="_blank" rel="noopener noreferrer" title="AWS Nitro System：Nitro Cards" aria-label="来源 78：AWS Nitro System：Nitro Cards">[78]</a></td>
+          <td role="cell">Nitro Hypervisor 管理虚拟机的处理器和内存，Nitro Cards 分担 VPC 网络、EBS 块存储和管理操作。&#8288;<a class="cloud-ref" href="https://docs.aws.amazon.com/whitepapers/latest/security-design-of-aws-nitro-system/the-components-of-the-nitro-system.html" target="_blank" rel="noopener noreferrer" title="AWS Nitro System：Nitro Cards" aria-label="来源 79：AWS Nitro System：Nitro Cards">[79]</a></td>
         </tr>      </tbody>
       <tbody role="rowgroup">
 <tr role="row">
@@ -641,7 +641,7 @@
 <tr role="row">
 <th class="industry-group" scope="rowgroup" rowspan="1">GPU 虚拟化软件</th>          <td class="industry-providers" role="cell">NVIDIA</td>
           <th scope="row" role="rowheader"><span><a href="https://www.nvidia.cn/data-center/virtual-solutions/" target="_blank" rel="noopener noreferrer" aria-label="NVIDIA：NVIDIA vGPU 官方介绍" title="NVIDIA vGPU 官方介绍">NVIDIA vGPU</a></span></th>
-          <td role="cell">宿主机的 vGPU Manager 与客户机驱动配合，按 vGPU 类型为虚拟机分配显存等资源。支持的 GPU 可提供分时共享或基于 MIG 的实例。&#8288;<a class="cloud-ref" href="https://docs.nvidia.com/vgpu/latest/grid-vgpu-user-guide/index.html" target="_blank" rel="noopener noreferrer" title="NVIDIA vGPU：vGPU Manager" aria-label="来源 79：NVIDIA vGPU：vGPU Manager">[79]</a></td>
+          <td role="cell">宿主机的 vGPU Manager 与客户机驱动配合，按 vGPU 类型为虚拟机分配显存等资源。支持的 GPU 可提供分时共享或基于 MIG 的实例。&#8288;<a class="cloud-ref" href="https://docs.nvidia.com/vgpu/latest/grid-vgpu-user-guide/index.html" target="_blank" rel="noopener noreferrer" title="NVIDIA vGPU：vGPU Manager" aria-label="来源 80：NVIDIA vGPU：vGPU Manager">[80]</a></td>
         </tr>      </tbody>
       <tbody role="rowgroup">
 <tr role="row">
@@ -667,7 +667,7 @@
         </tr><tr role="row">
           <td class="industry-providers" role="cell">Google Cloud</td>
           <th scope="row" role="rowheader"><span><a href="https://cloud.google.com/products/compute?hl=zh-cn" target="_blank" rel="noopener noreferrer" aria-label="Google Cloud：Compute Engine 官方介绍" title="Compute Engine 官方介绍">Compute Engine</a></span></th>
-          <td role="cell">通过实例模板定义虚拟机配置。托管实例组可按模板批量创建、自动扩缩和修复实例。&#8288;<a class="cloud-ref" href="https://docs.cloud.google.com/compute/docs/instance-groups" target="_blank" rel="noopener noreferrer" title="Compute Engine：托管实例组" aria-label="来源 80：Compute Engine：托管实例组">[80]</a></td>
+          <td role="cell">通过实例模板定义虚拟机配置。托管实例组可按模板批量创建、自动扩缩和修复实例。&#8288;<a class="cloud-ref" href="https://docs.cloud.google.com/compute/docs/instance-groups" target="_blank" rel="noopener noreferrer" title="Compute Engine：托管实例组" aria-label="来源 81：Compute Engine：托管实例组">[81]</a></td>
         </tr><tr role="row">
           <td class="industry-providers" role="cell">Microsoft Azure</td>
           <th scope="row" role="rowheader"><span><a href="https://azure.microsoft.com/zh-cn/products/virtual-machines" target="_blank" rel="noopener noreferrer" aria-label="Microsoft Azure：Azure Virtual Machines 官方介绍" title="Azure Virtual Machines 官方介绍">Azure Virtual Machines</a></span></th>

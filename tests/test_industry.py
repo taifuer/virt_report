@@ -541,6 +541,11 @@ def test_cloud_comparison_preserves_product_scope_and_per_claim_citations(config
     article, = Document(page).root.find("article")
     comparison, = [s for s in article.find("section") if s.attrs.get("id") == "cloud-comparison"]
     architecture, matrix, sandbox = comparison.find("table")
+    assert [vendor["product"] for vendor in vendors] == [
+        "ECS", "CVM", "ECS", "ECS", "BCC", "ECS", "云主机",
+        "Compute Engine", "Azure VM", "Amazon EC2", "OCI Compute", "Virtual Servers for VPC",
+    ]
+    assert architecture.find("thead")[0].find("th")[4].text() == "硬件卸载"
     participants = [v for v in vendors if v.get("sandbox")]
     assert [v["name"] for v in participants] == ["阿里云", "Google Cloud", "Microsoft Azure", "AWS"]
     assert "Cloud Hypervisor" in sandbox.text() and "Firecracker" in sandbox.text()
@@ -555,9 +560,15 @@ def test_cloud_comparison_preserves_product_scope_and_per_claim_citations(config
     assert milestones["KVM"]["year"] == 2007
     assert milestones["vDPA"]["year"] == 2020
     for table in (architecture, matrix, sandbox):
+        sandbox_table = table is sandbox
+        assert table.find("thead")[0].find("th")[0].text() == (
+            "厂商与沙箱产品" if sandbox_table else "厂商与云服务器"
+        )
         rows = table.find("tbody")[0].find("tr")
         for row, vendor in zip(rows, participants if table is sandbox else vendors, strict=True):
-            assert vendor["name"] in row.find("th")[0].text()
+            heading = row.find("th")[0]
+            assert vendor["name"] in heading.text()
+            assert heading.find("small")[0].text() == (vendor["sandbox"] if sandbox_table else vendor)["product"]
             for cell in row.find("td"):
                 refs = cell.find("a")
                 assert bool(refs) == bool(cell.text().strip())
@@ -578,12 +589,23 @@ def test_cloud_evidence_distinguishes_products_and_published_designs():
     assert "fast26-yang.pdf" in ali["sources"]["ALI4"]["url"]
     assert "osdi24/presentation/shu" in ali["sources"]["ALI6"]["url"]
     volc = vendors["火山引擎"]["technologies"]
-    assert volc["KVM"]["scope"] == "边缘 VM"
-    assert volc["SR-IOV"]["scope"] == "VCI 网络"
+    assert "KVM" not in volc and "SR-IOV" not in volc  # Only evidenced for edge VMs and VCI.
+    assert volc["QEMU"] == {"scope": "ECS 网络", "refs": ["VOL1"]}
+    assert volc["vDPA"]["scope"] == "ECS 网络"
+    assert vendors["百度智能云"]["technologies"]["SR-IOV"]["scope"] == "第五代 BCC 本地盘"
+    assert vendors["IBM Cloud"]["technologies"]["KVM"]["scope"] == "Intel 虚拟服务器"
+    assert vendors["IBM Cloud"]["technologies"]["QEMU"]["scope"] == "VPC 标准镜像建卷"
     assert "vhost-user" not in vendors["腾讯云"]["technologies"]
     assert "QEMU" not in vendors["Google Cloud"]["technologies"]
     assert set(vendors["天翼云"]["technologies"]) == {"KVM", "virtio"}
     assert vendors["天翼云"]["technologies"]["KVM"]["scope"] == "ECS c6.large.2"
+    telecom, mobile = vendors["天翼云"], vendors["移动云"]
+    assert "TeleCloudOS 4.0" in telecom["cells"][0]["CT5"]
+    assert "可替代 OpenStack 核心组件" in telecom["cells"][0]["CT6"]
+    assert "紫金 DPU" in telecom["cells"][3]["CT3"]
+    assert "OpenStack" in mobile["cells"][0]["CM6"]
+    assert mobile["technologies"]["KVM"]["refs"] == ["CM6"]
+    assert "KVM" in mobile["cells"][1]["CM6"]
     assert vendors["移动云"]["technologies"]["vDPA"]["refs"] == ["CM4", "CM5"]
     assert not vendors["移动云"]["cells"][-1]
     assert "仅适用于 gVisor" in vendors["Google Cloud"]["sandbox"]["cells"][1]["GCP8"]
