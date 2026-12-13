@@ -41,6 +41,24 @@ def point(key="a", **changes):
                                                    evidence=[dict(ref=key, quote=QUOTE)])]), **changes)
 
 
+def test_first_claim_cannot_spread_to_another_product_or_paragraph():
+    first = "These are the first storage optimized instances to offer the isolation engine."
+    supported = "The memory optimized instances feature the isolation engine."
+    docs = {k: dict(id=k, date="2025-01-02", source_date="2025-01-02", title=k,
+                    publisher="AWS", url="https://aws.amazon.com/" + k, excerpt=quote)
+            for k, quote in (("disk", first), ("ram", supported))}
+    parts = [dict(text="存储优化实例首次提供隔离引擎。", evidence=[dict(ref="disk", quote=first)]),
+             dict(text="内存优化实例支持隔离引擎。", evidence=[dict(ref="ram", quote=supported)])]
+    p = point(title="两类实例采用隔离引擎", refs=list(docs), paragraphs=parts)
+    from virt_report import industry_auto
+    industry_auto._verified_point(p, docs)
+    with pytest.raises(ValueError, match="首发断言"):
+        industry_auto._verified_point(dict(p, title="两类实例首发隔离引擎"), docs)
+    parts[1]["text"] = "内存优化实例首次采用隔离引擎。"
+    with pytest.raises(ValueError, match="首发断言"):
+        industry_auto._verified_point(p, docs)
+
+
 def test_passage_ids_are_source_bound_and_resolve_to_original_text(cfg, monkeypatch):
     from virt_report import industry_auto as auto
     original = "VMs with local NVMe storage now support live migration in public preview (x86-64)."

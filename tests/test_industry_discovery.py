@@ -177,7 +177,7 @@ def test_localized_aws_launch_and_global_page_are_one_sourced_event():
 def test_aws_revision_refetches_only_missing_permalinks_and_reads_exact_local_day():
     url = "https://aws.amazon.com/about-aws/whats-new/2026/11/edge/"
     prior = [dict(publisher="AWS", url=u) for u in (url, url, "https://aws.amazon.com/ec2/")]
-    record = dict(week="2026-W49", candidates=[], sources=[])
+    record = dict(week="2026-W49", start="2026-11-30", end="2026-12-06", candidates=[], sources=[])
     fields = dict(headlineUrl=urlsplit(url).path, headline="EC2 VM recovery preview",
                   postBody="<p>Amazon EC2 virtual machines now support automatic recovery after host failure.</p>",
                   postDateTime="2026-11-29T16:00:00Z")
@@ -194,11 +194,14 @@ def test_aws_revision_refetches_only_missing_permalinks_and_reads_exact_local_da
     row, = record["candidates"]
     assert calls == [url] and row["date"] == "2026-11-30"
     assert not watch.exclusion(row, "2026-11-30", "2026-12-06")
+    assert "原刊链接复核：匹配 1 条" in watch.review_sheet(record)
+    assert "检索" not in watch.review_sheet(record)
     assert watch.exclusion(row, "2026-11-23", "2026-11-29")
     record["candidates"].clear()
     fields["postDateTime"] = "2026-11-29T16:00:00"
     watch._recheck_aws(record, prior, [], fetch)
     assert not record["candidates"] and record["sources"][-1]["status"] == "undated"
+    assert "原刊链接复核：匹配 0 条" in watch.review_sheet(record)
 
 
 def test_partial_copies_of_one_changelog_keep_each_release_once():

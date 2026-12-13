@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from virt_report.config import Config
 from virt_report.locking import process_lock
 
 log = logging.getLogger(__name__)
-DESK_POLICY_VERSION = 7
+DESK_POLICY_VERSION = 8
 EVIDENCE = """
 这是自动出版的中文资讯。优先交代 CPU、内存、磁盘、网络、GPU 直通和中断路径上的实际变化，
 或启动、迁移、热升级、超分和故障恢复的部署进展。产品明示的能力、开放范围和阶段分别写清；
@@ -19,6 +20,9 @@ EVIDENCE = """
 定价、通用 AI 服务，以及已经报道过的进展。实例上新若同时首发硬件隔离机制、新一代网络卸载或设备能力，
 写清该技术和部署范围；同文提到的既有能力不当作首发。除机制本身，也报道具体的生产部署变化，例如
 单虚机跨可用区故障切换、将租户的网关虚机部署到骨干网边缘、迁移时按已用块分配目标虚拟磁盘。
+不同公告发布的不同产品，即便采用同一技术，也要分别判断是否值得刊登。不要把预览与正式可用合成一次发布。
+“采用”不等于“首次采用”。首发断言只放在单一来源且有明确 first 原句的标题或段落，并保留原文的品类限定。
+多来源标题只写共同确认的变化，各型号的独有能力分段引用，不能由当前支持推断过去没有。性能数字注明厂商归属。
 只有原文明确说明本周发生了变化才可刊登；
 date 使用官方原文明确写出的事件日（date_proof），否则使用原文发布日期（source_date）。
 提前公告、本周开始实施的变更写明生效日。保留预览、正式发布的区别，省略无法确认的细节。
@@ -104,6 +108,20 @@ def budget_audit(config: Config, material: dict, usable: dict, rejected: dict, a
     return counts
 
 
+_FIRST = re.compile(r"首发|首次|首个|首批|首款|率先|第一次|第一个")
+
+
+def _check_first_claim(text: object, refs: set[str], evidence: list[dict]) -> None:
+    """A first for one product family cannot establish a first across announcements."""
+    if not isinstance(text, str) or not _FIRST.search(text):
+        return
+    if len(refs) != 1 or not any(
+        item["ref"] in refs and (_FIRST.search(item["quote"]) or re.search(r"\bfirst\b", item["quote"], re.I))
+        for item in evidence
+    ):
+        raise ValueError("首发断言需要明确指向单一来源的首次声明")
+
+
 def _verified_point(point: dict, usable: dict) -> tuple[dict, dict, list]:
     if not isinstance(point, dict):
         raise ValueError("要点格式无效")
@@ -119,6 +137,7 @@ def _verified_point(point: dict, usable: dict) -> tuple[dict, dict, list]:
         if not isinstance(quotes, list) or not quotes:
             raise ValueError("正文缺少原文依据")
         keys = []
+        begin = len(evidence)
         for entry in quotes:
             key = entry.get("ref") if isinstance(entry, dict) else None
             quote = entry.get("quote") if isinstance(entry, dict) else None
@@ -139,9 +158,12 @@ def _verified_point(point: dict, usable: dict) -> tuple[dict, dict, list]:
             cited[key] = watch.citation(source)
             if key not in refs and key not in keys:
                 keys.append(key)
+        paragraph = evidence[begin:]
+        _check_first_claim(part.get("text"), {q["ref"] for q in paragraph}, paragraph)
         body.append(dict(text=part.get("text"), refs=keys))
     if not set(refs) <= cited.keys():
         raise ValueError("标题来源缺少匹配引文")
+    _check_first_claim(point.get("title"), set(refs), evidence)
     return (dict(event=point.get("event"), title=point.get("title"), date=point.get("date"),
                  refs=refs, paragraphs=body), cited, evidence)
 

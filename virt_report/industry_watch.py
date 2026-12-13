@@ -591,8 +591,10 @@ def review_sheet(material: dict) -> str:
     for s in material["sources"]:
         latest = f" · 最新有日期的记录 {s['newest']}" if s.get("newest") else ""
         lines.append(f"{s['publisher']} · {states[s['status']]}{latest} · {s['url']}")
-        if s.get("via"):
+        if s.get("via") == "DeepSeek Search":
             lines.append(f"  {s['via']}：检索 {len(s['queries'])} 次，抓取 {s['fetch_calls']} 次，核到当周原文 {s['matched']} 条")
+        elif s.get("via"):
+            lines.append(f"  {s['via']}：匹配 {s['matched']} 条")
         for lead in s.get("month_only_leads", []):
             lines.append(f"  待查事件日：{lead['month']} · {lead['title']}")
     return "\n".join(lines) + "\n"
@@ -809,6 +811,10 @@ EDITOR = """你为虚拟化业界周报采编产品发布、技术进展和生�
 逐条阅读候选的 passages（原文片段）。先确定本周新增的能力、发布阶段、适用的实例系列或区域，
 再按同一产品的同一里程碑合并来源。不能用另一型号的资料补齐机制或数字。
 每条标题写明发布方、产品和具体变化，正文先说受影响的使用场景，再交代原文明确的条件与限制。
+先把本周变化与原有架构分开。去掉背景描述后，若新增的只是应用接入、工具打包或应用层策略，
+没有改变虚拟机或设备的运行、隔离、资源分配、迁移或部署方式，就不选。沿用既有 microVM 不算新增虚拟化能力。
+用自然、简洁的中文。gated preview 译为“受限预览”，申请或配额条件须有原文依据。
+不要罗列营销场景和无关规格。保留影响技术判断的型号、容量、带宽、区域和使用条件。
 导语用一两句概括本周变化。
 根据原文区分演示、预览、正式可用、上游合入和投入生产。解释变化时可写相关机制、接口和部署条件；
 引用性能数字要交代测试方、基线与公开的测试环境。不从云产品名称推断底层使用 QEMU/KVM。
