@@ -112,6 +112,9 @@ def test_only_reviewed_editions_are_exported_and_retry_is_safe(config):
     assert pages["archive"].index("2025-W02.html") < pages["archive"].index("2025-W01.html")
     assert all("私有未发布" not in html for html in pages.values())
     assert (config.output_dir / "assets/industry.css").is_file() and not config.db_path.exists()
+    assert (config.output_dir / "assets/cloud-tables.js").is_file()
+    assert "cloud-tables.js?v=" in pages["overview"]
+    assert "cloud-tables.js" not in pages["index"]
 
 
 def test_issue_navigation_and_legacy_editorial_fields(config):
@@ -339,7 +342,8 @@ def test_web_routes_use_only_the_published_store(config):
     for path, code in [("/industry", 308), ("/industry/", 200), ("/industry/2025-W01.html", 200),
                        ("/industry/archive.html", 200), ("/industry/overview.html", 200),
                        ("/industry/2025-W06.html", 404), ("/industry/unknown.html", 404),
-                       ("/industry/drafts/brief.json", 404), ("/assets/industry.css", 200)]:
+                       ("/industry/drafts/brief.json", 404), ("/assets/industry.css", 200),
+                       ("/assets/cloud-tables.js", 200)]:
         handler.path = path
         handler._dispatch(head_only=False)
         assert results[-1][0] == code, path
@@ -541,6 +545,14 @@ def test_cloud_comparison_preserves_product_scope_and_per_claim_citations(config
     article, = Document(page).root.find("article")
     comparison, = [s for s in article.find("section") if s.attrs.get("id") == "cloud-comparison"]
     architecture, matrix, sandbox = comparison.find("table")
+    assert [b.attrs["aria-label"] for b in comparison.find("button")] == [
+        "全屏查看主流云厂商虚拟化技术", "全屏查看分产品技术矩阵"
+    ]
+    note, = comparison.find("p")
+    assert matrix.attrs["aria-describedby"] == note.attrs["id"] == "cloud-matrix-note"
+    assert note.text().startswith("*") and "不代表厂商采用时间" in note.text()
+    assert page.index('</table>', page.index('id="technology-matrix"')) < page.index(
+        'id="cloud-matrix-note"') < page.index('id="agent-sandbox"')
     assert [vendor["product"] for vendor in vendors] == [
         "ECS", "CVM", "ECS", "ECS", "BCC", "ECS", "云主机",
         "Compute Engine", "Azure VM", "Amazon EC2", "OCI Compute", "Virtual Servers for VPC",
@@ -589,13 +601,18 @@ def test_cloud_evidence_distinguishes_products_and_published_designs():
     assert "fast26-yang.pdf" in ali["sources"]["ALI4"]["url"]
     assert "osdi24/presentation/shu" in ali["sources"]["ALI6"]["url"]
     volc = vendors["火山引擎"]["technologies"]
-    assert "KVM" not in volc and "SR-IOV" not in volc  # Only evidenced for edge VMs and VCI.
+    assert "KVM" not in volc  # Edge VM evidence does not establish ECS support.
+    assert volc["SR-IOV"] == {"scope": "ByteVisor 直通迁移", "refs": ["VOL6"]}
+    assert "DMA" in vendors["火山引擎"]["cells"][3]["VOL6"]
     assert volc["QEMU"] == {"scope": "ECS 网络", "refs": ["VOL1"]}
     assert volc["vDPA"]["scope"] == "ECS 网络"
     assert vendors["百度智能云"]["technologies"]["SR-IOV"]["scope"] == "第五代 BCC 本地盘"
+    for name in ("vDPA", "VFIO", "vhost-user"):
+        assert vendors["百度智能云"]["technologies"][name] == {"scope": "太行后端", "refs": ["BD4"]}
     assert vendors["IBM Cloud"]["technologies"]["KVM"]["scope"] == "Intel 虚拟服务器"
     assert vendors["IBM Cloud"]["technologies"]["QEMU"]["scope"] == "VPC 标准镜像建卷"
     assert "vhost-user" not in vendors["腾讯云"]["technologies"]
+    assert vendors["腾讯云"]["technologies"]["DPDK"]["refs"] == ["TC7"]
     assert "QEMU" not in vendors["Google Cloud"]["technologies"]
     assert set(vendors["天翼云"]["technologies"]) == {"KVM", "virtio"}
     assert vendors["天翼云"]["technologies"]["KVM"]["scope"] == "ECS c6.large.2"
@@ -604,6 +621,8 @@ def test_cloud_evidence_distinguishes_products_and_published_designs():
     assert "可替代 OpenStack 核心组件" in telecom["cells"][0]["CT6"]
     assert "紫金 DPU" in telecom["cells"][3]["CT3"]
     assert "OpenStack" in mobile["cells"][0]["CM6"]
+    assert "33 个资源池" in mobile["cells"][0]["CM7"]
+    assert mobile["technologies"]["vhost-user"] == {"scope": "极速型云盘", "refs": ["CM8"]}
     assert mobile["technologies"]["KVM"]["refs"] == ["CM6"]
     assert "KVM" in mobile["cells"][1]["CM6"]
     assert vendors["移动云"]["technologies"]["vDPA"]["refs"] == ["CM4", "CM5"]

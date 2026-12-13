@@ -1,15 +1,26 @@
 {% set layers = ['云平台与调度', '虚拟化层', '网络与存储', '硬件卸载', 'GPU 虚拟化'] %}
 {% set tech = milestones.keys() %}
 <section id="cloud-comparison" aria-labelledby="cloud-title">
-  <h2 id="cloud-title">主流云厂商虚拟化技术</h2>
     {% for kind, columns in [('architecture', layers), ('technology', tech), ('sandbox', ['隔离方式', '启动与复用'])] %}
     {% set matrix = kind == 'technology' %}
     {% set sandbox = kind == 'sandbox' %}
-    {% if sandbox %}<h3 id="agent-sandbox">智能体沙箱与轻量级虚拟机</h3>
-    {% elif matrix %}<h3 id="technology-matrix">分产品技术矩阵</h3>
-    <p class="cloud-dates-note">点击年份可查看技术公开里程碑，年份不代表厂商采用时间。各项技术仅对应格内注明的产品或场景，空白表示尚无直接公开依据。</p>{% endif %}
+    {% set heading = 'agent-sandbox' if sandbox else 'technology-matrix' if matrix else 'cloud-title' %}
+    {% set title = '智能体沙箱与轻量级虚拟机' if sandbox else '分产品技术矩阵' if matrix else '主流云厂商虚拟化技术' %}
+    <div class="cloud-panel">
+    <div class="cloud-heading">
+      {% if loop.first %}<h2 id="{{ heading }}">{{ title }}</h2>{% else %}<h3 id="{{ heading }}">{{ title }}</h3>{% endif %}
+      {% if not sandbox %}
+      <button type="button" class="cloud-expand" hidden aria-label="全屏查看{{ title }}" title="全屏查看">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/>
+          <path d="M3 9h6V3m6 0v6h6M9 21v-6H3m18 0h-6v6"/>
+        </svg>
+      </button>
+      {% endif %}
+    </div>
+    <div class="cloud-scroll">
     <div class="cloud-grid {{ kind }}">
-      <table role="table" aria-labelledby="{{ 'agent-sandbox' if sandbox else 'technology-matrix' if matrix else 'cloud-title' }}">
+      <table role="table" aria-labelledby="{{ heading }}"{% if matrix %} aria-describedby="cloud-matrix-note"{% endif %}>
         <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">{{ '厂商与沙箱产品' if sandbox else '厂商与云服务器' }}</th>{% for column in columns %}<th scope="col" role="columnheader">{{ column }}
           {%- if matrix %}
             {% set milestone = milestones[column] %}
@@ -35,6 +46,11 @@
           {% endfor %}
         </tbody>
       </table>
+    </div>
+    {% if matrix %}
+    <p class="cloud-dates-note" id="cloud-matrix-note"><span aria-hidden="true">*</span> 表头年份对应技术公开里程碑，不代表厂商采用时间。点击年份可查阅原始资料。各项技术仅对应所列产品或场景，空白表示暂无公开依据。</p>
+    {% endif %}
+    </div>
     </div>
     {% endfor %}
 </section>

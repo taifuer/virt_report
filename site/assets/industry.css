@@ -70,11 +70,16 @@
 }
 
 #cloud-comparison{scroll-margin-top:5rem}
-#cloud-comparison h3{margin:1.75em 0 0;scroll-margin-top:5rem}
-.cloud-grid{margin-top:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.cloud-panel+.cloud-panel{margin-top:2rem}
+.cloud-heading{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.cloud-heading :is(h2,h3){margin:0;scroll-margin-top:5rem}
+.cloud-expand{display:grid;place-items:center;width:34px;height:34px;flex:none;border:1px solid var(--line);border-radius:8px;color:var(--brand);background:var(--surface);cursor:pointer}
+.cloud-expand:hover{border-color:var(--brand);background:var(--brand-soft)}
+.cloud-panel:not(.is-expanded) .cloud-expand path:last-child,.is-expanded .cloud-expand path:first-child{display:none}
+.cloud-grid{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .cloud-grid table{width:100%;border-spacing:0;table-layout:fixed;font-size:14px;line-height:1.7}
 .cloud-grid.technology table{font-size:13px}
-.industry-overview .cloud-dates-note{margin:0 0 12px;color:var(--muted);font-size:13px}
+.industry-overview .cloud-dates-note{margin:8px 0 0;padding-left:1em;text-indent:-1em;color:var(--muted);font-size:13px;line-height:1.65}
 .cloud-grid .cloud-year{display:block;width:max-content;padding:2px 0;font:500 12px/1.5 var(--mono);color:var(--brand);text-decoration:none}
 .cloud-grid .cloud-year:is(:focus-visible,:hover){text-decoration:underline}
 .cloud-grid.technology thead th:first-child{vertical-align:middle}
@@ -92,20 +97,39 @@
 .cloud-grid thead th:first-child{width:13%}
 .cloud-ref{white-space:nowrap;margin-left:3px;font-size:.85em;vertical-align:super;line-height:1;font-weight:600}
 @media(max-width:1020px){
-  .cloud-grid{border:0;background:transparent}
-  .cloud-grid table,.cloud-grid.technology table,.cloud-grid tbody,.cloud-grid tr,.cloud-grid th{display:block;min-width:0;width:100%}
-  .cloud-grid tr{margin-bottom:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
-  .cloud-grid th{position:static;border-right:none;font-size:16px}
-  .cloud-grid small{display:inline;margin-left:10px}
-  .cloud-grid thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-  .cloud-grid.technology thead{display:block;position:static;clip-path:none;width:auto;height:auto;overflow:visible}
-  .cloud-grid.technology thead tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:1px;overflow:hidden}
-  .cloud-grid.technology thead th:first-child{display:none}
-  .cloud-grid.technology thead th{padding:8px 5px;text-align:center;font-size:13px;border:none}
-  .cloud-grid.technology .cloud-year{margin:auto;width:100%}
-  .cloud-grid td{display:block;position:relative;padding:8px 10px 8px 7.2em;border:0}
-  .cloud-grid td:empty{display:none}
-  .cloud-grid td:before{position:absolute;left:10px;content:attr(data-label);color:var(--muted);font-weight:600}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid{border:0;background:transparent}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid :is(table,tbody,tr,th){display:block;min-width:0;width:100%}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid tr{margin-bottom:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid th{position:static;border-right:none;font-size:16px}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid small{display:inline;margin-left:10px}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid.technology thead{display:block;position:static;clip-path:none;width:auto;height:auto;overflow:visible}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid.technology thead tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:1px;overflow:hidden}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid.technology thead th:first-child{display:none}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid.technology thead th{padding:8px 5px;text-align:center;font-size:13px;border:none}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid.technology .cloud-year{margin:auto;width:100%}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid td{display:block;position:relative;padding:8px 10px 8px 7.2em;border:0}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid td:empty{display:none}
+  :where(.cloud-panel:not(.is-expanded)) .cloud-grid td:before{position:absolute;left:10px;content:attr(data-label);color:var(--muted);font-weight:600}
+}
+html:has(.cloud-dialog[open]){overflow:hidden}
+.cloud-dialog{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:none;color:inherit;background:var(--surface)}
+.cloud-panel.is-expanded{--vendor-width:clamp(120px,14vw,180px);display:flex;flex-direction:column;margin:0;height:100%;background:var(--surface)}
+.is-expanded .cloud-heading{padding:8px 14px;margin:0;justify-content:space-between}
+.is-expanded .cloud-heading :is(h2,h3){font:700 18px/1.4 var(--serif)}
+.is-expanded .cloud-scroll{overflow:auto;overscroll-behavior:contain;scroll-padding:5rem 0 0 var(--vendor-width);outline-offset:-3px}
+.is-expanded .cloud-grid{border-radius:0;border-inline:0;min-width:1040px}
+.is-expanded .technology{min-width:1120px}
+.is-expanded .cloud-grid th{position:sticky;background:var(--surface);left:0;z-index:1}
+.is-expanded .cloud-grid thead th{left:auto;top:0;background:var(--surface-2);z-index:2}
+.is-expanded .cloud-grid thead th:first-child{left:0;z-index:3;width:var(--vendor-width);border-right:1px solid var(--line)}
+.is-expanded .cloud-grid :is(td,th):nth-child(n+3){border-left:1px solid var(--surface-2)}
+.is-expanded .technology :is(td,th){padding-inline:6px}
+.is-expanded .cloud-dates-note{position:sticky;left:0;padding:0 12px 12px 2em}
+@media(max-width:1020px){
+  .cloud-expand{width:40px;height:40px}
+  .is-expanded .cloud-scroll{scroll-snap-type:x proximity}
+  .is-expanded thead th:not(:first-child){scroll-snap-align:none start}
 }
 @media(max-width:430px){
   .industry-title-row{--industry-title-size:clamp(22px,calc((100vw - 165px) / 7),30px);column-gap:5px}

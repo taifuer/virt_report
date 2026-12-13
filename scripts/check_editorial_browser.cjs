@@ -36,6 +36,32 @@ const destinations = {
   industry: ['industry/overview.html', 'industry/index.html'],
   research: ['kvm-forum.html', 'academic-conferences.html'],
 };
+async function checkCloudTables(page, mobile) {
+  if (mobile) await page.evaluate(() => {
+    Element.prototype.requestFullscreen = () => Promise.reject(new Error('Fullscreen disabled'));
+  });
+  assert.equal(await page.locator('.cloud-expand:visible').count(), 2);
+  for (const kind of ['architecture', 'technology']) {
+    const panel = page.locator('.cloud-panel:has(.' + kind + ')');
+    const button = panel.locator('button');
+    await button.evaluate(el => el.scrollIntoView({block: 'center', behavior: 'instant'}));
+    const before = await page.evaluate(() => scrollY);
+    await button.click();
+    await panel.locator('.cloud-scroll[tabindex]').waitFor();
+    const scroll = panel.locator('.cloud-scroll');
+    await scroll.evaluate(el => el.scrollTo(350, 200));
+    assert.ok(await scroll.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const header = el.querySelector('thead th').getBoundingClientRect();
+      const vendor = el.querySelector('tbody th').getBoundingClientRect();
+      return el.scrollTop > 0 && Math.abs(header.top - box.top) < 2 && Math.abs(vendor.left - box.left) < 2;
+    }));
+    if (mobile) await page.keyboard.press('Escape');
+    else await button.click();
+    await page.locator('.cloud-panel.is-expanded').waitFor({state: 'detached'});
+    assert.ok(await button.evaluate((el, y) => document.activeElement === el && Math.abs(scrollY - y) < 2, before));
+  }
+}
 async function main() {
   fs.mkdirSync(shots, {recursive: true});
   const browser = await launchBrowser();
@@ -107,6 +133,10 @@ async function main() {
             new URL(path, page.url()).pathname), '/' + href);
           if (mobile) assert(await menu.locator('a.on').isVisible());
           assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+          if (href === 'industry/overview.html') {
+            if (mobile) await toggle.click();
+            await checkCloudTables(page, mobile);
+          }
         }
       }
       await page.goto('https://editorial.test/index.html');

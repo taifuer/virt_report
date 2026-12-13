@@ -33,7 +33,7 @@ HOME_REPORT_LIMITS = {"daily": 15, "weekly": 9, "monthly": 6}
 STATIC_ASSET_NAMES = ("brand-mark.png", "github-mark.svg", "site.css", "site.js", "home-calendar.js")
 FORUM_ASSET_NAMES = ("forum.css", "mechanisms.css", "mechanism-viewer.css", "mechanism-viewer.js")
 SEARCH_ASSET_NAMES = ("search.css", "editorial-search.js")
-INDUSTRY_ASSET_NAMES = ("industry.css",)
+INDUSTRY_ASSET_NAMES = ("industry.css", "cloud-tables.js")
 FAVICON_ASSET_NAMES = ("favicon-32.png", "favicon.ico")
 MECHANISM_DIAGRAM_NAMES = (
     "device-io-read-handoff",
@@ -387,6 +387,7 @@ def render_industry_html(config: Config, page: str = "index", *, editions: list 
         providers = industry.cloud_platforms()
         return _env().get_template("industry_overview.html").render(
             **context, providers=providers,
+            tables_version=hashlib.sha256((ASSETS_DIR / "cloud-tables.js").read_bytes()).hexdigest()[:12],
             layers=industry.overview_layers(source_offset=sum(len(p['sources']) for p in providers)),
             milestones=industry.technology_milestones(providers))
     if page == "archive":
@@ -412,8 +413,8 @@ def render_industry(config: Config) -> list[Path]:
     from virt_report import industry
 
     editions = industry.issues(config)
-    industry.write_text(config.output_dir / "assets/industry.css",
-                        (ASSETS_DIR / "industry.css").read_text(encoding="utf-8"))
+    for name in INDUSTRY_ASSET_NAMES:
+        industry.write_text(config.output_dir / "assets" / name, (ASSETS_DIR / name).read_text(encoding="utf-8"))
     paths = []
     for page in ["overview", *(issue["week"] for issue in editions), "archive", "index"]:
         path = config.output_dir / "industry" / f"{page}.html"
