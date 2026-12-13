@@ -551,6 +551,7 @@ def test_cloud_comparison_preserves_product_scope_and_per_claim_citations(config
     note, = comparison.find("p")
     assert matrix.attrs["aria-describedby"] == note.attrs["id"] == "cloud-matrix-note"
     assert note.text().startswith("*") and "不代表厂商采用时间" in note.text()
+    assert "产品、代际或场景" in note.text() and "空白不代表未采用" in note.text()
     assert page.index('</table>', page.index('id="technology-matrix"')) < page.index(
         'id="cloud-matrix-note"') < page.index('id="agent-sandbox"')
     assert [vendor["product"] for vendor in vendors] == [
@@ -600,8 +601,13 @@ def test_cloud_evidence_distinguishes_products_and_published_designs():
     assert "DOPPIO / RISTRETTO" in ali["technologies"]["SR-IOV"]["scope"]
     assert "fast26-yang.pdf" in ali["sources"]["ALI4"]["url"]
     assert "osdi24/presentation/shu" in ali["sources"]["ALI6"]["url"]
+    assert ali["technologies"]["QEMU"] == {"scope": "ECS 虚拟机热升级", "refs": ["ALI8"]}
+    assert "生产环境" in ali["cells"][1]["ALI8"]
+    assert ali["sources"]["ALI8"]["url"] == "https://developer.aliyun.com/article/793850"
     volc = vendors["火山引擎"]["technologies"]
-    assert "KVM" not in volc  # Edge VM evidence does not establish ECS support.
+    assert volc["KVM"] == {"scope": "字节跳动云基础设施", "refs": ["VOL7"]}
+    assert "字节跳动的云基础设施" in vendors["火山引擎"]["cells"][1]["VOL7"]
+    assert "kvm-forum-2026/talk/AWM8WP/" in vendors["火山引擎"]["sources"]["VOL7"]["url"]
     assert volc["SR-IOV"] == {"scope": "ByteVisor 直通迁移", "refs": ["VOL6"]}
     assert "DMA" in vendors["火山引擎"]["cells"][3]["VOL6"]
     assert volc["QEMU"] == {"scope": "ECS 网络", "refs": ["VOL1"]}
@@ -613,10 +619,14 @@ def test_cloud_evidence_distinguishes_products_and_published_designs():
     assert vendors["IBM Cloud"]["technologies"]["QEMU"]["scope"] == "VPC 标准镜像建卷"
     assert "vhost-user" not in vendors["腾讯云"]["technologies"]
     assert vendors["腾讯云"]["technologies"]["DPDK"]["refs"] == ["TC7"]
-    assert "QEMU" not in vendors["Google Cloud"]["technologies"]
-    assert set(vendors["天翼云"]["technologies"]) == {"KVM", "virtio"}
-    assert vendors["天翼云"]["technologies"]["KVM"]["scope"] == "ECS c6.large.2"
+    for name in ("华为云", "百度智能云", "Google Cloud"):
+        assert "QEMU" not in vendors[name]["technologies"]
     telecom, mobile = vendors["天翼云"], vendors["移动云"]
+    assert telecom["technologies"]["KVM"] == {"scope": "ECS c6.large.2", "refs": ["CT1"]}
+    assert telecom["technologies"]["QEMU"] == {"scope": "智算资源池虚拟机", "refs": ["CT7"]}
+    assert telecom["technologies"]["libvirt"] == {"scope": "智算资源池虚拟机管理", "refs": ["CT7"]}
+    assert "智算资源池" in telecom["cells"][1]["CT7"]
+    assert telecom["sources"]["CT7"]["url"].endswith("china-telecom-whitepaper.pdf#page=19")
     assert "TeleCloudOS 4.0" in telecom["cells"][0]["CT5"]
     assert "可替代 OpenStack 核心组件" in telecom["cells"][0]["CT6"]
     assert "紫金 DPU" in telecom["cells"][3]["CT3"]

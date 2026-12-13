@@ -15,6 +15,10 @@
         "title": "阿里云神龙架构的软硬融合与三代技术演进",
         "url": "https://developer.aliyun.com/article/767355"
       },
+      "ALI8": {
+        "title": "阿里云《弹性计算—无处不在的算力》§3.2：虚拟机云服务器的 QEMU/KVM 热升级",
+        "url": "https://developer.aliyun.com/article/793850"
+      },
       "ALI4": {
         "title": "FAST 2026 · Here, There and Everywhere: The Past, the Present and the Future of Local Storage in Cloud",
         "url": "https://www.usenix.org/system/files/fast26-yang.pdf"
@@ -38,7 +42,8 @@
       },
       {
         "ALI2": "ecs.g5 使用 KVM，ecs.g7 采用神龙架构，早期 t1、s1 使用 Xen。",
-        "ALI3": "2020 年公开的神龙架构使用 Dragonfly Hypervisor。"
+        "ALI3": "2020 年公开的神龙架构使用 Dragonfly Hypervisor。",
+        "ALI8": "2021 年披露的 ECS 热升级方案已用于生产环境，可在线更新用户态 QEMU 和内核中的 KVM 模块。"
       },
       {
         "ALI1": "CIPU 提供 virtio-net、virtio-blk 与 NVMe 接口。",
@@ -59,6 +64,12 @@
         "refs": [
           "ALI2",
           "ALI4"
+        ]
+      },
+      "QEMU": {
+        "scope": "ECS 虚拟机热升级",
+        "refs": [
+          "ALI8"
         ]
       },
       "virtio": {
@@ -206,6 +217,10 @@
         "title": "火山引擎 ECS · 制作 Linux 镜像：安装 Virtio 1.1 驱动",
         "url": "https://docs.volcengine.com/docs/ecs/creating-linux-images?lang=zh"
       },
+      "VOL7": {
+        "title": "KVM Forum 2026 · Scaling CPU Overcommit in KVM：字节跳动的 KVM/QEMU 虚拟化技术栈（讲者 Xiangfeng Cai 简介）",
+        "url": "https://pretalx.com/kvm-forum-2026/talk/AWM8WP/"
+      },
       "VOL6": {
         "title": "CID 2024 · 方应、岑佳辉《自研 DPU 虚拟化卸载方案 ByteVisor 和大规模线上实践》，第 4、6–7、11–13 页",
         "url": "https://gitee.com/china-cid/cid_slides/raw/main/cid2024/%E6%8E%A2%E7%B4%A2%E4%B8%8E%E5%AE%9E%E8%B7%B5%E5%88%86%E8%AE%BA%E5%9D%9B/%E5%AD%97%E8%8A%82%E8%87%AA%E7%A0%94DPU%E8%99%9A%E6%8B%9F%E5%8C%96%E6%96%B9%E6%A1%88%E5%92%8C%E5%A4%A7%E8%A7%84%E7%BA%BF%E4%B8%8A%E6%A8%A1%E5%AE%9E%E8%B7%B5.pdf"
@@ -215,6 +230,7 @@
       {},
       {
         "VOL1": "QEMU 通过 vhost 接入虚拟交换机 BVS。",
+        "VOL7": "字节跳动的云基础设施采用 KVM 和 QEMU。",
         "VOL6": "火山引擎在第三代实例中引入 ByteVisor 2.0。热升级时，新版虚拟机监控器恢复 vCPU、设备和内存槽的状态。"
       },
       {
@@ -230,6 +246,12 @@
       }
     ],
     "technologies": {
+      "KVM": {
+        "scope": "字节跳动云基础设施",
+        "refs": [
+          "VOL7"
+        ]
+      },
       "QEMU": {
         "scope": "ECS 网络",
         "refs": [
@@ -422,6 +444,10 @@
         "title": "弹性云主机 ECS：x86 规格清单，C6 与 C7",
         "url": "https://www.ctyun.cn/document/10000015/10028553"
       },
+      "CT7": {
+        "title": "中国电信天翼云白皮书 §3.4.1.1：智算资源池的多元算力调度，第 19 页",
+        "url": "https://openinfra.org/files/china-telecom-whitepaper.pdf#page=19"
+      },
       "CT2": {
         "title": "Linux 云主机从 Xen 变更为 KVM：驱动与磁盘配置",
         "url": "https://www.ctyun.cn/document/10000015/10029183"
@@ -441,7 +467,8 @@
         "CT6": "其计算管理与调度技术可替代 OpenStack 核心组件。"
       },
       {
-        "CT1": "c6.large.2 使用 KVM，c7.large.2 采用 QingTian 极简虚拟化。"
+        "CT1": "c6.large.2 使用 KVM，c7.large.2 采用 QingTian 极简虚拟化。",
+        "CT7": "智算资源池通过 KubeVirt 将虚拟机纳入 Kubernetes 调度，使用 libvirt 和 qemu-kvm 管理虚拟机，支持热迁移。"
       },
       {
         "CT2": "Linux 实例由 Xen 转为 KVM 时，需检查 virtio 驱动和磁盘挂载配置。"
@@ -458,6 +485,18 @@
         "scope": "ECS c6.large.2",
         "refs": [
           "CT1"
+        ]
+      },
+      "QEMU": {
+        "scope": "智算资源池虚拟机",
+        "refs": [
+          "CT7"
+        ]
+      },
+      "libvirt": {
+        "scope": "智算资源池虚拟机管理",
+        "refs": [
+          "CT7"
         ]
       },
       "virtio": {
