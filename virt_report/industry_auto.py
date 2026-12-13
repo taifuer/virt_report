@@ -26,7 +26,8 @@ EVIDENCE = """
 只有原文明确说明本周发生了变化才可刊登；
 date 使用官方原文明确写出的事件日（date_proof），否则使用原文发布日期（source_date）。
 提前公告、本周开始实施的变更写明生效日。保留预览、正式发布的区别，省略无法确认的细节。
-引用性能数字时注明测试方、比较基线、负载与公开配置。未公布基线时改写为已核实的能力或部署变化。
+优先写绝对规格。引用性能提升时注明测试方、比较基线、负载与公开配置。证据不完整时整句省略，
+不猜测厂商有没有公布基线，不用“原文未说明”来保留缺乏依据的提升数字。
 每段 paragraphs 除 text 外必须提供 evidence 数组，格式为 [{"ref":"资料 id","passage":"该资料 passages 中的键"}]。
 选择直接支持本段变化、范围、阶段与数字的最少原文片段。多处依据分列多项，不复制或改写英文引文。
 每条至少一段引用与事件日期一致的标题来源。不能用标题、网页更新时间、搜索摘要或背景介绍证明新发布。
@@ -122,6 +123,35 @@ def _check_first_claim(text: object, refs: set[str], evidence: list[dict]) -> No
         raise ValueError("首发断言需要明确指向单一来源的首次声明")
 
 
+_NO_BASELINE = re.compile(
+    r"(?:未(?:给出|提供|披露|说明|明确|公布|列出)|缺少|没有|无法确认)[^。；]{0,20}(?:基线|对照组|比较对象|对比对象)"
+    r"|(?:基线|对照组|比较对象|对比对象)(?:不明|未知|未披露|未说明|未提供|未公布)")
+_RELATIVE_METRIC = re.compile(r"\d+(?:\.\d+)?\s*(?:[%％]|倍)")
+
+
+def _supported_prose(text: object) -> str:
+    """Drop a self-disclaimed comparison as a unit; never invent a missing baseline."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("缺少正文")
+    if not (_NO_BASELINE.search(text) and _RELATIVE_METRIC.search(text)):
+        return text
+    sentences = re.split(r"(?<=[。！？])", text)
+    omit = set()
+    for i, sentence in enumerate(sentences):
+        if not _NO_BASELINE.search(sentence):
+            continue
+        omit.add(i)
+        if not _RELATIVE_METRIC.search(sentence):
+            for j in (i - 1, i + 1):
+                if 0 <= j < len(sentences) and _RELATIVE_METRIC.search(sentences[j]):
+                    omit.add(j)
+                    break
+    kept = "".join(s for i, s in enumerate(sentences) if i not in omit)
+    if not kept.strip():
+        raise ValueError("正文只含基线不明的性能比较")
+    return kept.strip()
+
+
 def _verified_point(point: dict, usable: dict) -> tuple[dict, dict, list]:
     if not isinstance(point, dict):
         raise ValueError("要点格式无效")
@@ -159,8 +189,9 @@ def _verified_point(point: dict, usable: dict) -> tuple[dict, dict, list]:
             if key not in refs and key not in keys:
                 keys.append(key)
         paragraph = evidence[begin:]
-        _check_first_claim(part.get("text"), {q["ref"] for q in paragraph}, paragraph)
-        body.append(dict(text=part.get("text"), refs=keys))
+        text = _supported_prose(part.get("text"))
+        _check_first_claim(text, {q["ref"] for q in paragraph}, paragraph)
+        body.append(dict(text=text, refs=keys))
     if not set(refs) <= cited.keys():
         raise ValueError("标题来源缺少匹配引文")
     _check_first_claim(point.get("title"), set(refs), evidence)

@@ -4,7 +4,7 @@ from copy import deepcopy
 
 import pytest
 
-from virt_report import cli, industry, industry_watch as watch
+from virt_report import cli, industry, industry_auto, industry_watch as watch
 from virt_report.config import Config, Render, Storage
 from virt_report.render import render
 
@@ -41,6 +41,18 @@ def point(key="a", **changes):
                                                    evidence=[dict(ref=key, quote=QUOTE)])]), **changes)
 
 
+def test_unsupported_speedup_is_not_published_with_a_disclaimer():
+    fact = "网络带宽最高 600 Gbps。"
+    valid = "AWS 称报文处理性能较 C8gn 提升最多 50%。"
+    unsupported = "AWS 称报文性能最高提升 50%，但原文未给出该数字的对比基线。"
+    assert industry_auto._supported_prose(fact + valid) == fact + valid
+    assert industry_auto._supported_prose(fact + unsupported) == fact
+    assert industry_auto._supported_prose(fact + "性能提升 2 倍。比较基线不明。") == fact
+    assert industry_auto._supported_prose("分配 50％ 的 GPU 时间。" + unsupported) == "分配 50％ 的 GPU 时间。"
+    with pytest.raises(ValueError, match="基线不明"):
+        industry_auto._supported_prose(unsupported)
+
+
 def test_first_claim_cannot_spread_to_another_product_or_paragraph():
     first = "These are the first storage optimized instances to offer the isolation engine."
     supported = "The memory optimized instances feature the isolation engine."
@@ -50,7 +62,6 @@ def test_first_claim_cannot_spread_to_another_product_or_paragraph():
     parts = [dict(text="存储优化实例首次提供隔离引擎。", evidence=[dict(ref="disk", quote=first)]),
              dict(text="内存优化实例支持隔离引擎。", evidence=[dict(ref="ram", quote=supported)])]
     p = point(title="两类实例采用隔离引擎", refs=list(docs), paragraphs=parts)
-    from virt_report import industry_auto
     industry_auto._verified_point(p, docs)
     with pytest.raises(ValueError, match="首发断言"):
         industry_auto._verified_point(dict(p, title="两类实例首发隔离引擎"), docs)
