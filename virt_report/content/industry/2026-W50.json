@@ -1,0 +1,86 @@
+{
+  "week": "2026-W50",
+  "published_on": "2026-12-14",
+  "supersedes_sha256": "2997697856a452290a01d7bf9e8d7f7fbdc2a7c36031ac5d18b4e125878ebae7",
+  "lead": "本周的几项变化涉及工作负载如何在不同主机之间恢复或迁移：CubeSandbox 可以在其他节点上恢复已暂停的沙箱，Red Hat 正式支持从 Hyper-V 冷迁移虚拟机，AWS 则介绍了故障后如何为替代实例保留原有 IP 地址。Google Cloud 也将多主机 TPU 切片纳入 Compute Engine API 管理。",
+  "points": [
+    {
+      "event": "cubesandbox-090-cubestor",
+      "title": "腾讯云开源项目 CubeSandbox 引入 Cubestor，支持跨节点恢复沙箱",
+      "date": "2026-12-11",
+      "refs": [
+        "cube"
+      ],
+      "paragraphs": [
+        {
+          "text": "CubeSandbox v0.9.0 新增 Cubestor 存储引擎。沙箱运行时，常规读写在本地完成，远端的基础数据按需读取并缓存在本地。暂停沙箱时，Cubestor 利用写时复制和块级增量同步保存变更，使沙箱可以在其他节点上恢复。"
+        }
+      ]
+    },
+    {
+      "event": "redhat-mtv5-hyperv-cold-migration-ga",
+      "title": "Red Hat MTV 5 正式支持将 Hyper-V 虚拟机冷迁移至 OpenShift Virtualization",
+      "date": "2026-12-11",
+      "refs": [
+        "mtv"
+      ],
+      "paragraphs": [
+        {
+          "text": "Red Hat 虚拟化迁移工具包（MTV）第 5 版支持从独立的 Hyper-V 主机或 Windows Server 故障转移集群迁移 Windows 和 Linux 虚拟机。工具通过 WinRM 获取虚拟机清单，经 SMB 共享读取 `.vhd` 和 `.vhdx` 磁盘。管理员可以将源端虚拟交换机映射到目标端的 Pod 网络或 Multus 附加网络。此版本仅支持冷迁移，迁移前须关闭源虚拟机。"
+        }
+      ]
+    },
+    {
+      "event": "gce-tpu-v5e-slices",
+      "title": "Google Cloud 支持通过 Compute Engine API 管理 TPU v5e 多主机切片",
+      "date": "2026-12-10",
+      "refs": [
+        "gce"
+      ],
+      "paragraphs": [
+        {
+          "text": "用户可以通过 Compute Engine API 创建和管理 TPU v5e 实例及跨多台主机的 TPU 切片。部署时可使用 Flex-start 或按日历模式预留资源，并可选用自定义操作系统镜像和 Hyperdisk ML 磁盘。"
+        }
+      ]
+    },
+    {
+      "event": "ec2-eni-node-recovery",
+      "title": "AWS 介绍如何在 EC2 实例故障后为替代实例保留原有 IP 地址",
+      "date": "2026-12-07",
+      "refs": [
+        "aws"
+      ],
+      "paragraphs": [
+        {
+          "text": "AWS 公开了一种有状态节点恢复方案：将服务地址绑定到辅助弹性网卡，利用 Auto Scaling 生命周期钩子暂缓替代实例投入服务。确认原实例故障后，将网卡从原实例分离，再挂到同一可用区内的替代实例上。强制分离只作为最后手段；原有 IP 地址可以保留，但网卡上的活动连接会中断。"
+        }
+      ]
+    }
+  ],
+  "sources": {
+    "cube": {
+      "title": "CubeSandbox v0.9.0",
+      "publisher": "腾讯云",
+      "url": "https://github.com/TencentCloud/CubeSandbox/releases/tag/v0.9.0",
+      "date": "2026-12-11"
+    },
+    "mtv": {
+      "title": "Expanding your migration paths: What’s new in Red Hat’s migration toolkit for virtualization 5",
+      "publisher": "Red Hat",
+      "url": "https://www.redhat.com/en/blog/expanding-your-migration-paths-whats-new-red-hats-migration-toolkit-virtualization-5",
+      "date": "2026-12-11"
+    },
+    "gce": {
+      "title": "Compute Engine release notes · December 10, 2026",
+      "publisher": "Google Cloud",
+      "url": "https://docs.cloud.google.com/compute/docs/release-notes#December_10_2026",
+      "date": "2026-12-10"
+    },
+    "aws": {
+      "title": "Stateful node recovery using Amazon EC2 ENI force detach",
+      "publisher": "AWS",
+      "url": "https://aws.amazon.com/blogs/compute/stateful-node-recovery-using-amazon-ec2-eni-force-detach/",
+      "date": "2026-12-07"
+    }
+  }
+}

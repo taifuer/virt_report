@@ -110,6 +110,46 @@ def progress_marker(active: list[dict]) -> tuple[str, bool]:
     return (hashlib.sha256(repr(substantive).encode()).hexdigest(), bool(substantive))
 
 
+def _review_pool(ranked: list[dict], selected: list[dict], limit: int) -> list[dict]:
+    """Give less active projects a second look in a crowded week or month.
+
+    Only rebalance the review pool, never the published items. Keep the leading
+    90%, confirmed milestones and measured results in their original positions.
+    """
+    target = min(4, limit // 15)
+    if not target or len(selected) != limit or len(ranked) <= limit:
+        return selected
+    counts = Counter(r["software_project"] for r in selected)
+    seen = {r["thread_key"] for r in selected}
+    replacements = []
+    removed = set()
+    for row in ranked:
+        project = row["software_project"]
+        evidence = row["engineering"]
+        if (project not in {"qemu", "kvm", "libvirt", "virtio"} or counts[project] >= target
+                or row["thread_key"] in seen or row.get("previous") or evidence["tier"] < 2
+                or not (evidence.get("operations") or evidence.get("paths"))):
+            continue
+        update = original_prose(row.get("revision_update") or "", 500)
+        if len(update) < 140 and re.search(r"\b(?:ping|gentle reminder|any updates?)\b", update, re.I):
+            continue
+        for pos in range(limit - 1, limit - limit // 10 - 1, -1):
+            old = selected[pos]
+            old_ev = old["engineering"]
+            if (pos in removed or counts[old["software_project"]] <= target
+                    or old.get("milestone") or old.get("previous")
+                    or old_ev.get("measured_effect") or old_ev["parts"].get("effect", 0) >= 6
+                    or (old_ev.get("failure_record") or {}).get("status") in {"triggered", "reproducible"}):
+                continue
+            counts[old["software_project"]] -= 1
+            counts[project] += 1
+            seen.add(row["thread_key"])
+            removed.add(pos)
+            replacements.append(row)
+            break
+    return [r for i, r in enumerate(selected) if i not in removed] + replacements
+
+
 def select(rows: list[dict], limit: int, history: dict, *, continuing_limit: int = 5,
            period: str = "daily") -> tuple[list, dict]:
     """Merge exact events *before* spending slots. Balance sources only within equal-value bands."""
@@ -198,5 +238,7 @@ def select(rows: list[dict], limit: int, history: dict, *, continuing_limit: int
             updates += bool(row.get("previous"))
             by_source[name] += 1
             selected.append(row)
+    if period in {"weekly", "monthly"}:
+        selected = _review_pool(candidates, selected, limit)
     counts["budget"] = len(candidates) - len(selected) - counts["continuing_budget"]
     return selected, dict(threads=len(rows), events=len(events), candidates=len(selected), **counts)

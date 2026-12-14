@@ -252,6 +252,10 @@ def prepare(issue: dict) -> dict:
             if not isinstance(part, dict):
                 raise ValueError("正文段落须为对象")
             body.append(dict(text=_text(part.get("text"), "正文"), refs=citations(part.get("refs", []))))
+        # Older editions sometimes cite only the heading. Preserve explicit
+        # paragraph citations, and put otherwise unplaced sources in the lead.
+        placed = {r["number"] for part in body for r in part["refs"]}
+        body[0]["refs"] = [r for r in refs if r["number"] not in placed] + body[0]["refs"]
         identities = p.get("source_events", [])
         if not isinstance(identities, list) or not all(isinstance(s, str) and s for s in identities):
             raise ValueError("来源事件标识无效")

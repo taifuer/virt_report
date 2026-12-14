@@ -24,9 +24,11 @@
   {% if archive %}
     <ul class="industry-archive">{% for ed in editions %}<li><a href="{{ ed.week }}.html"><time datetime="{{ ed.week }}">{{ week_label(ed.week) }}</time></a><span>{{ ed.points|length }} 条</span><p>{{ prose(ed.lead) }}</p></li>{% else %}<li>暂无已发布的业界周报。</li>{% endfor %}</ul>
   {% elif issue %}
+    {% if issue.points|length != 1 or issue.lead.rstrip('。') != issue.points[0].title.rstrip('。') %}
     <p class="industry-lead">{{ prose(issue.lead) }}</p>
+    {% endif %}
     {% if issue.points %}<ol class="industry-points">{% for p in issue.points %}
-      <li id="{{ p.event }}"><h2>{{ p.title }}&nbsp;{{ refs(p.refs) }}</h2>
+      <li id="{{ p.event }}"><h2><a href="{{ p.refs[0].url }}" target="_blank" rel="noopener noreferrer">{{ p.title }}</a></h2>
         <time datetime="{{ p.date }}">{{ p.date }}{% if p.locators %} · {{ p.locators|join('、') }}{% endif %}</time>
         {% for part in p.paragraphs %}<p>{{ prose(part.text) }}{% if part.refs %}&nbsp;{{ refs(part.refs) }}{% endif %}</p>{% endfor %}
       </li>{% endfor %}</ol>{% endif %}

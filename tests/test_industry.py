@@ -74,7 +74,11 @@ def test_references_are_first_cited_shared_and_directly_clickable(config):
     assert [s["url"] for s in ready["sources"]] == ["https://other.example/source", "https://vendor.example/release"]
     page = render.render_industry_html(config, editions=[ready])
     article, = Document(page).root.find("article")
+    heading = article.find("h2")[0]
+    assert heading.text() == "设备预览"
+    assert heading.find("a")[0].attrs["href"] == ready["sources"][0]["url"]
     links = [a for a in article.find("a") if a.attrs.get("class") == "industry-ref"]
+    assert [a for p in article.find("p") for a in p.find("a")] == links
     assert [(a.text(), a.attrs["href"]) for a in links] == [(f"[{s['number']}]", s["url"]) for s in ready["sources"]]
     sources, = article.find("section")
     originals = sources.find("a")
@@ -482,6 +486,28 @@ def test_feed_does_not_follow_third_party_redirects(monkeypatch):
     assert calls == [src.url]
 
 
+def test_blog_byline_and_feed_date_are_distinct():
+    article = Document('<meta property="article:published_time" content="2026-12-07T08:26:01-08:00">'
+                       '<meta name="post_date" content="2026-12-11T00:00:00+00:00">'
+                       '<meta name="dateline" content="2026-12-11T00:00:00.00Z">').root
+    assert watch._publication_date(article, "https://aws.amazon.com/blogs/compute/x") == "2026-12-07"
+    assert watch._publication_date(article, "https://www.redhat.com/en/blog/x") == "2026-12-11"
+    assert watch._publication_date(article, "https://other.example/article") == "2026-12-08"
+
+
+def test_singleton_avoids_duplicate_lead_and_keeps_citation_on_supported_paragraph(config):
+    raw = issue()
+    point = raw["points"][0]
+    raw["lead"] = point["title"] + "。"
+    point["paragraphs"].insert(0, {"text": "第一段。"})
+    prepared = industry.prepare(raw)
+    first, second = prepared["points"][0]["paragraphs"]
+    assert not first["refs"] and second["refs"] == prepared["points"][0]["refs"]
+    html = render.render_industry_html(config, editions=[prepared])
+    assert 'class="industry-lead"' not in html
+    assert html.count('class="industry-ref"') == 1
+
+
 def test_recent_update_does_not_make_an_old_article_a_new_release(config, monkeypatch):
     src = watch.Source("Cloud", "https://cloud.example/atom")
     def fetch(source, url):
@@ -500,7 +526,7 @@ def test_recent_update_does_not_make_an_old_article_a_new_release(config, monkey
         watch._propose(config, material, {})
 
 
-@pytest.mark.parametrize("week", ["2026-W44", "2026-W45", "2026-W46", "2026-W47", "2026-W48", "2026-W49"])
+@pytest.mark.parametrize("week", [f"2026-W{n}" for n in range(44, 51)])
 def test_bundled_edition_and_static_snapshot_agree(week):
     cfg = Config()
     editions = [industry.prepare(json.loads(p.read_text())) for p in industry.BUNDLED.glob("*.json")]
@@ -560,7 +586,9 @@ def test_cloud_comparison_preserves_product_scope_and_per_claim_citations(config
     ]
     assert architecture.find("thead")[0].find("th")[4].text() == "硬件卸载"
     participants = [v for v in vendors if v.get("sandbox")]
-    assert [v["name"] for v in participants] == ["阿里云", "Google Cloud", "Microsoft Azure", "AWS"]
+    assert [v["name"] for v in participants] == [
+        "阿里云", "腾讯云", "火山引擎", "华为云", "百度智能云", "天翼云",
+        "Google Cloud", "Microsoft Azure", "AWS", "Oracle Cloud"]
     assert "Cloud Hypervisor" in sandbox.text() and "Firecracker" in sandbox.text()
     milestones = industry.technology_milestones(vendors)
     columns = matrix.find("thead")[0].find("th")[1:]

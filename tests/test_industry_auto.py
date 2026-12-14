@@ -225,6 +225,17 @@ def test_automation_leaves_last_issue_untouched_when_evidence_or_model_fails(cfg
     assert desk["Cloud"]["eligible"] == int(mode != "no-original") and desk["Cloud"]["cited"] == 0
 
 
+def test_cube_sandbox_ignores_build_manifests_without_discarding_release_notes():
+    source = next(s for s in watch.SOURCES if "/TencentCloud/CubeSandbox/" in s.url)
+    entry = dict(evidence="发布记录原文", url=source.url.removesuffix(".atom") + "/tag/v1")
+    for note in ("Dedicated kernel assets release (BM + PVM guest + PVM host).",
+                 "Test release for PR #2575. Not for production."):
+        entry["excerpt"] = "版本发布：kernel-release-20261208-1\n" + note
+        assert "构建说明" in watch.evidence_problem(entry)
+        entry["excerpt"] += "\nAdds incremental sync for cross-node sandbox resume."
+        assert not watch.evidence_problem(entry)
+
+
 def test_raw_github_releases_use_official_permalink_and_retry_only_failed_endpoint():
     gh = next(s for s in watch.SOURCES if s.publisher == "AMD")
     other = watch.Source("Cloud", "https://cloud.example/feed")

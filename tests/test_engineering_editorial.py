@@ -8,6 +8,22 @@ from virt_report.processing import architecture, engineering, events, rank
 from virt_report.summarize import report
 
 
+def test_review_pool_preserves_ranked_leads_and_protected_evidence():
+    def candidate(i, project, tier=3, update=""):
+        return dict(thread_key=str(i), software_project=project, revision_update=update,
+                    engineering=dict(tier=tier, paths=["迁移"], parts={"effect": 2}))
+
+    selected = [candidate(i, "kvm") for i in range(30)]
+    selected[-1]["milestone"] = "已合并"
+    selected[-2]["engineering"]["failure_record"] = {"status": "triggered"}
+    extra = [candidate(30, "libvirt", update="A gentle ping."), candidate(31, "virtio", tier=1),
+             candidate(32, "libvirt", tier=2), candidate(33, "virtio", tier=2)]
+    ranked = selected + extra
+    assert events._review_pool(ranked, selected, 30) == selected[:27] + selected[-2:] + [extra[2]]
+    assert events._review_pool(ranked[:-2], selected, 30) == selected
+    assert events._review_pool(ranked, selected, 31) == selected
+
+
 @pytest.mark.parametrize("label", ["consider", "deprioritize"])
 def test_december_archive_ranks_real_server_paths_above_peripheral_activity(label):
     annotated = json.loads((Path(__file__).parent / "fixtures/editorial_dec08.json").read_text())

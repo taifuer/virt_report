@@ -270,7 +270,7 @@ def prepare_report_links(content: dict) -> dict:
         for item in content.get(field, []):
             if (field == "overview" and content.get("editorial_policy") and not content.get("fallback")
                     and content.get("generation_status") != "no_activity"
-                    and (prepared["selected_count"] == 1 or item.get("summary_source") == "items")):
+                    and prepared["selected_count"] == 1):
                 continue
             entry = dict(item)
             for text_field in text_fields:

@@ -30,6 +30,20 @@ def test_missing_or_empty_overview_uses_actual_items(overview):
     assert reconcile_overview(result, sections) == result
 
 
+@pytest.mark.parametrize("period, key", [("weekly", "2026-W50"), ("monthly", "2026-12")])
+def test_render_includes_rebuilt_kvm_between_other_project_overviews(period, key):
+    sections = example_sections() + example_sections("kvm", "KVM") + example_sections("libvirt", "Libvirt")
+    overview = reconcile_overview([{"project": name, "summary": "有明确进展。"}
+                                   for name in ("QEMU", "Libvirt")], sections)
+    assert overview[1]["summary_source"] == "items"
+    page = render_report_html(Config(), dict(period=period, period_key=key, label=key, stats={},
+                              editorial_policy="server-engineering-v4", sections=sections,
+                              overview=overview, top_threads=[], watchlist=[], fallback=False))
+    cards = page.split('id="overview"', 1)[1].split("</section>", 1)[0]
+    assert cards.index("<h3>QEMU") < cards.index("<h3>KVM") < cards.index("<h3>Libvirt")
+    assert "本期收录 2 项" in cards
+
+
 def test_meaningful_overview_is_preserved_and_selection_counts_are_updated():
     overview = [{"project": "QEMU", "summary": "设备用途标识与传输层仍在讨论。"}]
     assert reconcile_overview(overview, example_sections()) == overview

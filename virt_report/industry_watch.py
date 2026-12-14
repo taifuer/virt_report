@@ -76,6 +76,7 @@ SOURCES = (
     Source("Cloud Hypervisor", "https://www.cloudhypervisor.org/blog/index.xml"),
     Source("Intel", "https://github.com/intel/confidential-computing.tdx.tdx-module/releases.atom"),
     Source("AMD", "https://github.com/amd/MxGPU-Virtualization/releases.atom"),
+    Source("腾讯云", "https://github.com/TencentCloud/CubeSandbox/releases.atom"),
     Source("NVIDIA", "https://developer.nvidia.com/blog/tag/vgpu/feed/"),
 )
 MECHANISM = re.compile(r"hypervisor|virtio|vhost|vfio|sr-iov|vDPA|microvm|kubevirt|nested virtualization|"
@@ -223,13 +224,25 @@ def _score(title: str, body: str) -> int:
             + 2 * bool(PLATFORM.search(text) and ENGINEERING.search(text)))
 
 
-def _publication_date(root: Node) -> str | None:
+def _publication_date(root: Node, url: str = "") -> str | None:
+    page = urlsplit(url)
+
     def day(value: str | None) -> str | None:
         try:
             stamp = datetime.fromisoformat(value.strip())
+            if page.hostname == "aws.amazon.com" and page.path.startswith("/blogs/"):
+                # Blog bylines use the calendar day in the publisher's own offset.
+                return stamp.date().isoformat()
             return (stamp.astimezone(industry.BEIJING) if stamp.tzinfo else stamp).date().isoformat()
         except (AttributeError, TypeError, ValueError):
             return None
+
+    if page.hostname in {"redhat.com", "www.redhat.com"} and page.path.startswith("/en/blog/"):
+        # The public dateline can differ from the initial CMS publication date.
+        dates = {m.attrs.get("name"): day(m.attrs.get("content")) for m in root.find("meta")
+                 if m.attrs.get("name") in {"post_date", "dateline"}}
+        if dates.get("dateline") and dates.get("post_date") == dates["dateline"]:
+            return dates["dateline"]
 
     for meta in root.find("meta"):
         key = (meta.attrs.get("property") or meta.attrs.get("name") or meta.attrs.get("itemprop") or "").lower()
@@ -428,7 +441,8 @@ def _collect(source: Source, start: date, end: date, fetch, *, api: bool = False
                       score=_score(row["title"], row["excerpt"])) for row in originals
                  if _score(row["title"], row["excerpt"])]
         for day, basis, title, url, summary, detail in entries:
-            score = _score(title, summary) or int(api)  # TDX/MxGPU release titles may contain only a version.
+            # GitHub release titles may contain only a version, including on the Atom fallback.
+            score = _score(title, summary) or int(bool(source.releases_api))
             if start <= day <= end and score and title:
                 found.append(dict(publisher=source.publisher, date=day.isoformat(), date_basis=basis,
                                   source_date=day.isoformat() if basis in {"公告日期", "发布日期"} else None,
@@ -502,7 +516,7 @@ def research(week: str, history: list[dict], web: discovery.WebTools | None = No
                 if source.publisher == "AWS" and (article := _aws_article(root, url)):
                     item.update(article, feed_date=item["date"])
                     return item
-                published = _publication_date(root)
+                published = _publication_date(root, url)
                 if published and source.kind == "feed":
                     item.update(feed_date=item["date"], date=published, source_date=published,
                                 date_basis="发布日期", article_published_on=published)
@@ -625,6 +639,13 @@ def citation(c: dict) -> dict:
 def evidence_problem(c: dict) -> str:
     """Sufficiency is separate from the publisher, date and history gates."""
     kind, excerpt = c["evidence"], c["excerpt"].strip()
+    if kind == "发布记录原文" and c.get("url", "").startswith("https://github.com/"):
+        # A release title and build manifest can exceed the length gate alone.
+        notes = re.sub(r"^(?:预发布|版本发布)：[^\n]*\n?", "", excerpt).strip()
+        if not notes or re.fullmatch(
+                r"Dedicated kernel assets release(?: \([^)]*\))?\.?|"
+                r"Test release for PR #\d+\.?(?: Not for production\.)?", notes, re.I):
+            return "仅含构建说明，缺少技术变化"
     if kind == "订阅摘要":
         if not (c.get("date_basis") == "发布日期" and c.get("source_date")
                 and any(s.kind == "feed" and s.publisher == c["publisher"] and s.url == c.get("feed_url")
