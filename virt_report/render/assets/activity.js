@@ -10,7 +10,8 @@
   const dates = projects[0].rows.map(row => row.dataset.day);
   const last = dates.at(-1);
   const period = controls.querySelector("#activity-period");
-  const unit = controls.querySelector("#activity-unit");
+  const units = controls.querySelector(".activity-units");
+  const choices = units.querySelectorAll("[data-unit]");
   const buttons = controls.querySelectorAll("[data-range]");
   const caption = document.querySelector("#activity-window");
   const labels = {complete: "完整", partial: "部分覆盖", unknown: "未核验", missing: "无记录"};
@@ -32,20 +33,24 @@
   const shiftDay = (s, n) => iso(new Date(Date.parse(s) + n * dayMs));
   const short = date => date.slice(5).replace("-", "/");
   const interval = (a, b) => a === b ? a : a + " 至 " + (a.slice(0, 4) === b.slice(0, 4) ? b.slice(5) : b);
-  let range, selected;
+  let range, selected, unit;
+  function chooseUnit(next) {
+    unit = next;
+    choices.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.unit === unit)));
+    draw();
+  }
   function choose(next) {
     range = next;
     buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.range === range)));
     const single = range === "week" || range === "month";
     period.hidden = !single;
-    unit.parentElement.hidden = single;
+    units.hidden = single;
     if (single) {
       const keys = new Set(dates.map(d => startOf(d, range)));
       period.replaceChildren(...Array.from(keys).reverse().map(key => new Option(
         range === "week" ? interval(key, shiftDay(key, 6)) : key.slice(0, 7).replace("-", " 年 ") + " 月", key)));
     }
-    unit.value = single ? "day" : (range === "3" || range === "6") ? "week" : "month";
-    draw();
+    chooseUnit(single ? "day" : (range === "3" || range === "6") ? "week" : "month");
   }
 
   function buckets() {
@@ -56,14 +61,14 @@
       const visible = single ? startOf(date, range) === first : date >= first;
       projects.forEach(({rows}) => { rows[i].hidden = !visible; });
       if (!visible) return;
-      const key = startOf(date, unit.value);
+      const key = startOf(date, unit);
       if (!groups.has(key)) groups.set(key, {key, indices: []});
       groups.get(key).indices.push(i);
     });
     return Array.from(groups.values(), group => {
       const left = dates[group.indices[0]], right = dates[group.indices.at(-1)];
       const multiYear = dates[0].slice(0, 4) !== last.slice(0, 4) && range === "all";
-      const tick = unit.value !== "month" ? short(left) :
+      const tick = unit !== "month" ? short(left) :
         multiYear ? left.slice(2, 7) : Number(left.slice(5, 7)) + " 月";
       return {...group, left, right, tick, label: interval(left, right)};
     });
@@ -156,7 +161,7 @@
 
   buttons.forEach(b => b.addEventListener("click", () => choose(b.dataset.range)));
   period.addEventListener("change", draw);
-  unit.addEventListener("change", draw);
+  choices.forEach(b => b.addEventListener("click", () => chooseUnit(b.dataset.unit)));
   controls.hidden = false;
   choose("month");
 })();

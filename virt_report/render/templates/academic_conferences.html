@@ -3,6 +3,7 @@
 {% block description %}系统领域会议与经典期刊论文中的虚拟化技术演变。{% endblock %}
 {% block nav_home %}{% endblock %}
 {% block nav_conferences %}on{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="assets/forum.css?v={{ forum_asset_version }}">{% endblock %}
 {% block content %}
 <article class="forum-page academic-page">
   <header>
@@ -31,12 +32,17 @@
   <div class="forum-years">
     {% for period in periods %}
     <section class="research-period" id="{{ period.anchor }}">
-      <h2><span>{{ period.label }}</span>{{ period.headline }}</h2>
+      {% if period.years|length > 1 %}
+      <h2 class="research-phase"><span>{{ period.label }}</span>{{ period.headline }}</h2>
+      {% endif %}
       {% for item in period.years %}
       <div class="research-year"{% if period.years|length > 1 %} id="year-{{ item.year }}"{% endif %}>
-        <div>
-          <a href="conference-papers.html?scope=all&amp;year={{ item.year }}" aria-label="查看 {{ item.year }} 年相关论文">{% if period.years|length > 1 %}{{ item.year }} 年{% else %}查看当年论文{% endif %}</a>
-          <small>{{ item.paper_count - item.monograph_count }} 篇论文{% if item.monograph_count %} · {{ item.monograph_count }} 部专著{% endif %}</small>
+        <div class="annual-heading">
+          {% set heading = 'h3' if period.years|length > 1 else 'h2' %}
+          <{{ heading }}><span>{{ item.year }}</span>{{ item.headline }}</{{ heading }}>
+          <div class="page-actions">
+            <a href="conference-papers.html?scope=all&amp;year={{ item.year }}" aria-label="查看 {{ item.year }} 年相关论文">查看 {{ item.paper_count - item.monograph_count }} 篇论文{% if item.monograph_count %} · {{ item.monograph_count }} 部专著{% endif %}</a>
+          </div>
         </div>
         <div>
           {% for paragraph in item.summary.split('\n\n') %}<p>{{ paragraph }}</p>{% endfor %}

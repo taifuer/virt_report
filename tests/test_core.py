@@ -1415,6 +1415,11 @@ def test_conference_catalogue_is_curated_and_renders_without_documents():
     assert "技术演进" not in timeline.split("<h1>", 1)[1].split("</h1>", 1)[0]
     assert f'{content["paper_count"]} 篇论文' not in timeline
     assert "查看 2026 年相关论文" in timeline
+    for year in content["analysis"]["years"]:
+        count = year["paper_count"] - year["monograph_count"]
+        assert (f'href="conference-papers.html?scope=all&amp;year={year["year"]}" '
+                f'aria-label="查看 {year["year"]} 年相关论文">查看 {count} 篇论文') in timeline
+    assert "查看当年论文" not in timeline
     assert 'href="conference-papers.html">查看全部相关论文</a>' not in timeline
     assert "查看长期演进概述" not in timeline
     assert 'class="forum-overview-mobile"' not in timeline

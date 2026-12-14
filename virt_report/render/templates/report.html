@@ -33,7 +33,7 @@
   {% set has_content = report.selected_count or report.overview or report.period_analysis or report.watchlist %}
   {% set stats_section %}
     <section class="report-section" id="stats">
-      <h2 class="sec-title"><span>统计</span>{% if daily %}<a class="activity-link" href="{{ root }}activity.html">活动趋势</a>{% endif %}</h2>
+      <h2 class="sec-title"><span>统计</span>{% if daily %}<span class="page-actions"><a href="{{ root }}activity.html">活动趋势</a></span>{% endif %}</h2>
       {% if not daily %}<div class="stats"><div class="stat"><span class="n">{{ report.stats.total_threads }}</span><span class="l">活跃线程</span></div><div class="stat"><span class="n">{{ report.stats.total_items }}</span><span class="l">活动条目</span></div><div class="stat"><span class="n">{{ report.stats.ml_patches }}</span><span class="l">补丁邮件</span></div><div class="stat"><span class="n">{{ report.stats.ml_rfc }}</span><span class="l">RFC 邮件</span></div><div class="stat"><span class="n">{{ report.stats.gl_issues_opened }}</span><span class="l">新建 issue</span></div><div class="stat"><span class="n">{{ report.stats.gl_mrs_merged }}</span><span class="l">活跃已合并 MR</span></div></div>{% endif %}
       {% if report.stats.by_project_source %}<div class="dist">
         {% for item in report.stats.by_project_source %}
@@ -58,9 +58,9 @@
   <article class="post">
     {% if not has_content %}<div class="empty">{% if report.generation_status == 'no_activity' %}<h2>本期无动态</h2><p>已完成本期来源采集，未发现活跃线程。</p>{% elif report.generation_status == "no_highlights" %}<h2>本期无精选</h2><p>已核对本期 {{ report.stats.total_threads }} 个活跃线程，没有需要单列报道的新进展。</p>{% else %}<h2>本周期暂无显著动态</h2><p>可能是社区活动较少，或数据采集尚未覆盖该周期。</p>{% endif %}</div>{% if report.stats.total_items or report.stats.total_threads %}{{ stats_section }}{% endif %}{% else %}
     {% if daily %}{{ stats_section }}{% endif %}
-    {% if report.overview %}<section class="report-section" id="overview"><h2 class="sec-title"><span>概览</span></h2><div class="overview-list">{% for o in report.overview %}<article class="overview-card"><h3>{{ o.project }}</h3>
-      <div><p>{{ reference_text(o.summary_parts) }}</p>
-      {% if daily %}<div class="daily-activity">{{ o.count }} 条精选</div>{% endif %}</div></article>{% endfor %}</div></section>{% endif %}
+    {% if report.overview %}<section class="report-section" id="overview"><h2 class="sec-title"><span>概览</span></h2><div class="overview-list">{% for o in report.overview %}<article class="overview-card">
+      {% if daily %}<div class="overview-heading"><h3>{{ o.project }}</h3><span class="count">{{ o.count }} 条精选</span></div>{% else %}<h3>{{ o.project }}</h3>{% endif %}
+      <p>{{ reference_text(o.summary_parts) }}</p></article>{% endfor %}</div></section>{% endif %}
     {% if not daily and not stats_last %}{{ stats_section }}{% endif %}
     {% if daily and not report.selected_count and report.generation_status in ["no_activity", "no_highlights"] %}
       <div class="empty"><h2>{{ "本期无动态" if report.generation_status == "no_activity" else "本期无精选" }}</h2></div>

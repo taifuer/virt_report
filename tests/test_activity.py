@@ -33,6 +33,12 @@ def test_activity_uses_separate_channels_and_keeps_missing_distinct_from_zero():
     assert 'data-range="7"' not in html and "活跃线程" not in html
     assert [b.attrs["data-range"] for b in doc.find("button") if "data-range" in b.attrs] == [
         "week", "month", "3", "6", "12", "all"]
+    assert [b.attrs["data-unit"] for b in doc.find("button") if "data-unit" in b.attrs] == [
+        "day", "week", "month"]
+    assert 'id="activity-unit"' not in html
+    assert doc.find("h1")[0].text() == "社区活动趋势"
+    heading = next(h for h in doc.find("header") if h.find("h1"))
+    assert heading.find("a")[0].attrs["href"] == "daily/index.html"
     conn.close()
 
 

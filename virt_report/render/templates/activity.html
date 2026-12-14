@@ -6,18 +6,20 @@
 {% block head_extra %}<link rel="stylesheet" href="assets/activity.css?v={{ activity_version }}">{% endblock %}
 {% block content %}
 <article class="activity-page">
-  <header><h1 class="title">社区活动趋势</h1><a class="activity-link" href="daily/index.html">社区日报</a></header>
+  <header><h1 class="title">社区活动趋势</h1><span class="page-actions"><a href="daily/index.html">社区日报</a></span></header>
   {% if days %}
   <div class="activity-controls" hidden>
-    <div role="group" aria-label="时间范围">
+    <div class="activity-ranges" role="group" aria-label="时间范围">
       {% for value, label in [('week','自然周'), ('month','自然月'), ('3','近 3 个月'), ('6','近半年'), ('12','近 1 年'), ('all','全部')] %}
       <button type="button" data-range="{{ value }}" aria-pressed="{{ 'true' if value == 'month' else 'false' }}">{{ label }}</button>
       {% endfor %}
     </div>
     <select aria-label="选择时段" id="activity-period"></select>
-    <label>分组 <select id="activity-unit" aria-label="统计粒度">
-      <option value="day">按日</option><option value="week">按周</option><option value="month">按月</option>
-    </select></label>
+    <div class="activity-units" role="group" aria-label="统计粒度" hidden>
+      {% for value, label in [('day','按日'), ('week','按周'), ('month','按月')] %}
+      <button type="button" data-unit="{{ value }}" aria-pressed="false">{{ label }}</button>
+      {% endfor %}
+    </div>
   </div>
   <div class="activity-caption">
     <span id="activity-window" aria-live="polite">{{ days[-1].day }} 至 {{ days[0].day }}</span>

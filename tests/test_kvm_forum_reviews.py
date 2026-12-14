@@ -68,6 +68,8 @@ def test_completed_event_cannot_show_pre_event_labels():
     for edition in editions:
         if edition.get('review'):
             assert f'<h3><a href="{edition["review"]["path"]}">' in html
+            assert (f'<a href="{edition["review"]["path"]}" '
+                    f'aria-label="查看 {edition["year"]} 年演讲解读">演讲解读</a>') in html
     assert '>原始议程</a>' in html
 
 

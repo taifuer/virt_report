@@ -15,8 +15,17 @@
     {% if analysis.eras %}<div class="era-list">{% for era in analysis.eras|reverse %}<div class="era" data-period="{{ era.years }}"><strong><span class="era-years">{% for year in era.years.split("—") %}{% if not loop.first %}—{% endif %}{% if year|int in editions|map(attribute="year")|list %}<a href="#year-{{ year }}">{{ year }}</a>{% else %}{{ year }}{% endif %}{% endfor %}</span><span class="era-name">{{ era.name }}</span></strong><span class="era-summary">{{ era.summary }}</span></div>{% endfor %}</div>{% endif %}
   </section>
   <div class="forum-years" id="forum-talks">{% for edition in editions|reverse %}<section class="forum-year" id="year-{{ edition.year }}">
-    <div><h2>{{ edition.year }}</h2><span class="talk-count">{{ edition.titles|length }} 个议题</span><a class="forum-agenda" href="{{ edition.url }}" target="_blank" rel="noopener noreferrer">原始议程</a></div>
-    <div>{% set item=edition.analysis %}<h3>{% if edition.review %}<a href="{{ edition.review.path }}">{{ item.headline }}</a>{% else %}{{ item.headline or "样本不足" }}{% endif %}</h3>
+    {% set item=edition.analysis %}
+    <div class="annual-heading">
+      <h2>{{ edition.year }}</h2>
+      <h3>{% if edition.review %}<a href="{{ edition.review.path }}">{{ item.headline }}</a>{% else %}{{ item.headline or "样本不足" }}{% endif %}</h3>
+      <div class="page-actions">
+        {% if edition.review %}<a href="{{ edition.review.path }}" aria-label="查看 {{ edition.year }} 年演讲解读">演讲解读</a>{% endif %}
+        <a class="forum-agenda" href="{{ edition.url }}" target="_blank" rel="noopener noreferrer" aria-label="查看 {{ edition.year }} 年原始议程">原始议程</a>
+        <span class="talk-count">{{ edition.titles|length }} 个议题</span>
+      </div>
+    </div>
+    <div>
       {% if edition.event_status == 'upcoming' %}<p class="forum-event">会议日期：{{ edition.starts_on }}—{{ edition.ends_on }}</p>{% elif edition.event_status == 'ongoing' %}<p class="forum-event">会议进行中 · {{ edition.starts_on }}—{{ edition.ends_on }}</p>{% endif %}
       {% if item.themes %}<div class="theme-list">{% for theme in item.themes %}<span class="tag">{{ theme }}</span>{% endfor %}</div>{% endif %}
       <p class="forum-year-summary">{{ item.summary }}</p>

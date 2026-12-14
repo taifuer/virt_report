@@ -883,6 +883,8 @@ def render_academic_conferences(
     html = render_academic_conferences_html(config, content)
     out = Path(config.output_dir) / filename
     out.parent.mkdir(parents=True, exist_ok=True)
+    (out.parent / "assets").mkdir(exist_ok=True)
+    shutil.copyfile(ASSETS_DIR / "forum.css", out.parent / "assets" / "forum.css")
     public_pages.write(config, out, html)
     return out
 
@@ -920,7 +922,7 @@ def render_academic_conferences_html(config: Config, content: dict) -> str:
     env = _env()
     tpl = env.get_template("academic_conferences.html")
     return tpl.render(content=content, periods=_research_periods(content["analysis"]),
-                      root="", site_name=config.name)
+                      root="", site_name=config.name, forum_asset_version=_forum_asset_version())
 
 
 def render_conference_papers(

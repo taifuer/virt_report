@@ -104,6 +104,10 @@ def test_daily_shows_all_channels_even_when_both_libvirt_counts_are_zero():
     assert stats.count('class="dist-row"') == 5 and "vhost-user" not in stats
     assert stats.count('class="cnt">0</span>') == 3
     assert stats.count('class="project-name">Libvirt</span>') == 2
+    assert '<span>统计</span><span class="page-actions"><a href="../activity.html">' in stats
+    for project in ("QEMU", "KVM", "Libvirt"):
+        assert f'<div class="overview-heading"><h3>{project}</h3><span class="count">0 条精选</span>' in page
+    assert 'class="daily-activity"' not in page
     assert "当天未采集到该项目的新活动。" in page
     assert "个活跃线程" not in page
 
