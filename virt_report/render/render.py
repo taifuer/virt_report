@@ -9,6 +9,7 @@ import shutil
 import sqlite3
 from datetime import datetime, timedelta
 from functools import lru_cache
+from itertools import groupby
 from pathlib import Path
 from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
@@ -295,29 +296,23 @@ def render_report_html(config: Config, content: dict, nav: dict | None = None) -
             content.get("overview", []), content.get("sections", []), content.get("top_threads")))
     prepared = prepare_report_links(content)
     stats = dict(content.get("stats") or {})
-    source_rows = report_builder.project_source_rows(stats)
+    daily = content["period"] == "daily"
+    source_rows = (daily_sources(stats, content.get("data_coverage") or {}) if daily
+                   else report_builder.project_source_rows(stats))
     stats["by_project_source"] = source_rows
-    stats["project_source_max"] = max(
-        (row["count"] for row in source_rows), default=1
-    )
+    stats["project_source_max"] = max([1] + [row["count"] or 0 for row in source_rows])
     prepared["stats"] = stats
-    if content["period"] == "daily":
-        complete = (content.get("data_coverage") or {}).get("status") == "complete"
+    if daily:
         for row in prepared["overview"]:
-            parts = []
-            for source in source_rows:
-                if source["project"] == row["key"]:
-                    unit = "封邮件" if source["source"] == "mailing_list" else "条 GitLab 动态"
-                    parts.append(f"{source['count']} {unit}")
             if not row["summary"]:
-                if parts:
+                counts = [s["count"] for s in source_rows if s["project"] == row["key"]]
+                if any(counts):
                     message = "当天有社区活动，未单列精选。"
-                elif complete and ("by_project" in stats or "by_project_source" in content.get("stats", {})):
+                elif counts and all(n == 0 for n in counts):
                     message = "当天未采集到该项目的新活动。"
                 else:
                     message = "缺少可核实的当日活动记录。"
                 row["summary_parts"] = [{"text": message}]
-            row["activity"] = " · ".join(parts)
     return tpl.render(report=prepared, nav=nav, period_range=_period_range(
         content["period"], content["period_key"], config.timezone
     ), root="../", site_name=config.name)
@@ -380,29 +375,43 @@ def render_index_html(config: Config, ctx: dict) -> str:
     return tpl.render(ctx=prepared, root="", site_name=config.name)
 
 
-ACTIVITY_METRICS = {
-    "total_items": "活动条目", "total_threads": "活跃线程",
-    "ml_patches": "补丁邮件", "ml_rfc": "RFC 邮件",
-    "gl_issues_opened": "新建 Issue", "gl_mrs_merged": "活跃已合并 MR",
-    "qemu": "QEMU", "kvm": "KVM", "libvirt": "Libvirt",
-}
+def daily_sources(stats: dict, coverage: dict) -> list[dict]:
+    """Keep every tracked channel visible; only verified empty scans imply zero."""
+    structured = stats.get("by_project_source")
+    legacy = stats.get("by_project")
+    breakdown = isinstance(structured, list) or isinstance(legacy, dict)
+    counts = {(s["project"], s["source"]): s["count"]
+              for s in report_builder.project_source_rows(stats) if s["count"] > 0}
+    statuses = {(s.get("project"), s.get("source")): s.get("status")
+                for s in coverage.get("sources", []) if isinstance(s, dict)}
+    rows = []
+    for definition in report_builder.PROJECT_SOURCE_ORDER:
+        key = definition["collector_project"]
+        channel = (key, definition["collector_source"])
+        state = statuses.get(channel, "unknown" if statuses else coverage.get("status"))
+        if state not in ("complete", "partial"):
+            state = "unknown"
+        value = counts.get((definition["project"], definition["source"]))
+        if value is None:
+            if (breakdown or stats.get("total_items") == 0) and state == "complete":
+                value = 0
+            elif isinstance(legacy, dict) and legacy.get(key) == 0:
+                value = 0
+            else:
+                state = "missing"
+        rows.append(dict(definition, count=value, coverage=state))
+    return rows
 
 
 def render_activity_html(config: Config, conn: sqlite3.Connection) -> str:
-    days = activity_days(conn)
+    days = activity_days(conn, config)
     for day in days:
-        stats = day.pop("stats")
-        counts = {k: v for k, v in stats.items() if type(v) is int and v >= 0}
-        if isinstance(stats.get("by_project_source"), list) or isinstance(stats.get("by_project"), dict):
-            sources = report_builder.project_source_rows(stats)
-            for key in ("qemu", "kvm", "libvirt"):
-                group = [s for s in sources if s["project"] == key]
-                if group or day["coverage"] == "complete":
-                    counts[key] = sum(s["count"] for s in group)
-        day["values"] = [counts.get(key) for key in ACTIVITY_METRICS]
+        day["channels"] = daily_sources(day["stats"], day["coverage"])
     return _env().get_template("activity.html").render(
-        root="", site_name=config.name, days=days, metrics=ACTIVITY_METRICS,
-        coverage_labels=dict(complete="完整", partial="部分覆盖", unknown="未核验", missing="缺报"))
+        root="", site_name=config.name, days=days,
+        projects={key: list(group) for key, group in groupby(
+            report_builder.PROJECT_SOURCE_ORDER, key=lambda s: s["project"])},
+        coverage_labels=dict(complete="完整", partial="部分覆盖", unknown="未核验", missing="无记录"))
 
 
 def render_activity(config: Config, conn: sqlite3.Connection) -> Path:

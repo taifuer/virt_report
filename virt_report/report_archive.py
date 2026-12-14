@@ -4,8 +4,11 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
+from virt_report.config import Config
+from virt_report.coverage import report_coverage, utc_iso
 from virt_report.report_links import canonical_project
 from virt_report.report_projects import REPORT_PROJECTS
 from virt_report.summarize import periods
@@ -29,33 +32,90 @@ ELSE 0 END
 """
 
 
-def activity_days(conn: sqlite3.Connection) -> list[dict]:
-    """Read only published daily counters, never historical text or today's live totals."""
+def _collection_days(conn: sqlite3.Connection, config: Config, published: dict) -> None:
+    """Fill pre-report history from counters only. Never read mail bodies or live partial days."""
+    tz = ZoneInfo(config.timezone)
+    # Creation-only history can refer to issues opened years before collection.
+    start = conn.execute("""
+        SELECT min(stamp) FROM (
+          SELECT min(created_at) AS stamp FROM items
+            WHERE project IN ('qemu-devel','kvm','libvir-list')
+          UNION ALL
+          SELECT min(h.activity_at) FROM item_activity_history h JOIN items i ON i.id=h.item_id
+            WHERE h.event_kind='snapshot' AND i.project IN ('qemu','libvirt')
+        )
+    """).fetchone()[0]
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='collection_scans'").fetchone():
+        scan = conn.execute("""
+            SELECT min(requested_start) FROM collection_scans
+              WHERE status='complete' AND project IN ('qemu-devel','kvm','libvir-list','qemu','libvirt')
+        """).fetchone()[0]
+        if scan and (not start or scan < start):
+            start = scan
+    if not start:
+        return
+    day = datetime.fromisoformat(start).astimezone(tz).date()
+    today = datetime.now(tz).date()
+    windows = {}
+    while day < today:
+        key = day.isoformat()
+        left = utc_iso(datetime.combine(day, time.min, tz))
+        day += timedelta(days=1)
+        if key in published:
+            continue
+        right = utc_iso(datetime.combine(day, time.min, tz))
+        windows[key] = (left, right)
+    if not windows:
+        return
+
+    # These collector keys are source-specific. Use the covering (project, created_at)
+    # index instead of scanning every mail for every day. Bound the GitLab join by
+    # observation time before deduplicating snapshots of the same object.
+    counts_by_day = {}
+    rows = conn.execute("""
+        WITH days AS (
+            SELECT key AS day, json_extract(value,'$[0]') AS l, json_extract(value,'$[1]') AS r
+              FROM json_each(?)
+        )
+        SELECT day, project, count(*) FROM days CROSS JOIN items
+          WHERE project IN ('qemu-devel','kvm','libvir-list')
+            AND created_at>=l AND created_at<r GROUP BY day,project
+        UNION ALL
+        SELECT day, i.project, count(DISTINCT h.item_id)
+          FROM days CROSS JOIN item_activity_history h CROSS JOIN items i ON i.id=h.item_id
+          WHERE h.activity_at>=l AND h.activity_at<r AND h.event_kind='snapshot'
+            AND i.project IN ('qemu','libvirt') GROUP BY day,i.project
+    """, (json.dumps(windows),))
+    for key, project, count in rows:
+        counts_by_day.setdefault(key, {})[project] = count
+    for key, (left, right) in windows.items():
+        counts = counts_by_day.get(key, {})
+        coverage = report_coverage(conn, config, left, right, period="daily")
+        if counts or any(s["status"] == "complete" for s in coverage["sources"]):
+            published[key] = ({"by_project": counts}, coverage, False)
+
+
+def activity_days(conn: sqlite3.Connection, config: Config | None = None) -> list[dict]:
+    """Prefer published counts. Keep unreported collection days unlinked and gaps absent."""
     rows = conn.execute(
         "SELECT period_key, json_extract(content_json, '$.stats') AS stats,"
-        " json_extract(content_json, '$.data_coverage.status') AS coverage FROM reports "
+        " json_extract(content_json, '$.data_coverage') AS coverage FROM reports "
         f"WHERE period='daily' AND ({PUBLISHED_REPORT_SQL}) "
         "AND coalesce(json_extract(content_json, '$.published'),1)=1 "
-        "AND period_key GLOB '????-??-??' ORDER BY period_key DESC LIMIT 90")
+        "AND period_key GLOB '????-??-??'")
     by_day = {}
     for key, raw, coverage in rows:
         try:
-            day = date.fromisoformat(key)
+            date.fromisoformat(key)
         except ValueError:
             continue
         stats = json.loads(raw) if isinstance(raw, str) and raw.startswith("{") else {}
-        by_day[day] = (stats, coverage)
-    if not by_day:
-        return []
-    last = max(by_day)
-    result = []
-    for offset in range(min(90, (last - min(by_day)).days + 1)):
-        day = last - timedelta(days=offset)
-        stats, coverage = by_day.get(day, ({}, "missing"))
-        result.append(dict(day=day.isoformat(), weekday="一二三四五六日"[day.weekday()],
-                           available=day in by_day, stats=stats,
-                           coverage=coverage if coverage in ("partial", "complete", "missing") else "unknown"))
-    return result
+        info = json.loads(coverage) if isinstance(coverage, str) and coverage.startswith("{") else {}
+        by_day[key] = (stats, info, True)
+    _collection_days(conn, config or Config(), by_day)
+    return [dict(day=key, weekday="一二三四五六日"[date.fromisoformat(key).weekday()],
+                 available=available, stats=stats, coverage=coverage)
+            for key, (stats, coverage, available) in sorted(by_day.items(), reverse=True)]
 
 
 def list_reports(conn, period: str) -> list[dict]:

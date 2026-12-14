@@ -10,7 +10,7 @@
   <link rel="shortcut icon" href="../favicon.ico?v=d1d482e5d80b">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=d1d482e5d80b">
   <link rel="stylesheet" href="../assets/site.css?v=d1d482e5d80b">
-<link rel="stylesheet" href="../assets/activity.css?v=8ec0f4ce5fe0"><link rel="canonical" href="https://virt.taifua.com/daily/2026-07-07.html"><meta property="og:url" content="https://virt.taifua.com/daily/2026-07-07.html"><meta property="og:title" content="2026-07-07 日报 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="2026-07-07 QEMU、KVM、Libvirt 社区技术动态与补丁讨论摘要。"></head>
+<link rel="stylesheet" href="../assets/activity.css?v=73e16b0b66a1"><link rel="canonical" href="https://virt.taifua.com/daily/2026-07-07.html"><meta property="og:url" content="https://virt.taifua.com/daily/2026-07-07.html"><meta property="og:title" content="2026-07-07 日报 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="2026-07-07 QEMU、KVM、Libvirt 社区技术动态与补丁讨论摘要。"></head>
 <body id="top">
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="site-head"><div class="wrap head-row">
@@ -55,18 +55,46 @@
     <header class="report-hero">
       <div class="report-title-row">
 <h1 class="title">2026-07-07 社区动态</h1><span class="count">18 条精选</span>      </div>
-<p class="report-headline">guest_memfd in-place conversion v8 大系列引发社区广泛讨论，s390 vfio-ap 迁移发现严重安全告警，QEMU 多个修复补丁进入收尾阶段</p>      <div class="meta"><span class="badge">AI 分析 · deepseek-v4-flash</span><span>183 个活跃线程</span><span>2026-07-07 至 2026-07-07</span><span>Asia/Shanghai</span></div>
+<p class="report-headline">guest_memfd in-place conversion v8 大系列引发社区广泛讨论，s390 vfio-ap 迁移发现严重安全告警，QEMU 多个修复补丁进入收尾阶段</p>      <div class="meta"><span class="badge">AI 分析 · deepseek-v4-flash</span><span>2026-07-07 至 2026-07-07</span><span>Asia/Shanghai</span></div>
 <div class="trust-note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>摘要由 AI 基于本期高活跃线程生成。标题链接直达原始邮件或 issue；技术决策请以原始讨论为准。</span></div>    </header>
 <nav class="toc" data-report-toc aria-label="页内目录"><div class="toc-title">目录</div>
 <a href="#stats">统计</a><a href="#overview">概览</a><a href="#qemu">QEMU <span class="count">8</span></a><a href="#kvm">KVM <span class="count">8</span></a><a href="#libvirt">Libvirt <span class="count">2</span></a>  </nav>  <article class="post">
-    <section class="report-section" id="stats"><h2 class="sec-title"><span>统计</span><a class="activity-link" href="../activity.html">活动趋势</a></h2><div class="stats"><div class="stat"><span class="n">183</span><span class="l">活跃线程</span></div><div class="stat"><span class="n">877</span><span class="l">活动条目</span></div><div class="stat"><span class="n">263</span><span class="l">补丁邮件</span></div><div class="stat"><span class="n">6</span><span class="l">RFC 邮件</span></div><div class="stat"><span class="n">1</span><span class="l">新建 issue</span></div><div class="stat"><span class="n">0</span><span class="l">活跃已合并 MR</span></div></div><details class="daily-sources"><summary>按来源查看</summary><div class="dist"><div class="dist-row"><span class="name"><span class="project-name">QEMU</span><span class="source-type mailing_list">邮件列表</span></span><span class="bar"><span style="width:100.0%"></span></span><span class="cnt">592</span></div><div class="dist-row"><span class="name"><span class="project-name">QEMU</span><span class="source-type gitlab">GitLab</span></span><span class="bar"><span style="width:8.0%"></span></span><span class="cnt">47</span></div><div class="dist-row"><span class="name"><span class="project-name">KVM</span><span class="source-type mailing_list">邮件列表</span></span><span class="bar"><span style="width:36.0%"></span></span><span class="cnt">211</span></div><div class="dist-row"><span class="name"><span class="project-name">Libvirt</span><span class="source-type mailing_list">邮件列表</span></span><span class="bar"><span style="width:5.0%"></span></span><span class="cnt">27</span></div></div></details></section>
+    <section class="report-section" id="stats">
+      <h2 class="sec-title"><span>统计</span><a class="activity-link" href="../activity.html">活动趋势</a></h2>
+<div class="dist">
+        <div class="dist-row">
+          <span class="name"><span class="project-name">QEMU</span><span class="source-type mailing_list">邮件列表</span></span>
+          <span class="bar" aria-hidden="true"><span style="width:100.0%"></span></span>
+          <span class="cnt">592</span>
+        </div>
+        <div class="dist-row">
+          <span class="name"><span class="project-name">QEMU</span><span class="source-type gitlab">GitLab</span></span>
+          <span class="bar" aria-hidden="true"><span style="width:8.0%"></span></span>
+          <span class="cnt">47</span>
+        </div>
+        <div class="dist-row">
+          <span class="name"><span class="project-name">KVM</span><span class="source-type mailing_list">邮件列表</span></span>
+          <span class="bar" aria-hidden="true"><span style="width:36.0%"></span></span>
+          <span class="cnt">211</span>
+        </div>
+        <div class="dist-row">
+          <span class="name"><span class="project-name">Libvirt</span><span class="source-type mailing_list">邮件列表</span></span>
+          <span class="bar" aria-hidden="true"><span style="width:5.0%"></span></span>
+          <span class="cnt">27</span>
+        </div>
+        <div class="dist-row">
+          <span class="name"><span class="project-name">Libvirt</span><span class="source-type gitlab">GitLab</span></span>
+          <span class="bar" aria-hidden="true"></span>
+          <span class="cnt"><span title="缺少可核实的采集记录" aria-label="无记录">—</span></span>
+        </div>
+      </div>    </section>
 <section class="report-section" id="overview"><h2 class="sec-title"><span>概览</span></h2><div class="overview-list"><article class="overview-card"><h3>QEMU</h3>
       <div><p>当日多个 PULL 请求合并（加速器、ARM），spi-nor 闪存模型修复和 SMMUv3 STE 查找修复进入 v2，s390 安全加固与 PCI IPL 修复持续迭代，TPM 迁移兼容性修复 v3 已提交。</p>
-<div class="daily-activity">592 封邮件 · 47 条 GitLab 动态 · 8 条精选</div></div></article><article class="overview-card"><h3>KVM</h3>
+<div class="daily-activity">8 条精选</div></div></article><article class="overview-card"><h3>KVM</h3>
       <div><p>guest_memfd 就地转换 v8 大系列主导讨论，RMPOPT 优化 v10 与 VMSCAPE BHI v12 持续推进，s390 vfio-ap 迁移 v4 引入严重安全告警，IOAPIC 销毁顺序修复触发新 syzbot 问题。</p>
-<div class="daily-activity">211 封邮件 · 8 条精选</div></div></article><article class="overview-card"><h3>Libvirt</h3>
+<div class="daily-activity">8 条精选</div></div></article><article class="overview-card"><h3>Libvirt</h3>
       <div><p>ARM CPU 多值特性 RFC 更新至 v2，win-dmp 自动选择与 udev 死锁修复补丁活跃，LXC 别名功能已合并。</p>
-<div class="daily-activity">27 封邮件 · 2 条精选</div></div></article></div></section>    <div class="report-filters"><div class="project-tools" role="group" aria-label="项目筛选"><span class="filter-label">项目</span><button class="filter-btn active" aria-pressed="true" data-project-filter="all">全部</button><button class="filter-btn" aria-pressed="false" data-project-filter="qemu">QEMU · 8</button><button class="filter-btn" aria-pressed="false" data-project-filter="kvm">KVM · 8</button><button class="filter-btn" aria-pressed="false" data-project-filter="libvirt">Libvirt · 2</button></div><div class="project-tools" role="group" aria-label="条目筛选"><span class="filter-label">条目</span><button class="filter-btn active" aria-pressed="true" data-item-filter="all">全部</button><button class="filter-btn" aria-pressed="false" data-item-filter="feature">功能</button><button class="filter-btn" aria-pressed="false" data-item-filter="bug">缺陷</button><button class="filter-btn" aria-pressed="false" data-item-filter="other">其他 · 8</button><button class="filter-btn" aria-pressed="false" data-item-filter="x86">x86</button><button class="filter-btn" aria-pressed="false" data-item-filter="Arm">Arm</button></div><p class="report-filter-status" role="status" aria-live="polite" data-report-filter-status>显示 18 / 18 条精选</p></div>
+<div class="daily-activity">2 条精选</div></div></article></div></section>    <div class="report-filters"><div class="project-tools" role="group" aria-label="项目筛选"><span class="filter-label">项目</span><button class="filter-btn active" aria-pressed="true" data-project-filter="all">全部</button><button class="filter-btn" aria-pressed="false" data-project-filter="qemu">QEMU · 8</button><button class="filter-btn" aria-pressed="false" data-project-filter="kvm">KVM · 8</button><button class="filter-btn" aria-pressed="false" data-project-filter="libvirt">Libvirt · 2</button></div><div class="project-tools" role="group" aria-label="条目筛选"><span class="filter-label">条目</span><button class="filter-btn active" aria-pressed="true" data-item-filter="all">全部</button><button class="filter-btn" aria-pressed="false" data-item-filter="feature">功能</button><button class="filter-btn" aria-pressed="false" data-item-filter="bug">缺陷</button><button class="filter-btn" aria-pressed="false" data-item-filter="other">其他 · 8</button><button class="filter-btn" aria-pressed="false" data-item-filter="x86">x86</button><button class="filter-btn" aria-pressed="false" data-item-filter="Arm">Arm</button></div><p class="report-filter-status" role="status" aria-live="polite" data-report-filter-status>显示 18 / 18 条精选</p></div>
     <p class="report-filter-empty" data-report-filter-empty hidden>当前筛选没有匹配条目。<button type="button" data-report-filter-reset>清除筛选</button></p>
     <section class="report-section project-section" id="qemu" data-project="qemu"><h2 class="sec-title"><span>QEMU</span><span class="count">8 条精选</span></h2><div class="dynamics">
       <article class="dyn focus-arch" id="item-ab6b96a16870b3d35f59" data-category="other" data-architectures="Arm">

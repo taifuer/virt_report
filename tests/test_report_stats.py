@@ -95,6 +95,30 @@ def test_new_project_source_rows_are_canonical_and_ordered():
     ]
 
 
+def test_daily_shows_all_channels_even_when_both_libvirt_counts_are_zero():
+    content = _report_content({"qemu-devel": 4, "kvm": 3, "vhost-user": 2})
+    content["data_coverage"] = {"status": "complete"}
+    page = html_render.render_report_html(Config(), content)
+    stats = page.split('id="stats"', 1)[1].split("</section>", 1)[0]
+    assert 'class="stats"' not in stats and "<details" not in stats
+    assert stats.count('class="dist-row"') == 5 and "vhost-user" not in stats
+    assert stats.count('class="cnt">0</span>') == 3
+    assert stats.count('class="project-name">Libvirt</span>') == 2
+    assert "当天未采集到该项目的新活动。" in page
+    assert "个活跃线程" not in page
+
+
+def test_all_zero_and_incomplete_daily_scans_do_not_share_a_default():
+    content = _report_content({})
+    content["data_coverage"] = {"status": "complete"}
+    assert html_render.render_report_html(Config(), content).count('class="cnt">0</span>') == 5
+    channels = html_render.daily_sources(content["stats"], {"status": "partial", "sources": [
+        dict(project="libvir-list", source="ml", status="complete"),
+        dict(project="libvirt", source="gitlab", status="partial"),
+    ]})
+    assert [c["count"] for c in channels] == [None, None, None, 0, None]
+
+
 def test_stats_save_structured_project_source_breakdown(tmp_path):
     conn = db.connect(tmp_path / "stats.db")
     try:
