@@ -99,6 +99,17 @@ def seed(conn):
     rebuild_threads(conn)
 
 
+def test_rebuilt_headline_keeps_project_names_once_and_complete_titles():
+    from virt_report.summarize import repair
+
+    def section(name, title):
+        return {"name": name, "items": [{"title": title}]}
+
+    sections = [section("QEMU", "virtio：队列上限"), section("Libvirt", "Libvirt：迁移支持"),
+                section("KVM", "嵌套虚拟化" * 30)]
+    assert repair.rebuilt_headline(sections) == "QEMU virtio：队列上限；Libvirt：迁移支持"
+
+
 def test_weekly_rebuilds_leaked_copy_without_another_model_call(tmp_path, monkeypatch):
     original = payload(item())
     original.update(headline="QEMU：T001 的进展", overview=[{"project": "QEMU", "summary": "迁移 [T001]"}],

@@ -1164,7 +1164,7 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
         included = {s["name"] for s in sections if s["items"]}
         overview = [o for o in overview if o["project"] in included]
         if not headline.strip():
-            headline = "；".join(f"{s['name']}：{s['items'][0]['title']}" for s in sections if s["items"])[:160]
+            headline = repair.rebuilt_headline(sections)
     final_refs = {i["ref"] for section in sections for i in section["items"]}
     leads = (parsed or {}).get("lead_refs", [])
     lead_refs = list(dict.fromkeys(ref for ref in leads if isinstance(ref, str) and ref in final_refs))[:3] if isinstance(leads, list) else []

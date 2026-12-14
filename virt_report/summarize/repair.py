@@ -23,6 +23,22 @@ def has_reference(value: object, refs: set[str]) -> bool:
     return isinstance(value, str) and any(m[0] in refs for m in _REFERENCE.finditer(value))
 
 
+def rebuilt_headline(sections: list[dict]) -> str:
+    """Use complete, verified titles, without repeating a project or truncating a claim."""
+    parts = []
+    for section in sections:
+        if not section["items"]:
+            continue
+        name = section["name"]
+        title = section["items"][0]["title"].strip()
+        if not re.match(re.escape(name) + r"(?![A-Za-z0-9_])", title, re.I):
+            title = name + (" " if "：" in title else "：") + title
+        if parts and len("；".join([*parts, title])) > 160:
+            break
+        parts.append(title)
+    return "；".join(parts)
+
+
 def derived_copy(draft: dict, refs: set[str]) -> tuple[dict, list[str]]:
     """Rebuild leaked headlines/overviews from items; omit only affected optional groups.
 
