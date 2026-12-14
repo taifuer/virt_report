@@ -33,7 +33,7 @@ ELSE 0 END
 
 
 def _collection_days(conn: sqlite3.Connection, config: Config, published: dict) -> None:
-    """Fill pre-report history from counters only. Never read mail bodies or live partial days."""
+    """Count pre-report history and check legacy editions against recorded scans."""
     tz = ZoneInfo(config.timezone)
     # Creation-only history can refer to issues opened years before collection.
     start = conn.execute("""
@@ -45,6 +45,7 @@ def _collection_days(conn: sqlite3.Connection, config: Config, published: dict) 
             WHERE h.event_kind='snapshot' AND i.project IN ('qemu','libvirt')
         )
     """).fetchone()[0]
+    scan = None
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='collection_scans'").fetchone():
         scan = conn.execute("""
             SELECT min(requested_start) FROM collection_scans
@@ -61,9 +62,9 @@ def _collection_days(conn: sqlite3.Connection, config: Config, published: dict) 
         key = day.isoformat()
         left = utc_iso(datetime.combine(day, time.min, tz))
         day += timedelta(days=1)
-        if key in published:
-            continue
         right = utc_iso(datetime.combine(day, time.min, tz))
+        if key in published and (published[key][1] or not scan or right <= scan):
+            continue
         windows[key] = (left, right)
     if not windows:
         return
@@ -91,7 +92,14 @@ def _collection_days(conn: sqlite3.Connection, config: Config, published: dict) 
     for key, (left, right) in windows.items():
         counts = counts_by_day.get(key, {})
         coverage = report_coverage(conn, config, left, right, period="daily")
-        if counts or any(s["status"] == "complete" for s in coverage["sources"]):
+        if key in published:
+            # Later imports may differ from the published edition. Attach evidence
+            # for comparison, never replace the published counters or write to SQLite.
+            stats, _, _ = published[key]
+            for source in coverage["sources"]:
+                source["observed_count"] = counts.get(source["project"], 0)
+            published[key] = (stats, coverage, True)
+        elif counts or any(s["status"] == "complete" for s in coverage["sources"]):
             published[key] = ({"by_project": counts}, coverage, False)
 
 

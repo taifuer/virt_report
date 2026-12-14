@@ -188,14 +188,7 @@ def build_home_context(daily: list[dict], weekly: list[dict], monthly: list[dict
         for period, rows in cards.items():
             cards[period] = [dict(row, headline=previews.get((period, row["period_key"]), row.get("headline")))
                              for row in rows]
-    return {
-        "archive": archive,
-        "daily": cards["daily"],
-        "weekly": [dict(item, period_range=_period_range(
-            "weekly", item["period_key"], timezone,
-        )) for item in cards["weekly"]],
-        "monthly": cards["monthly"],
-    }
+    return {"archive": archive, **cards}
 
 
 def _local_date(value: str | None, timezone: str) -> str:
@@ -209,10 +202,11 @@ def _local_date(value: str | None, timezone: str) -> str:
         return value[:10]
 
 
-def _with_generated_dates(reports: list[dict], timezone: str) -> list[dict]:
-    return [dict(item, generated_date=_local_date(
-        item.get("generated_at"), timezone
-    )) for item in reports]
+def _report_cards(period: str, reports: list[dict], timezone: str) -> list[dict]:
+    """Use the same issue titles on the home page and in all three archives."""
+    return [dict(item, generated_date=_local_date(item.get("generated_at"), timezone),
+                 period_range=_period_range(period, item["period_key"], timezone))
+            for item in reports]
 
 
 def _env() -> Environment:
@@ -335,12 +329,13 @@ def _period_range(period: str, period_key: str, timezone: str) -> dict:
     start = start_utc.astimezone(tz)
     end = (end_utc - timedelta(microseconds=1)).astimezone(tz)
     short = f"{start.month}.{start.day}–{end.month}.{end.day}"
+    name = (f"{start.year} 年 {start.month} 月 {start.day} 日"
+            if period == "daily" else periods.label(period, period_key))
     return {
         "short": short,
         "full": f"{start:%Y-%m-%d} 至 {end:%Y-%m-%d}",
-        "name": periods.label(period, period_key),
-        "label": f"{periods.label(period, period_key)}（{short}）"
-        if period == "weekly" else periods.label(period, period_key),
+        "name": name,
+        "label": f"{name}（{short}）" if period == "weekly" else name,
     }
 
 
@@ -369,9 +364,7 @@ def render_index_html(config: Config, ctx: dict) -> str:
         "daily": [], "weekly": [], "monthly": [],
     })
     for period in ("daily", "weekly", "monthly"):
-        prepared[period] = _with_generated_dates(
-            list(ctx.get(period, [])), config.timezone
-        )
+        prepared[period] = _report_cards(period, ctx.get(period, []), config.timezone)
     return tpl.render(ctx=prepared, root="", site_name=config.name)
 
 
@@ -382,16 +375,17 @@ def daily_sources(stats: dict, coverage: dict) -> list[dict]:
     breakdown = isinstance(structured, list) or isinstance(legacy, dict)
     counts = {(s["project"], s["source"]): s["count"]
               for s in report_builder.project_source_rows(stats) if s["count"] > 0}
-    statuses = {(s.get("project"), s.get("source")): s.get("status")
+    statuses = {(s.get("project"), s.get("source")): s
                 for s in coverage.get("sources", []) if isinstance(s, dict)}
     rows = []
     for definition in report_builder.PROJECT_SOURCE_ORDER:
         key = definition["collector_project"]
         channel = (key, definition["collector_source"])
-        state = statuses.get(channel, "unknown" if statuses else coverage.get("status"))
-        if state not in ("complete", "partial"):
-            state = "unknown"
+        evidence = statuses.get(channel, {})
+        state = evidence.get("status") if statuses else coverage.get("status")
         value = counts.get((definition["project"], definition["source"]))
+        if state not in ("complete", "partial") or evidence.get("observed_count", value or 0) != (value or 0):
+            state = "unknown"
         if value is None:
             if (breakdown or stats.get("total_items") == 0) and state == "complete":
                 value = 0
@@ -411,7 +405,7 @@ def render_activity_html(config: Config, conn: sqlite3.Connection) -> str:
         root="", site_name=config.name, days=days,
         projects={key: list(group) for key, group in groupby(
             report_builder.PROJECT_SOURCE_ORDER, key=lambda s: s["project"])},
-        coverage_labels=dict(complete="完整", partial="部分覆盖", unknown="未核验", missing="无记录"))
+        coverage_labels=dict(complete="完整", partial="部分覆盖", unknown="覆盖未知", missing="无记录"))
 
 
 def render_activity(config: Config, conn: sqlite3.Connection) -> Path:
@@ -791,13 +785,7 @@ def render_archive_html(config: Config, period: str, reports: list[dict],
     """渲染日报、周报或月报归档页。"""
     env = _env()
     tpl = env.get_template("archive.html")
-    enriched = [dict(item,
-                     generated_date=_local_date(
-                         item.get("generated_at"), config.timezone
-                     ),
-                     period_range=_period_range(
-                         period, item["period_key"], config.timezone
-                     )) for item in reports]
+    enriched = _report_cards(period, reports, config.timezone)
     return tpl.render(
         period=period, reports=enriched,
         generation_states=generation_states or [], root="../", site_name=config.name,

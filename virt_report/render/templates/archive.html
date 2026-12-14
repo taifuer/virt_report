@@ -15,7 +15,7 @@
     <i aria-hidden="true"></i><span><strong>{{ state.period_label }} · {{ state.title }}</strong><small>{{ state.description }}</small></span>
   </a>{% endfor %}</div>{% endif %}
   <div id="report-list" class="paginated-list" data-pager data-default-size="10"><div class="archive-table">{% for report in reports %}<a class="archive-row" data-page-item href="{{ report.period_key }}.html"{% if loop.index > 10 %} hidden{% endif %}>
-    <span class="archive-key{% if period=="weekly" %} weekly-key{% endif %}">{{ report.period_range.label if period=="weekly" else report.period_key }}</span>
+    <span class="archive-key{% if period=="weekly" %} weekly-key{% endif %}">{{ report.period_range.label }}</span>
     <span>{{ report.item_count }} 条精选</span><span>{{ report.model or "unknown" }}</span><span>{{ report.generated_date }} 生成</span>
   </a>{% else %}<p class="empty-note">暂无{{ type_name }}。</p>{% endfor %}</div>
   {% if reports %}{{ pagination(pages=((reports|length + 9) // 10), label=type_name ~ '分页') }}{% endif %}

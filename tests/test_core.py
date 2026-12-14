@@ -789,6 +789,24 @@ def test_topic_request_does_not_rebuild_when_snapshot_is_missing(tmp_db, monkeyp
     ) is None
 
 
+@pytest.mark.parametrize("period,key,title", [
+    ("daily", "2026-12-03", "2026 年 12 月 3 日"),
+    ("weekly", "2026-W50", "2026 年第 50 周"),
+    ("monthly", "2026-11", "2026 年 11 月"),
+])
+def test_issue_title_is_shared_across_home_archive_and_report(period, key, title):
+    row = {"period_key": key, "item_count": 1, "model": "test"}
+    cfg = Config()
+    home = html_render.render_index_html(cfg, {period: [row]})
+    archive = html_render.render_archive_html(cfg, period, [row])
+    detail = html_render.render_report_html(cfg, dict(row, period=period, stats={}, sections=[]))
+    assert f'class="r-title">{title}</div>' in home
+    assert f'href="{period}/{key}.html"' in home
+    assert f'href="{key}.html"' in archive
+    assert title in archive and title in detail.partition("<h1")[2].partition("</h1>")[0]
+    assert "1 条精选" in home and "1 条精选" in archive
+
+
 def test_report_generated_date_uses_site_timezone():
     report_row = {
         "period_key": "2026-07-15", "item_count": 29,
@@ -817,7 +835,7 @@ def test_report_generated_date_uses_site_timezone():
             f'{html_render.ASSET_VERSION}">') in home
     assert (f'<link rel="icon" type="image/png" sizes="32x32" '
             f'href="favicon-32.png?v={html_render.ASSET_VERSION}">') in home
-    assert ('<div class="report-card-top"><div class="r-title">2026-07-15</div>'
+    assert ('<div class="report-card-top"><div class="r-title">2026 年 7 月 15 日</div>'
             '<span class="type">日报</span></div>') in home
     css = _site_css()
     assert ".report-card-top{display:flex;align-items:flex-start" in css
@@ -1415,6 +1433,9 @@ def test_conference_catalogue_is_curated_and_renders_without_documents():
     assert "技术演进" not in timeline.split("<h1>", 1)[1].split("</h1>", 1)[0]
     assert f'{content["paper_count"]} 篇论文' not in timeline
     assert "查看 2026 年相关论文" in timeline
+    assert 'aria-labelledby="papers-2026"' in timeline
+    assert 'id="papers-2026">代表论文' in timeline
+    assert '<span>SOSP</span>You Can Always Get What You Want' in timeline
     for year in content["analysis"]["years"]:
         count = year["paper_count"] - year["monograph_count"]
         assert (f'href="conference-papers.html?scope=all&amp;year={year["year"]}" '

@@ -47,11 +47,14 @@
         <div>
           {% for paragraph in item.summary.split('\n\n') %}<p>{{ paragraph }}</p>{% endfor %}
           {% if item.representative_papers %}
-          <ul class="representative-papers">
+          <div class="paper-sources">
+          <div class="paper-sources-label" id="papers-{{ item.year }}">代表论文</div>
+          <ul class="representative-papers" aria-labelledby="papers-{{ item.year }}">
             {% for paper in item.representative_papers %}
-            <li><a href="{{ paper.url }}" target="_blank" rel="noopener noreferrer">{{ paper.title }}</a><span>{{ paper.venue_name }}</span></li>
+            <li><a href="{{ paper.url }}" target="_blank" rel="noopener noreferrer"><span>{{ paper.venue_name }}</span>{{ paper.title }}</a></li>
             {% endfor %}
           </ul>
+          </div>
           {% endif %}
         </div>
       </div>

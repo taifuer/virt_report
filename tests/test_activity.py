@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 
-from virt_report import db, report_archive
-from virt_report.config import Config
+from virt_report import coverage, db, report_archive
+from virt_report.config import Config, MailingListSource, Sources
 from virt_report.render import render
 from virt_report.versions import Document
 
@@ -39,6 +39,42 @@ def test_activity_uses_separate_channels_and_keeps_missing_distinct_from_zero():
     assert doc.find("h1")[0].text() == "社区活动趋势"
     heading = next(h for h in doc.find("header") if h.find("h1"))
     assert heading.find("a")[0].attrs["href"] == "daily/index.html"
+    assert html.count("data-detail-controls") == 3
+    assert html.count("data-detail-size") == 3
+    assert "覆盖未知" in html and "未核验" not in html
+    conn.close()
+
+
+def test_historical_activity_checks_source_counts_before_using_later_scans():
+    conn = db.connect(":memory:")
+    cfg = Config(sources=Sources(mailing_lists=[
+        MailingListSource(project, "mbox", "https://example.test/")
+        for project in ("qemu-devel", "kvm", "libvir-list")
+    ]))
+    coverage.ensure_schema(conn)
+    for project in ("qemu-devel", "kvm", "libvir-list"):
+        coverage.record_scan(conn, key="scan", source="ml", project=project,
+                             start="2025-09-01T16:00:00Z", end="2025-09-02T16:00:00Z",
+                             started_at="2025-09-03T00:00:00Z", status="complete", page_limit=8)
+    stamp = "2025-09-02T01:00:00Z"
+    db.upsert_item(conn, dict(source="ml", project="kvm", native_id="one", kind="patch",
+                              created_at=stamp, updated_at=stamp, activity_at=stamp, subject="example"))
+    for key in ("2025-09-01", "2025-09-02"):
+        db.save_report(conn, "daily", key, {"stats": {"by_project": {"kvm": 1, "qemu-devel": 2}}},
+                       cfg.timezone)
+    conn.execute("PRAGMA query_only = ON")
+    days = report_archive.activity_days(conn, cfg)
+
+    def states(day):
+        return {item["collector_project"]: (item["count"], item["coverage"])
+                for item in render.daily_sources(day["stats"], day["coverage"])}
+
+    current, older = map(states, days)
+    assert current["kvm"] == (1, "complete")
+    assert current["qemu-devel"] == (2, "unknown")
+    assert current["libvir-list"] == (0, "complete")
+    assert older["kvm"] == (1, "unknown")
+    assert older["libvir-list"] == (None, "missing")
     conn.close()
 
 

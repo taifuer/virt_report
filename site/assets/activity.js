@@ -2,11 +2,11 @@
 (() => {
   const controls = document.querySelector(".activity-controls");
   if (!controls) return;
-  const projects = Array.from(document.querySelectorAll(".project-activity"), panel => ({
-    panel,
-    rows: Array.from(panel.querySelectorAll("[data-day]")).reverse(),
-    charts: Array.from(panel.querySelectorAll(".activity-graph")),
-  }));
+  const projects = Array.from(document.querySelectorAll(".project-activity"), panel => {
+    const rows = Array.from(panel.querySelectorAll("[data-day]")).reverse();
+    return {panel, rows, paginate: detailsPager(panel, rows),
+      charts: Array.from(panel.querySelectorAll(".activity-graph"))};
+  });
   const dates = projects[0].rows.map(row => row.dataset.day);
   const last = dates.at(-1);
   const period = controls.querySelector("#activity-period");
@@ -14,7 +14,8 @@
   const choices = units.querySelectorAll("[data-unit]");
   const buttons = controls.querySelectorAll("[data-range]");
   const caption = document.querySelector("#activity-window");
-  const labels = {complete: "完整", partial: "部分覆盖", unknown: "未核验", missing: "无记录"};
+  const labels = Object.fromEntries(Array.from(document.querySelectorAll(".activity-key [data-state]"),
+    node => [node.dataset.state, node.textContent]));
   const dayMs = 86400000;
   const iso = d => d.toISOString().slice(0, 10);
   // The server already assigned the site's calendar day. Do not convert to the viewer's zone.
@@ -53,13 +54,47 @@
     chooseUnit(single ? "day" : (range === "3" || range === "6") ? "week" : "month");
   }
 
+  function detailsPager(panel, rows) {
+    const details = panel.querySelector(".activity-details");
+    const total = details.querySelector("[data-detail-total]");
+    const nav = details.querySelector("[data-detail-controls]");
+    const size = nav.querySelector("[data-detail-size]");
+    const prev = nav.querySelector("[data-detail-prev]");
+    const next = nav.querySelector("[data-detail-next]");
+    const status = nav.querySelector("[data-detail-status]");
+    let first, last, page;
+    function display(index, scroll = false) {
+      const count = last - first + 1;
+      const limit = Number(size.value);
+      const pages = Math.ceil(count / limit);
+      page = Math.max(0, Math.min(index, pages - 1));
+      // Charts run forward in time, while table rows run newest first.
+      const end = last - page * limit;
+      rows.forEach((row, i) => { row.hidden = i < Math.max(first, end - limit + 1) || i > end; });
+      total.textContent = count + " 天";
+      nav.hidden = count <= Number(size.options[0].value);
+      status.textContent = (page + 1) + " / " + pages;
+      prev.disabled = page === 0;
+      next.disabled = page === pages - 1;
+      if (scroll && details.getBoundingClientRect().top < 0) details.scrollIntoView({block: "start"});
+    }
+    prev.addEventListener("click", () => display(page - 1, true));
+    next.addEventListener("click", () => display(page + 1, true));
+    size.addEventListener("change", () => display(0, true));
+    return (start, end) => {
+      if (first === start && last === end) return;
+      first = start;
+      last = end;
+      display(0);
+    };
+  }
+
   function buckets() {
     const single = !period.hidden;
     const first = single ? period.value : range === "all" ? dates[0] : shiftMonth(last, 1 - Number(range));
     const groups = new Map();
     dates.forEach((date, i) => {
       const visible = single ? startOf(date, range) === first : date >= first;
-      projects.forEach(({rows}) => { rows[i].hidden = !visible; });
       if (!visible) return;
       const key = startOf(date, unit);
       if (!groups.has(key)) groups.set(key, {key, indices: []});
@@ -89,6 +124,9 @@
   function draw() {
     const groups = buckets();
     const start = groups[0].left, end = groups.at(-1).right;
+    const firstIndex = groups[0].indices[0], lastIndex = groups.at(-1).indices.at(-1);
+    document.getElementById("activity-coverage").hidden = !projects.some(({rows}) =>
+      rows.slice(firstIndex, lastIndex + 1).some(row => row.querySelector('[data-state="unknown"], [data-state="missing"]')));
     const n = groups.reduce((sum, group) => sum + group.indices.length, 0);
     caption.textContent = start + " 至 " + end + " · " + n + " 天有记录";
     const charts = [];
@@ -102,9 +140,9 @@
       });
       selected = index;
     }
-    projects.forEach(({panel, rows, charts: graphs}) => {
+    projects.forEach(({panel, rows, charts: graphs, paginate}) => {
       panel.querySelector(".activity-graphs").hidden = false;
-      panel.querySelector(".activity-table").scrollTop = 0;
+      paginate(firstIndex, lastIndex);
       graphs.forEach((graph, column) => {
         const axis = graph.querySelector(".activity-axis");
         const plot = graph.querySelector(".activity-bars");
