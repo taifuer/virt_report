@@ -17,6 +17,24 @@ def message(key, body='', *, parent=None, at='2026-10-15T01:00:00Z', **extra):
             'url': f'https://example.org/{key}', 'raw_json': {}, **extra}
 
 
+@pytest.mark.parametrize(('branch', 'subject'), [
+    ('svm', '[1/1] KVM: SVM: Sync CR8 to the local APIC after marking the VMCB clean'),
+    ('misc', '[2/3] KVM: x86: Reevaluate pending interrupts when hardware-disabling the local APIC'),
+])
+def test_local_apic_in_patch_list_is_not_a_local_test_tree(branch, subject):
+    from virt_report.processing.mail_proof import application_status
+
+    root = message('root', subject='[PATCH 0/3] KVM: x86: Interrupt handling')
+    body = f'Applied to kvm-x86 {branch}, thanks!\n\n{subject}'
+    reply = message('reply', body, parent='root', subject='Re: ' + root['subject'])
+    proof = application_status([root, reply], 'root')
+    assert proof['scope'] == 'series' and proof['branch'] == f'kvm-x86 {branch}'
+    assert subject in proof['original']
+    for qualification in ('Only in my local test tree.', '[1/1] Applied locally for testing.'):
+        reply['body_excerpt'] = f'{body}\n{qualification}'
+        assert application_status([root, reply], 'root')['scope'] == 'local'
+
+
 @pytest.mark.parametrize('body', [
     'Applied, thanks.', 'Applied.', 'APPLIED, THANKS.',
     'Applied to fixes, thanks!\n[1/2] first\n[2/2] second',

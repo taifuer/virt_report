@@ -99,6 +99,47 @@ def seed(conn):
     rebuild_threads(conn)
 
 
+def test_weekly_rebuilds_leaked_copy_without_another_model_call(tmp_path, monkeypatch):
+    original = payload(item())
+    original.update(headline="QEMU：T001 的进展", overview=[{"project": "QEMU", "summary": "迁移 [T001]"}],
+                    period_analysis=[{"topic": "迁移", "progress": "T001 提出优化", "refs": ["T001"]}])
+    provider = Provider(original)
+    monkeypatch.setattr(report.llm_provider, "get_provider", lambda _: provider)
+    with db.connect(tmp_path / "reports.db") as conn:
+        seed(conn)
+        db.set_report_generation_state(conn, "weekly", "2026-W42", status="failed", attempt=3)
+        content = report.generate(conn, Config(), "weekly", "2026-W42", publish_fallback=False)
+        assert not db.list_report_generation_states(conn)
+    assert content["published"] and not content["fallback"] and len(provider.requests) == 1
+    assert content["headline"] == "QEMU：迁移改进"
+    assert content["period_analysis"] == []
+    assert "迁移改进" in content["overview"][0]["summary"]
+    assert content["publication_trace"]["writer_rounds"][0]["derived_ref_fields"] == [
+        "headline", "overview[0].summary", "period_analysis[0].progress"]
+
+
+def test_leaked_analysis_does_not_mask_unverified_item_or_change_other_groups(tmp_path, monkeypatch):
+    from virt_report.summarize import repair
+
+    valid = {"topic": "NVIDIA T1000", "progress": "设备状态", "refs": ["T001", "T002"]}
+    draft = payload(item(summary="T001 修改迁移流程。", impact="已合入。"))
+    draft["period_analysis"] = [valid, dict(valid, progress="见 T001")]
+    cleaned, fields = repair.derived_copy(draft, {"T001", "T002"})
+    assert cleaned["period_analysis"] == [valid] and len(draft["period_analysis"]) == 2
+    assert fields == ["period_analysis[1].progress"]
+    provider = Provider(draft, {"corrections": [{"ref": "T001", "summary": "修改迁移流程。",
+                                                 "impact": "拟减少停机时间。"}]})
+    monkeypatch.setattr(report.llm_provider, "get_provider", lambda _: provider)
+    with db.connect(tmp_path / "reports.db") as conn:
+        seed(conn)
+        content = report.generate(conn, Config(), "weekly", "2026-W42", publish_fallback=False)
+    assert content["published"] and not content["fallback"]
+    rejected = json.loads(provider.requests[1]["prompt"])["rejected"]
+    assert [(d["error"], d["fields"]) for d in rejected] == [
+        ("internal_reference", ["summary"]), ("unverified_completion", ["impact"])]
+    assert content["sections"][0]["items"][0]["summary"] == "修改迁移流程。"
+
+
 def test_targeted_correction_uses_only_rejected_fields_and_clears_diagnostics_on_success(
         tmp_path, monkeypatch, caplog):
     provider = Provider(payload(item(summary="该特性已经合入。")),

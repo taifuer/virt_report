@@ -98,7 +98,11 @@ def application_status(items: list[dict], root: str) -> dict:
             statement = destination or statement
         if not withdrawal and not statement and not (partial and re.match(r"applied\b", text, re.I)):
             continue
-        local = re.search(r"\b(?:local(?:ly)?|my (?:local )?test tree)\b", text, re.I)
+        # Numbered commit subjects (e.g. "Sync CR8 to the local APIC") are
+        # not qualifications of the destination. Keep prose after the list.
+        receipt = "\n".join(line for line in lines
+                            if not re.match(r"^\[\d+/\d+\]\s+[\w./-]+:\s+", line))
+        local = re.search(r"\b(?:local(?:ly)?|my (?:local )?test tree)\b", receipt, re.I)
         whole = bool(re.search(r"(?:the (?:entire|whole) series|all (?:the )?patches)", statement, re.I) or
                      (withdrawal and re.search(r"\bseries\b",withdrawal[0],re.I)))
         member_scope = "series" if whole else revisions.target_scope(target.get("subject"))

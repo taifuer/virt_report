@@ -721,8 +721,8 @@ def _validated_response(parsed: object, threads_data: list[dict], *,
         if isinstance(entries, list):
             prose.extend(entry.get(key) for entry in entries if isinstance(entry, dict)
                          for key in ("summary", "topic", "progress", "unresolved"))
-    internal_ref = re.compile(r"(?<![A-Za-z0-9_])T\d{3,}(?![A-Za-z0-9_])")
-    if any(ref in sources for line in prose if isinstance(line, str) for ref in internal_ref.findall(line)):
+    source_refs = set(sources)
+    if any(repair.has_reference(line, source_refs) for line in prose):
         return None, "内部引用编号只能放在 refs 字段，请在正文使用技术对象名称"
     sections = []
     removed = 0
@@ -745,6 +745,13 @@ def _validated_response(parsed: object, threads_data: list[dict], *,
                     or not item.get("summary", "").strip()):
                 removed += 1
                 continue
+            leaked = [k for k in ("title", "summary", "impact", "tag", "subsystem")
+                      if repair.has_reference(item.get(k), source_refs)]
+            if leaked:
+                first_contradiction = first_contradiction or "internal_reference"
+                if diagnostics is not None and (diagnostic_limit is None or len(diagnostics) < diagnostic_limit):
+                    diagnostics.append({"ref": ref, "fields": leaked, "error": "internal_reference",
+                                        "reason": "使用具体技术对象名称，正文不写内部编号。"})
             contradiction = evidence_rules.consistency_error(item, sources[ref])
             if contradiction:
                 first_contradiction = first_contradiction or contradiction
@@ -1084,9 +1091,12 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
                         break
                 if _complete_llm_json(parsed, finish_reason):
                     validation_diagnostics = []
-                    candidate = parsed
+                    candidate, affected = repair.derived_copy(parsed, {c["ref"] for c in threads_data})
+                    if affected:
+                        log.warning("LLM 衍生文案含内部编号，重建标题或概览、略过受影响的关联分析：%s",
+                                    ", ".join(affected[:10]))
                     parsed, validation_error = _validated_response(
-                        parsed, threads_data, diagnostics=validation_diagnostics, diagnostic_limit=None)
+                        candidate, threads_data, diagnostics=validation_diagnostics, diagnostic_limit=None)
                     if parsed and protected:
                         dispositions, validation_error = _priority_disposition(parsed, protected, ITEM_LIMIT[period])
                         if validation_error:
@@ -1094,12 +1104,10 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
                     writer_rounds.append(dict(refs=[item.get("ref") for section in candidate.get("sections", [])
                         if isinstance(section, dict) for item in section.get("items", []) if isinstance(item, dict)
                         and isinstance(item.get("ref"), str) and re.fullmatch(r"T\d{3,}", item["ref"])],
-                        error=validation_error, rejected=[{"ref": d.get("ref"), "reason": d.get("error")}
+                        error=validation_error, derived_ref_fields=affected,
+                        rejected=[{"ref": d.get("ref"), "reason": d.get("error")}
                                                           for d in validation_diagnostics]))
                     if parsed:
-                        if repair_draft is not None:
-                            parsed["headline"] = "；".join(i["title"] for s in parsed["sections"]
-                                                       for i in s["items"][:1])[:160]
                         break
                     log.warning("LLM 证据校验失败 (%s), %s", validation_error,
                                 "纠正重试一次" if attempt == 0 else "不发布")
@@ -1155,6 +1163,8 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
     elif not no_activity and not fallback:
         included = {s["name"] for s in sections if s["items"]}
         overview = [o for o in overview if o["project"] in included]
+        if not headline.strip():
+            headline = "；".join(f"{s['name']}：{s['items'][0]['title']}" for s in sections if s["items"])[:160]
     final_refs = {i["ref"] for section in sections for i in section["items"]}
     leads = (parsed or {}).get("lead_refs", [])
     lead_refs = list(dict.fromkeys(ref for ref in leads if isinstance(ref, str) and ref in final_refs))[:3] if isinstance(leads, list) else []

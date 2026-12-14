@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from virt_report.report_projects import project_of
 from virt_report.summarize import prompts
@@ -11,7 +12,43 @@ SYSTEM = """根据给定来源修正指定 ref 的指定文字字段，保持简
 {"corrections":[{"ref":"T001","summary":"补丁提出……，本期仍在评审。"}]}。
 当错误是 unverified_completion，删除没有证实的完成态，直接说明技术变化。不要改写成“回复提到已应用”
 或向读者展示“程序状态”。FIX_ONLY 只确认单项修复，可写“维护者仅应用了修复补丁”，不要称整组已应用。
+内部编号只放在 ref 字段。正文用具体设备或组件作主语，不加来源编号或脚注。
 每个列出的 ref 恰好返回一次，只改要求的字段，不重写整份报告。"""
+
+_REFERENCE = re.compile(r"(?<![A-Za-z0-9_])T\d{3,}(?![A-Za-z0-9_])")
+
+
+def has_reference(value: object, refs: set[str]) -> bool:
+    """Only match evidence IDs, not names such as NVIDIA T1000 or MY_T001."""
+    return isinstance(value, str) and any(m[0] in refs for m in _REFERENCE.finditer(value))
+
+
+def derived_copy(draft: dict, refs: set[str]) -> tuple[dict, list[str]]:
+    """Rebuild leaked headlines/overviews from items; omit only affected optional groups.
+
+    An ID may be a sentence's subject. Never delete tokens from a technical claim,
+    and never remove or modify a body item before its evidence check.
+    """
+    result = draft.copy()
+    affected = []
+    if has_reference(draft.get("headline"), refs):
+        result["headline"] = ""
+        affected.append("headline")
+    for key, fields in (("overview", ("summary",)),
+                        ("period_analysis", ("topic", "progress", "unresolved"))):
+        entries = draft.get(key)
+        if not isinstance(entries, list):
+            continue
+        kept = []
+        for index, entry in enumerate(entries):
+            leaks = [field for field in fields if isinstance(entry, dict)
+                     and has_reference(entry.get(field), refs)]
+            if leaks:
+                affected.extend(f"{key}[{index}].{field}" for field in leaks)
+            else:
+                kept.append(entry)
+        result[key] = kept
+    return result, affected
 
 
 def request(period: str, key: str, cards: list[dict], diagnostics: list[dict]) -> str:
@@ -28,7 +65,7 @@ def apply(draft: dict, response: object, diagnostics: list[dict], cards: list[di
     expected: dict[str, set] = {}
     for d in diagnostics:
         expected.setdefault(d["ref"], set()).update(d["fields"])
-    allowed = {"title", "summary", "impact"}
+    allowed = {"title", "summary", "impact", "tag", "subsystem"}
     if not isinstance(response, dict) or set(response) != {"corrections"} or not isinstance(response["corrections"], list):
         return None
     edits = {}
