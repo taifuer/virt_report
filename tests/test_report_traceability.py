@@ -51,8 +51,8 @@ def test_daily_folds_only_attributed_additional_observations_into_the_item():
     original = deepcopy(value)
     html = render.render_report_html(Config(), value)
     assert value == original
-    assert 'href="#overview"' not in html and 'href="#watchlist"' not in html
-    assert '<section class="report-section" id="overview"' not in html and 'id="period-analysis"' not in html
+    assert 'href="#overview"' in html and 'href="#watchlist"' not in html
+    assert '<section class="report-section" id="overview"' in html and 'id="period-analysis"' not in html
     assert html.count('id="overview"') == html.count('id="watchlist"') == 1  # old fragments still work
     item = html.split('class="dyn', 1)[1].split("</article>")[0]
     assert item.count("解释迁移变化。") == item.count("64 KiB 配置仍挂起。") == 1
@@ -61,11 +61,12 @@ def test_daily_folds_only_attributed_additional_observations_into_the_item():
     assert "原刊概览与观察" in html and "模糊匹配。" in html  # exact archive, not current evidence
 
 
-def test_empty_daily_with_empty_project_buckets_has_no_toc():
+def test_empty_daily_keeps_activity_summary_without_project_links():
     content = dict(_report(), period="daily", period_key="2026-12-08", generation_status="no_highlights",
                    sections=[{"key": "qemu", "name": "QEMU", "items": []}], overview=[], watchlist=[])
     page = render.render_report_html(Config(), content)
-    assert "本期无精选</h2>" in page and "data-report-toc" not in page and 'id="watchlist"' not in page
+    assert "本期无精选</h2>" in page and "data-report-toc" in page and 'id="watchlist"' not in page
+    assert 'href="#qemu"' not in page and 'data-project-filter' not in page
 
 
 def test_item_anchor_is_canonical_and_independent_of_title_rank_and_ref():

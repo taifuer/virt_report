@@ -82,7 +82,7 @@ def test_prompt_schema_tracks_the_input_projects(period):
     assert '"project": "KVM"' not in prompt
     assert "overview 固定包含" not in prompt
     if period == "daily":
-        assert '"overview":' not in prompt
+        assert '"overview":' in prompt and '"refs":' in prompt
     else:
         assert "有条目时不得写" in prompt
 
@@ -98,7 +98,10 @@ def test_historical_body_is_preserved_without_repeated_overview_or_mutation(peri
     original = deepcopy(content)
     page = render_report_html(Config(), content)
     assert 'id="virtio"' in page and "virtio-net 设备 label 提案" in page
-    assert 'id="overview"' not in page and 'href="#overview"' not in page
+    if period == "daily":
+        assert page.count('class="overview-card"') == 3 and "<h3>Virtio</h3>" not in page
+    else:
+        assert 'id="overview"' not in page and 'href="#overview"' not in page
     assert "本期未观察到显著动态" not in page
     assert content == original
 

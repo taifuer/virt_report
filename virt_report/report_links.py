@@ -6,7 +6,7 @@ import re
 from copy import deepcopy
 from urllib.parse import urlsplit, urlunsplit
 
-from virt_report.report_projects import in_project_order
+from virt_report.report_projects import OVERVIEW_PROJECTS, in_project_order
 
 
 def canonical_project(value: object) -> str:
@@ -193,6 +193,38 @@ def _daily_notes(watchlist: list, sections: list, evidence: dict, selected: dict
             item["daily_note_parts"] = reference_parts(" ".join(notes), evidence, selected)
 
 
+def _daily_rows(content: dict, sections: list[dict], evidence: dict) -> list[dict]:
+    """Give each project a reading even for editions without model summaries."""
+    stored = {str(o.get("project", "")).casefold(): o for o in content.get("overview", [])
+              if isinstance(o, dict) and isinstance(o.get("summary"), str)}
+    rows = []
+    for key, name, _ in OVERVIEW_PROJECTS:
+        items = [i for section in sections if section.get("key") == key for i in section["items"]]
+        row = stored.get(key, {})
+        text = row.get("summary", "").strip()
+        refs = row.get("refs") or []
+        if (row.get("summary_source") == "items" or text.rstrip("。") in
+                {"本期未观察到显著动态", "本期暂无显著动态", "本期未收录该项目的议题"}
+                or re.search(r"关闭(?:状态)?(?:不代表|不自动等于)", text)
+                or (content.get("editorial_policy") and not refs)
+                or not isinstance(refs, list)
+                or not all(isinstance(r, str) and r in evidence and canonical_project(
+                    evidence[r].get("software_project") or evidence[r].get("project")) == key for r in refs)):
+            text = ""
+        if not text and items:
+            # Use complete, published sentences only. Never expose candidate
+            # excerpts or strip conditions off a technical claim.
+            lines = []
+            for item in items[:2]:
+                summary = (item.get("summary") or "").strip()
+                line = summary if 0 < len(summary) <= 80 else item.get("title") or ""
+                if line and line not in lines:
+                    lines.append(line if line.endswith(("。", "？", "！")) else line + "。")
+            text = "".join(lines)
+        rows.append(dict(project=name, key=key, count=len(items), summary=text))
+    return rows
+
+
 def prepare_report_links(content: dict) -> dict:
     """Decorate report data without mutating stored historical AI text."""
     prepared = dict(content)
@@ -232,43 +264,26 @@ def prepare_report_links(content: dict) -> dict:
     prepared["selected_count"] = sum(len(section["items"]) for section in sections)
     prepared["other_count"] = sum((item.get("category") or "other") == "other"
                                   for section in sections for item in section["items"])
-    # Leads also supply archive previews. Only the daily edition needs a
-    # separate reading list; longer editions already open with the overview.
+    # Lead references still drive archive previews, not a duplicate reading list.
     prepared.pop("highlights", None)
-    if (content.get("period", "daily") == "daily" and content.get("editorial_policy")
-            and not content.get("fallback")):
-        # Rank is assigned by the collector across all project sections; never
-        # link a model-provided URL or point at an item removed by the limit.
-        highlights = []
-        leads = {ref: i for i, ref in enumerate(content.get("lead_refs", []))}
-        for section in sections:
-            for item in section["items"]:
-                card = evidence.get(item.get("ref"), {})
-                if (not item.get("url") or not card or (leads and item.get("ref") not in leads)
-                        or (not leads and card.get("engineering", {}).get("tier", 0) < 2)):
-                    continue
-                anchor = item.get("anchor")
-                highlights.append(dict(rank=(leads.get(item["ref"], 3), card.get("rank", 9999)),
-                                       title=item["title"], project=section["name"],
-                                       url="#" + anchor if anchor else item["url"], external=not anchor))
-        prepared["highlights"] = sorted(highlights, key=lambda i: i["rank"])[:3] if prepared["selected_count"] > 1 else []
     for field, text_fields in (("overview", ("summary",)), ("watchlist", ("reason",)),
                                ("period_analysis", ("progress", "unresolved"))):
         values = []
-        if content.get("period") == "daily":
-            if field == "overview":
-                prepared["old_overview_anchor"] = any(
-                    isinstance(o, dict) and canonical_project(o.get("project")) in {"qemu", "kvm", "libvirt"}
-                    for o in content.get("overview", []))
-            elif field == "watchlist":
+        daily = content.get("period") == "daily"
+        entries = content.get(field, [])
+        if daily and field == "overview":
+            entries = _daily_rows(content, prepared["sections"], evidence)
+        elif daily:
+            if field == "watchlist":
                 _daily_notes(content.get("watchlist", []), prepared["sections"], evidence, selected)
                 prepared["archived_observations"] = [w for w in content.get("watchlist", []) if isinstance(w,dict) and w.get("reason")]
                 prepared["archived_overview"] = [o for o in content.get("overview", []) if isinstance(o,dict)
-                                                 and o.get("summary") and o["summary"].rstrip("。") != "本期未观察到显著动态"]
+                                                 and o.get("summary") and o["summary"].rstrip("。") != "本期未观察到显著动态"
+                                                 and not any(o["summary"] == r["summary"] for r in prepared["overview"])]
             prepared[field] = []
             continue
-        for item in content.get(field, []):
-            if (field == "overview" and content.get("editorial_policy") and not content.get("fallback")
+        for item in entries:
+            if (not daily and field == "overview" and content.get("editorial_policy") and not content.get("fallback")
                     and content.get("generation_status") != "no_activity"
                     and prepared["selected_count"] == 1):
                 continue

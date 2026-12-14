@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from datetime import date, timedelta
 
 from virt_report.report_links import canonical_project
 from virt_report.report_projects import REPORT_PROJECTS
@@ -26,6 +27,35 @@ CASE WHEN json_valid(content_json) THEN
   ELSE 0 END
 ELSE 0 END
 """
+
+
+def activity_days(conn: sqlite3.Connection) -> list[dict]:
+    """Read only published daily counters, never historical text or today's live totals."""
+    rows = conn.execute(
+        "SELECT period_key, json_extract(content_json, '$.stats') AS stats,"
+        " json_extract(content_json, '$.data_coverage.status') AS coverage FROM reports "
+        f"WHERE period='daily' AND ({PUBLISHED_REPORT_SQL}) "
+        "AND coalesce(json_extract(content_json, '$.published'),1)=1 "
+        "AND period_key GLOB '????-??-??' ORDER BY period_key DESC LIMIT 90")
+    by_day = {}
+    for key, raw, coverage in rows:
+        try:
+            day = date.fromisoformat(key)
+        except ValueError:
+            continue
+        stats = json.loads(raw) if isinstance(raw, str) and raw.startswith("{") else {}
+        by_day[day] = (stats, coverage)
+    if not by_day:
+        return []
+    last = max(by_day)
+    result = []
+    for offset in range(min(90, (last - min(by_day)).days + 1)):
+        day = last - timedelta(days=offset)
+        stats, coverage = by_day.get(day, ({}, "missing"))
+        result.append(dict(day=day.isoformat(), weekday="一二三四五六日"[day.weekday()],
+                           available=day in by_day, stats=stats,
+                           coverage=coverage if coverage in ("partial", "complete", "missing") else "unknown"))
+    return result
 
 
 def list_reports(conn, period: str) -> list[dict]:

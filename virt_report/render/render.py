@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from virt_report.config import Config
-from virt_report.report_archive import home_card_previews
+from virt_report.report_archive import activity_days, home_card_previews
 from virt_report.report_links import prepare_report_links
 from virt_report.report_projects import reconcile_overview
 from virt_report.render.calendar import build_archive_index, build_archive_views
@@ -34,6 +34,10 @@ STATIC_ASSET_NAMES = ("brand-mark.png", "github-mark.svg", "site.css", "site.js"
 FORUM_ASSET_NAMES = ("forum.css", "mechanisms.css", "mechanism-viewer.css", "mechanism-viewer.js")
 SEARCH_ASSET_NAMES = ("search.css", "editorial-search.js")
 INDUSTRY_ASSET_NAMES = ("industry.css", "cloud-tables.js")
+ACTIVITY_ASSET_NAMES = ("activity.css", "activity.js")
+ACTIVITY_VERSION = hashlib.sha256(b"".join(
+    (ASSETS_DIR / name).read_bytes() for name in ACTIVITY_ASSET_NAMES
+)).hexdigest()[:12]
 FAVICON_ASSET_NAMES = ("favicon-32.png", "favicon.ico")
 MECHANISM_DIAGRAM_NAMES = (
     "device-io-read-handoff",
@@ -225,6 +229,7 @@ def _cached_env(directory: str, asset_version: str) -> Environment:
         lstrip_blocks=True,
     )
     env.globals["asset_version"] = asset_version
+    env.globals["activity_version"] = ACTIVITY_VERSION
     return env
 
 
@@ -296,6 +301,23 @@ def render_report_html(config: Config, content: dict, nav: dict | None = None) -
         (row["count"] for row in source_rows), default=1
     )
     prepared["stats"] = stats
+    if content["period"] == "daily":
+        complete = (content.get("data_coverage") or {}).get("status") == "complete"
+        for row in prepared["overview"]:
+            parts = []
+            for source in source_rows:
+                if source["project"] == row["key"]:
+                    unit = "封邮件" if source["source"] == "mailing_list" else "条 GitLab 动态"
+                    parts.append(f"{source['count']} {unit}")
+            if not row["summary"]:
+                if parts:
+                    message = "当天有社区活动，未单列精选。"
+                elif complete and ("by_project" in stats or "by_project_source" in content.get("stats", {})):
+                    message = "当天未采集到该项目的新活动。"
+                else:
+                    message = "缺少可核实的当日活动记录。"
+                row["summary_parts"] = [{"text": message}]
+            row["activity"] = " · ".join(parts)
     return tpl.render(report=prepared, nav=nav, period_range=_period_range(
         content["period"], content["period_key"], config.timezone
     ), root="../", site_name=config.name)
@@ -356,6 +378,40 @@ def render_index_html(config: Config, ctx: dict) -> str:
             list(ctx.get(period, [])), config.timezone
         )
     return tpl.render(ctx=prepared, root="", site_name=config.name)
+
+
+ACTIVITY_METRICS = {
+    "total_items": "活动条目", "total_threads": "活跃线程",
+    "ml_patches": "补丁邮件", "ml_rfc": "RFC 邮件",
+    "gl_issues_opened": "新建 Issue", "gl_mrs_merged": "活跃已合并 MR",
+    "qemu": "QEMU", "kvm": "KVM", "libvirt": "Libvirt",
+}
+
+
+def render_activity_html(config: Config, conn: sqlite3.Connection) -> str:
+    days = activity_days(conn)
+    for day in days:
+        stats = day.pop("stats")
+        counts = {k: v for k, v in stats.items() if type(v) is int and v >= 0}
+        if isinstance(stats.get("by_project_source"), list) or isinstance(stats.get("by_project"), dict):
+            sources = report_builder.project_source_rows(stats)
+            for key in ("qemu", "kvm", "libvirt"):
+                group = [s for s in sources if s["project"] == key]
+                if group or day["coverage"] == "complete":
+                    counts[key] = sum(s["count"] for s in group)
+        day["values"] = [counts.get(key) for key in ACTIVITY_METRICS]
+    return _env().get_template("activity.html").render(
+        root="", site_name=config.name, days=days, metrics=ACTIVITY_METRICS,
+        coverage_labels=dict(complete="完整", partial="部分覆盖", unknown="未核验", missing="缺报"))
+
+
+def render_activity(config: Config, conn: sqlite3.Connection) -> Path:
+    path = config.output_dir / "activity.html"
+    (path.parent / "assets").mkdir(parents=True, exist_ok=True)
+    for name in ACTIVITY_ASSET_NAMES:
+        shutil.copyfile(ASSETS_DIR / name, path.parent / "assets" / name)
+    public_pages.write(config, path, render_activity_html(config, conn))
+    return path
 
 
 def render_about(config: Config, filename: str = "about.html") -> Path:

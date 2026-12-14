@@ -6,7 +6,10 @@
 {%- endmacro %}
 {% block title %}{{ report.label }}{% if report.period=="daily" %} 日报{% elif report.period=="weekly" %}周报{% else %}月报{% endif %} - virt-report{% endblock %}
 {% block description %}{{ report.label }} QEMU、KVM、Libvirt 社区技术动态与补丁讨论摘要。{% endblock %}
-{% block head_extra %}{% if has_history %}<style>.report-history-link:not(:target){display:none}</style>{% endif %}{% endblock %}
+{% block head_extra %}
+{% if report.period == "daily" %}<link rel="stylesheet" href="{{ root }}assets/activity.css?v={{ activity_version }}">{% endif %}
+{% if has_history %}<style>.report-history-link:not(:target){display:none}</style>{% endif %}
+{% endblock %}
 {% block nav_home %}{% endblock %}
 {% block nav_reports %}on{% endblock %}
 {% block nav_daily %}{% if report.period == 'daily' %}on{% endif %}{% endblock %}
@@ -25,38 +28,34 @@
       {% if report.data_coverage and report.data_coverage.status == 'partial' %}<p class="report-coverage">本期数据不完整：{{ report.data_coverage.missing_sources|join('、') }}来源缺少完整采集记录；分析基于已获取数据。</p>{% elif report.data_coverage and report.data_coverage.status == 'unknown' %}<p class="report-coverage">本期来源覆盖尚未核验。</p>{% endif %}
       {% if report.generation_status not in ['no_activity', 'no_highlights'] %}<div class="trust-note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>{% if report.editorial_policy %}精选按服务器虚拟化的工程影响整理；标题链接至原始邮件或 Issue。{% else %}摘要由 AI 基于本期高活跃线程生成。标题链接直达原始邮件或 issue；技术决策请以原始讨论为准。{% endif %}</span></div>{% endif %}
     </header>
-  {% set stats_last = report.editorial_policy or report.period == "daily" %}
+  {% set daily = report.period == "daily" %}
+  {% set stats_last = not daily and report.editorial_policy %}
   {% set has_content = report.selected_count or report.overview or report.period_analysis or report.watchlist %}
   {% set stats_section %}
-    <section class="report-section" id="stats"><h2 class="sec-title"><span>统计</span></h2><div class="stats"><div class="stat"><span class="n">{{ report.stats.total_threads }}</span><span class="l">活跃线程</span></div><div class="stat"><span class="n">{{ report.stats.total_items }}</span><span class="l">活动条目</span></div><div class="stat"><span class="n">{{ report.stats.ml_patches }}</span><span class="l">补丁邮件</span></div><div class="stat"><span class="n">{{ report.stats.ml_rfc }}</span><span class="l">RFC 邮件</span></div><div class="stat"><span class="n">{{ report.stats.gl_issues_opened }}</span><span class="l">新建 issue</span></div><div class="stat"><span class="n">{{ report.stats.gl_mrs_merged }}</span><span class="l">活跃已合并 MR</span></div></div>{% if report.stats.by_project_source %}<div class="dist">{% for item in report.stats.by_project_source %}<div class="dist-row"><span class="name"><span class="project-name">{{ item.project_label }}</span>{% if item.source_label %}<span class="source-type {{ item.source }}">{{ item.source_label }}</span>{% endif %}</span><span class="bar"><span style="width:{{ (item.count/report.stats.project_source_max*100)|round }}%"></span></span><span class="cnt">{{ item.count }}</span></div>{% endfor %}</div>{% endif %}</section>
+    <section class="report-section" id="stats"><h2 class="sec-title"><span>统计</span>{% if daily %}<a class="activity-link" href="{{ root }}activity.html">活动趋势</a>{% endif %}</h2><div class="stats"><div class="stat"><span class="n">{{ report.stats.total_threads }}</span><span class="l">活跃线程</span></div><div class="stat"><span class="n">{{ report.stats.total_items }}</span><span class="l">活动条目</span></div><div class="stat"><span class="n">{{ report.stats.ml_patches }}</span><span class="l">补丁邮件</span></div><div class="stat"><span class="n">{{ report.stats.ml_rfc }}</span><span class="l">RFC 邮件</span></div><div class="stat"><span class="n">{{ report.stats.gl_issues_opened }}</span><span class="l">新建 issue</span></div><div class="stat"><span class="n">{{ report.stats.gl_mrs_merged }}</span><span class="l">活跃已合并 MR</span></div></div>{% if report.stats.by_project_source %}{% if daily %}<details class="daily-sources"><summary>按来源查看</summary>{% endif %}<div class="dist">{% for item in report.stats.by_project_source %}<div class="dist-row"><span class="name"><span class="project-name">{{ item.project_label }}</span>{% if item.source_label %}<span class="source-type {{ item.source }}">{{ item.source_label }}</span>{% endif %}</span><span class="bar"><span style="width:{{ (item.count/report.stats.project_source_max*100)|round }}%"></span></span><span class="cnt">{{ item.count }}</span></div>{% endfor %}</div>{% if daily %}</details>{% endif %}{% endif %}</section>
   {% endset %}
   {% if has_content %}<nav class="toc" data-report-toc aria-label="页内目录"><div class="toc-title">目录</div>
-    {% if report.highlights %}<a href="#highlights">重点</a>{% endif %}
+    {% if daily %}<a href="#stats">统计</a>{% endif %}
     {% if report.overview %}<a href="#overview">概览</a>{% endif %}
-    {% if not stats_last %}<a href="#stats">统计</a>{% endif %}
+    {% if not daily and not stats_last %}<a href="#stats">统计</a>{% endif %}
     {% if report.period_analysis %}<a href="#period-analysis">进展 <span class="count">{{ report.period_analysis|length }}</span></a>{% endif %}
     {% if report.watchlist and not report.period_analysis %}<a href="#watchlist">观察</a>{% endif %}
     {% for s in report.sections if s['items'] %}<a href="#{{ s.key }}">{{ s.name }} <span class="count">{{ s['items']|length }}</span></a>{% endfor %}
     {% if stats_last %}<a href="#stats">统计</a>{% endif %}
   </nav>{% endif %}
-  <article class="post">{% if report.old_overview_anchor %}<span id="overview" aria-hidden="true"></span>{% endif %}
+  <article class="post">
     {% if not has_content %}<div class="empty">{% if report.generation_status == 'no_activity' %}<h2>本期无动态</h2><p>已完成本期来源采集，未发现活跃线程。</p>{% elif report.generation_status == "no_highlights" %}<h2>本期无精选</h2><p>已核对本期 {{ report.stats.total_threads }} 个活跃线程，没有需要单列报道的新进展。</p>{% else %}<h2>本周期暂无显著动态</h2><p>可能是社区活动较少，或数据采集尚未覆盖该周期。</p>{% endif %}</div>{% if report.stats.total_items or report.stats.total_threads %}{{ stats_section }}{% endif %}{% else %}
-    {% if report.highlights %}
-    <section class="report-section report-highlights" id="highlights" aria-labelledby="highlights-heading">
-      <h2 id="highlights-heading">重点</h2>
-      <ul role="list">{% for item in report.highlights %}
-        <li><a class="highlight-link" href="{{ item.url }}"{% if item.external %} target="_blank" rel="noopener noreferrer"{% endif %}>
-          <span class="highlight-project">{{ item.project }}</span>
-          <span class="highlight-title">{{ item.title }}</span>
-        </a></li>
-      {% endfor %}</ul>
-    </section>
+    {% if daily %}{{ stats_section }}{% endif %}
+    {% if report.overview %}<section class="report-section" id="overview"><h2 class="sec-title"><span>概览</span></h2><div class="overview-list">{% for o in report.overview %}<article class="overview-card"><h3>{{ o.project }}</h3>
+      <div><p>{{ reference_text(o.summary_parts) }}</p>
+      {% if daily %}<div class="daily-activity">{% if o.activity %}{{ o.activity }} · {% endif %}{{ o.count }} 条精选</div>{% endif %}</div></article>{% endfor %}</div></section>{% endif %}
+    {% if not daily and not stats_last %}{{ stats_section }}{% endif %}
+    {% if daily and not report.selected_count and report.generation_status in ["no_activity", "no_highlights"] %}
+      <div class="empty"><h2>{{ "本期无动态" if report.generation_status == "no_activity" else "本期无精选" }}</h2></div>
     {% endif %}
-    {% if report.overview %}<section class="report-section" id="overview"><h2 class="sec-title"><span>概览</span></h2><div class="overview-list">{% for o in report.overview %}<article class="overview-card"><h3>{{ o.project }}</h3><p>{{ reference_text(o.summary_parts) }}</p></article>{% endfor %}</div></section>{% endif %}
-    {% if not stats_last %}{{ stats_section }}{% endif %}
     {% if report.period in ["weekly", "monthly"] and report.period_analysis %}<section class="report-section" id="period-analysis"><h2 class="sec-title"><span>进展</span><span class="count">{{ report.period_analysis|length }}</span></h2><div class="topic-items">{% for analysis in report.period_analysis %}<article class="topic-item"><div class="topic-item-head"><div class="d-title">{{ analysis.topic }}</div></div><p><strong>本期变化：</strong>{{ reference_text(analysis.progress_parts) }}</p>{% if analysis.unresolved %}<p><strong>讨论中：</strong>{{ reference_text(analysis.unresolved_parts) }}</p>{% endif %}<div class="d-meta"><span>相关议题</span>{% for evidence in analysis.evidence %}<a href="{{ evidence.url }}"{% if evidence.external %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ evidence.label }} {{ evidence.project }} · {{ evidence.title }}</a>{% endfor %}</div></article>{% endfor %}</div></section>{% endif %}
     {% if report.watchlist and not report.period_analysis %}<section class="report-section" id="watchlist"><h2 class="sec-title"><span>观察</span><span class="count">{{ report.watchlist|length }}</span></h2><div class="overview-list watch-list">{% for w in report.watchlist %}<article class="overview-card"><h3>{{ w.project }} · {{ w.topic }}</h3><p>{{ reference_text(w.reason_parts) }}</p></article>{% endfor %}</div></section>{% endif %}
-    {% if not report.editorial_policy or report.selected_count > 3 %}
+    {% if report.selected_count and (not report.editorial_policy or report.selected_count > 3) %}
     <div class="report-filters"><div class="project-tools" role="group" aria-label="项目筛选"><span class="filter-label">项目</span><button class="filter-btn active" aria-pressed="true" data-project-filter="all">全部</button>{% for s in report.sections %}{% if s['items'] %}<button class="filter-btn" aria-pressed="false" data-project-filter="{{ s.key }}">{{ s.name }} · {{ s['items']|length }}</button>{% endif %}{% endfor %}</div><div class="project-tools" role="group" aria-label="条目筛选"><span class="filter-label">条目</span><button class="filter-btn active" aria-pressed="true" data-item-filter="all">全部</button><button class="filter-btn" aria-pressed="false" data-item-filter="feature">功能</button><button class="filter-btn" aria-pressed="false" data-item-filter="bug">缺陷</button><button class="filter-btn" aria-pressed="false" data-item-filter="other">其他 · {{ report.other_count }}</button><button class="filter-btn" aria-pressed="false" data-item-filter="x86">x86</button><button class="filter-btn" aria-pressed="false" data-item-filter="Arm">Arm</button></div><p class="report-filter-status" role="status" aria-live="polite" data-report-filter-status>显示 {{ report.selected_count }} / {{ report.selected_count }} 条精选</p></div>
     <p class="report-filter-empty" data-report-filter-empty hidden>当前筛选没有匹配条目。<button type="button" data-report-filter-reset>清除筛选</button></p>
     {% endif %}

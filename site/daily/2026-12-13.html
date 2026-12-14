@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>2026-12-13 日报 - virt-report</title>
+  <meta name="description" content="2026-12-13 QEMU、KVM、Libvirt 社区技术动态与补丁讨论摘要。">
+  <link rel="alternate" type="application/rss+xml" title="virt-report RSS" href="../feed.xml">
+  <link rel="shortcut icon" href="../favicon.ico?v=d1d482e5d80b">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=d1d482e5d80b">
+  <link rel="stylesheet" href="../assets/site.css?v=d1d482e5d80b">
+<link rel="stylesheet" href="../assets/activity.css?v=8ec0f4ce5fe0"><style>.report-history-link:not(:target){display:none}</style><link rel="canonical" href="https://virt.taifua.com/daily/2026-12-13.html"><meta property="og:url" content="https://virt.taifua.com/daily/2026-12-13.html"><meta property="og:title" content="2026-12-13 日报 - virt-report"><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta property="og:description" content="2026-12-13 QEMU、KVM、Libvirt 社区技术动态与补丁讨论摘要。"></head>
+<body id="top">
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header class="site-head"><div class="wrap head-row">
+    <div class="brand-lockup"><a class="brand" href="../index.html"><img class="brand-mark" src="../assets/brand-mark.png?v=d1d482e5d80b" alt="" width="31" height="31"><span>virt-report</span></a><span class="brand-sub">虚拟化动态</span></div>
+    <div class="mobile-head-tools">
+      <a href="../search.html" class="mobile-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+      <button type="button" class="site-menu-toggle" data-site-menu-toggle aria-label="展开主菜单" aria-expanded="false" aria-controls="site-navigation" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path class="menu-bars" d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="menu-close" d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="head-actions" id="site-navigation">
+      <nav class="main-nav" aria-label="主导航">
+        <a href="../index.html" class="">首页</a>
+        <details class="nav-group" name="site-section" data-nav-menu="reports">
+          <summary class="on">社区报告<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="社区报告">
+            <a href="../daily/index.html" class="on" aria-current="page">日报</a>
+            <a href="../weekly/index.html" class="">周报</a>
+            <a href="../monthly/index.html" class="">月报</a>
+            <a href="../topics.html" class="">专题</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="industry">
+          <summary class="">业界动态<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav" role="group" aria-label="业界动态">
+            <a href="../industry/overview.html" class="">概览</a>
+            <a href="../industry/index.html" class="">周报</a>
+          </div>
+        </details>
+        <details class="nav-group" name="site-section" data-nav-menu="research">
+          <summary class="">技术研究<svg viewBox="0 0 12 8" width="10" height="7" fill="none" aria-hidden="true"><path d="m1 1.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="subnav">
+            <a href="../kvm-forum.html" class="">KVM Forum</a>
+            <a href="../academic-conferences.html" class="">学术研究</a>
+          </div>
+        </details>
+        <a href="../versions.html" class="">版本演进</a>
+        <a href="../about.html" class="">关于</a>
+        <a href="../search.html" class="nav-search-icon " aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+      </nav>
+    </div>
+  </div></header>
+  <main id="main"><div class="wrap"><nav class="period-nav" aria-label="报告翻页"><a href="../daily/2026-12-12.html">← 2026-12-12</a><span>日报</span><span class="dim">暂无更新 →</span></nav><div class="report-layout">
+    <header class="report-hero">
+      <div class="report-title-row">
+<h1 class="title">2026-12-13 社区动态</h1><span class="count">12 条精选</span>      </div>
+<p class="report-headline">QEMU 报告 NVMe/IDE/e1000e 迁移故障；KVM 提交 SVM PML 漏记与 Hyper-V TLB 修复</p>      <div class="meta"><span class="badge">AI 分析 · deepseek-flash</span><span>41 个活跃线程</span><span>2026-12-13 至 2026-12-13</span><span>Asia/Shanghai</span></div>
+<div class="trust-note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>精选按服务器虚拟化的工程影响整理；标题链接至原始邮件或 Issue。</span></div>    </header>
+<nav class="toc" data-report-toc aria-label="页内目录"><div class="toc-title">目录</div>
+<a href="#stats">统计</a><a href="#overview">概览</a><a href="#qemu">QEMU <span class="count">7</span></a><a href="#kvm">KVM <span class="count">5</span></a>  </nav>  <article class="post">
+    <section class="report-section" id="stats"><h2 class="sec-title"><span>统计</span><a class="activity-link" href="../activity.html">活动趋势</a></h2><div class="stats"><div class="stat"><span class="n">41</span><span class="l">活跃线程</span></div><div class="stat"><span class="n">100</span><span class="l">活动条目</span></div><div class="stat"><span class="n">59</span><span class="l">补丁邮件</span></div><div class="stat"><span class="n">4</span><span class="l">RFC 邮件</span></div><div class="stat"><span class="n">4</span><span class="l">新建 issue</span></div><div class="stat"><span class="n">0</span><span class="l">活跃已合并 MR</span></div></div><details class="daily-sources"><summary>按来源查看</summary><div class="dist"><div class="dist-row"><span class="name"><span class="project-name">QEMU</span><span class="source-type mailing_list">邮件列表</span></span><span class="bar"><span style="width:100.0%"></span></span><span class="cnt">54</span></div><div class="dist-row"><span class="name"><span class="project-name">QEMU</span><span class="source-type gitlab">GitLab</span></span><span class="bar"><span style="width:17.0%"></span></span><span class="cnt">9</span></div><div class="dist-row"><span class="name"><span class="project-name">KVM</span><span class="source-type mailing_list">邮件列表</span></span><span class="bar"><span style="width:57.0%"></span></span><span class="cnt">31</span></div><div class="dist-row"><span class="name"><span class="project-name">Libvirt</span><span class="source-type mailing_list">邮件列表</span></span><span class="bar"><span style="width:11.0%"></span></span><span class="cnt">6</span></div></div></details></section>
+<section class="report-section" id="overview"><h2 class="sec-title"><span>概览</span></h2><div class="overview-list"><article class="overview-card"><h3>QEMU</h3>
+      <div><p>当天报告了三起设备迁移故障：NVMe 在保存状态时触发断言，IDE 丢失正在进行的 DMA 传输，e1000e 在离线自检期间迁移后无法恢复链路。</p>
+<div class="daily-activity">54 封邮件 · 9 条 GitLab 动态 · 7 条精选</div></div></article><article class="overview-card"><h3>KVM</h3>
+      <div><p>两组补丁分别处理脏页记录和地址转换缓存刷新：一组为后创建的 vCPU 补开 PML，另一组跟踪所有活跃的 TDP 页表根，避免 Hyper-V 远程刷新 TLB 时遗漏映射。</p>
+<div class="daily-activity">31 封邮件 · 5 条精选</div></div></article><article class="overview-card"><h3>Libvirt</h3>
+      <div><p>当天的邮件集中在同一组补丁，提议在虚拟机能力描述中列出支持的声卡设备。</p>
+<div class="daily-activity">6 封邮件 · 0 条精选</div></div></article></div></section>    <div class="report-filters"><div class="project-tools" role="group" aria-label="项目筛选"><span class="filter-label">项目</span><button class="filter-btn active" aria-pressed="true" data-project-filter="all">全部</button><button class="filter-btn" aria-pressed="false" data-project-filter="qemu">QEMU · 7</button><button class="filter-btn" aria-pressed="false" data-project-filter="kvm">KVM · 5</button></div><div class="project-tools" role="group" aria-label="条目筛选"><span class="filter-label">条目</span><button class="filter-btn active" aria-pressed="true" data-item-filter="all">全部</button><button class="filter-btn" aria-pressed="false" data-item-filter="feature">功能</button><button class="filter-btn" aria-pressed="false" data-item-filter="bug">缺陷</button><button class="filter-btn" aria-pressed="false" data-item-filter="other">其他 · 6</button><button class="filter-btn" aria-pressed="false" data-item-filter="x86">x86</button><button class="filter-btn" aria-pressed="false" data-item-filter="Arm">Arm</button></div><p class="report-filter-status" role="status" aria-live="polite" data-report-filter-status>显示 12 / 12 条精选</p></div>
+    <p class="report-filter-empty" data-report-filter-empty hidden>当前筛选没有匹配条目。<button type="button" data-report-filter-reset>清除筛选</button></p>
+    <section class="report-section project-section" id="qemu" data-project="qemu"><h2 class="sec-title"><span>QEMU</span><span class="count">7 条精选</span></h2><div class="dynamics">
+      <article class="dyn" id="item-2089c7d478f9b11891d7" data-category="bug" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://gitlab.com/qemu-project/qemu/-/work_items/5164" target="_blank" rel="noopener noreferrer">NVMe 迁移在 CQE DMA 写失败后触发断言</a></div><div class="d-actions"><span class="tag kind-bug">缺陷</span></div></div>
+<p class="d-original-title">hw/nvme: assertion failure in nvme_ctrl_pre_save() after CQE DMA write failure</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">NVMe</span><span class="tag">开放</span><span>GitLab qemu</span><span>· 2026-12-13</span></div>
+<p class="d-sum">源端 QEMU 在 nvme_ctrl_pre_save() 断言 nvme_cq_full(cq) 失败并退出；报告在 QEMU 11.1.92/11.1.94 的 KVM 与 TCG 下复现，NVMe 迁移支持自 11.1.0 引入。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>NVMe 盘虚机在迁移准备阶段可能直接中止，需关注 11.1 及之后版本的迁移兼容性。</p>      </article>      <article class="dyn" id="item-49cae85f154be4c7b54e" data-category="bug" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://gitlab.com/qemu-project/qemu/-/work_items/5161" target="_blank" rel="noopener noreferrer">ivshmem-doorbell 解插后遗留 irqfd/MSI 路由</a></div><div class="d-actions"><span class="tag kind-bug">缺陷</span></div></div>
+<p class="d-original-title">ivshmem-doorbell: unplug with MSI-X enabled leaves the KVM irqfd and MSI route behind; with intel-iommu,intremap=on the next interrupt cache invalidation reads the freed device</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">中断</span><span class="tag">开放</span><span>GitLab qemu</span><span>· 2026-12-12</span></div>
+<p class="d-sum">MSI-X 开启时解插 ivshmem-doorbell 会遗留 KVM irqfd 与 MSI 路由；加 intel-iommu,intremap=on 后 ASan 报 kvm_update_msi_routes_all() 读已释放设备，5/5 复现。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>设备热拔与中断重映射组合可导致 QEMU 访问已释放内存并退出，影响设备热插拔可靠性。</p>      </article>      <article class="dyn" id="item-14b0dc47fac24335406b" data-category="bug" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://gitlab.com/qemu-project/qemu/-/work_items/4581" target="_blank" rel="noopener noreferrer">fdmon-io_uring 主循环丢失 TPM 命令</a></div><div class="d-actions"><span class="tag kind-bug">缺陷</span></div></div>
+<p class="d-original-title">TPM emulator commands lost with fdmon-io_uring main loop (regression in 10.2.0, still in 11.1.1)</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">TPM</span><span class="tag">开放</span><span>GitLab qemu</span><span>· 2026-12-13</span></div>
+<p class="d-sum">自 10.2.0 起少量启动中固件 TPM 命令未到达 swtpm；固件等待约 90 秒超时，EFI stub 测量失败、PCR 保持初值，启动延长约三分钟。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>使用 io_uring 主循环和 swtpm 的虚机可能启动变慢、远程证明失败，11.1.1 仍受影响。</p>      </article>      <article class="dyn" id="item-6903c678552b9b93fcea" data-category="bug" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://gitlab.com/qemu-project/qemu/-/work_items/4816" target="_blank" rel="noopener noreferrer">split irqchip 下 KVM_EXIT_IOAPIC_EOI 竞态丢失电平中断</a></div><div class="d-actions"><span class="tag kind-bug">缺陷</span></div></div>
+<p class="d-original-title">kvm: KVM_EXIT_IOAPIC_EOI calls ioapic_eoi_broadcast() without the BQL, losing level-triggered interrupts with split irqchip</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">中断</span><span class="tag">开放</span><span>GitLab qemu</span><span>· 2026-12-13</span></div>
+<p class="d-sum">KVM_EXIT_IOAPIC_EOI 在未持 BQL 时调用 ioapic_eoi_broadcast()，与持 BQL 的 ioapic_set_irq() 竞态；报告在 microvm 默认 split irqchip 下使 virtio-blk 队列永久挂起。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>电平触发中断可能不再投递，virtio-blk 等设备队列挂起，影响虚机 I/O 可用性。</p>      </article>      <article class="dyn" id="item-32cc006caa291f97632d" data-category="other" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/qemu-devel/20261213-net-tx-tso-qtest-v1-0-412f1db0be54%40gmail.com/" target="_blank" rel="noopener noreferrer">net/tx_pkt 拟拆分大 TCP 请求并保留 GSO</a></div><div class="d-actions"><span class="tag kind-other">其他</span></div></div>
+<p class="d-original-title">[PATCH 0/6] net/tx_pkt: Segment large TCP requests and retain GSO</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">网络</span><span class="tag">补丁已提交</span><span>qemu-devel 邮件列表</span><span>· 2026-12-13</span></div>
+<p class="d-sum">补丁指出 NetTxPkt 把大分段请求当单个 IP 数据报检查，vmxnet3 在 Windows LSO 下可能 TX 完成但无帧到达后端；系列拆分超长 TCP 请求并补 TSO 测试。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>可避免 vmxnet3 大包静默丢失，并让不支持分段卸载的后端也能发送；系列尚在评审。</p>      </article>      <article class="dyn" id="item-b8767cd0b0b8971bd623" data-category="other" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://gitlab.com/qemu-project/qemu/-/work_items/5165" target="_blank" rel="noopener noreferrer">IDE BMDMA 迁移丢失进行中的 DMA 传输</a></div><div class="d-actions"><span class="tag kind-other">其他</span></div></div>
+<p class="d-original-title">ide/bmdma: DMA transfer lost across migration with START-before-command ordering</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">迁移</span><span class="tag">开放</span><span>GitLab qemu</span><span>· 2026-12-13</span></div>
+<p class="d-sum">报告显示 START 先于命令时，跨迁移的 IDE BMDMA DMA 传输会丢失；在 QEMU 9.2.1、11.1.92/11.1.94 上复现，目标端使用匹配配置。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>使用 IDE 磁盘的虚机迁移可能丢失进行中的 I/O，影响数据正确性与迁移后磁盘可用性。</p>      </article>      <article class="dyn" id="item-cad4387a869567202217" data-category="other" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://gitlab.com/qemu-project/qemu/-/work_items/5163" target="_blank" rel="noopener noreferrer">e1000e 离线自检迁移后链路保持 down</a></div><div class="d-actions"><span class="tag kind-other">其他</span></div></div>
+<p class="d-original-title">e1000e: link remains down after migration during offline self-test</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">网络</span><span class="tag">开放</span><span>GitLab qemu</span><span>· 2026-12-13</span></div>
+<p class="d-sum">迁移在离线自检约 500 ms 自动协商窗口内停止源端时，目标端 e1000e 链路保持 down；接口 down/up、驱动重载或 guest 重启均不恢复，host 侧 set_link 可恢复。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>e1000e 虚机迁移后可能失去网络，需 host 侧干预，影响迁移后可用性。</p>      </article>    </div></section>    <section class="report-section project-section" id="kvm" data-project="kvm"><h2 class="sec-title"><span>KVM</span><span class="count">5 条精选</span></h2><div class="dynamics">
+      <article class="dyn focus-arch" id="item-500006301dd76674c5ec" data-category="feature" data-architectures="x86">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/kvm/20261211191810.713379-1-pavankumar.paluri%40amd.com/" target="_blank" rel="noopener noreferrer">KVM 补丁拟在 dirty logging 期间为新建 vCPU 启用 PML</a></div><div class="d-actions"><span class="tag kind-feature">功能</span></div></div>
+<p class="d-original-title">[PATCH] KVM: SVM: Enable PML on vCPU creation while dirty logging is already active</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag arch focus">x86</span><span class="tag">迁移</span><span class="tag">补丁已提交</span><span>KVM 邮件列表</span><span>· 2026-12-13</span></div>
+<p class="d-sum">补丁在 dirty logging 已启用时于 init_vmcb() 设置 SVM_MISC_ENABLE_PML，避免后创建 vCPU 漏记写入；当前收到 Sashiko 评审提示。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>可补上后创建 vCPU 的脏页日志缺口，降低 live migration 漏同步风险；当前为提交补丁。</p>      </article>      <article class="dyn" id="item-4d535eacea3f09ddd946" data-category="bug" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/kvm/20261213130236.3683937-1-mhonap%40nvidia.com/" target="_blank" rel="noopener noreferrer">vfio-pci 补丁拟修正 CXL DVSEC 配置空间暴露</a></div><div class="d-actions"><span class="tag kind-bug">缺陷</span></div></div>
+<p class="d-original-title">[PATCH v3 0/2] vfio/pci: CXL DVSEC config space fixes</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">VFIO</span><span class="tag">补丁已提交</span><a class="tag topic-link" href="../topics/vfio/">设备直通</a><span>KVM 邮件列表</span><span>· 2026-12-13</span></div>
+<p class="d-sum">v3 补丁修正相邻同 ID capability 返回错误头部的问题，并将厂商 ID 为 CXL 的 DVSEC 设为只读；此前 vfio-pci 会向用户暴露全部 DVSEC 并放行写入。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>CXL 直通设备的配置空间遍历和写入保护更符合预期，减少用户态误改 DVSEC 的风险。</p>      </article>      <article class="dyn focus-arch" id="item-aecf0caff74b59f33e7a" data-category="other" data-architectures="x86">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/kvm/20261212223128.1696527-1-hamza%40kernel.org/" target="_blank" rel="noopener noreferrer">KVM 补丁拟跟踪全部活跃 TDP roots 以修正 Hyper-V TLB flush</a></div><div class="d-actions"><span class="tag kind-other">其他</span></div></div>
+<p class="d-original-title">[PATCH] KVM: x86: track all live TDP roots for Hyper-V remote TLB flushes</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag arch focus">x86</span><span class="tag">嵌套虚拟化</span><span class="tag">补丁已提交</span><span>KVM 邮件列表</span><span>· 2026-12-12</span></div>
+<p class="d-sum">补丁改为记录每个 vCPU 的所有活跃 TDP roots，避免仅刷最近 root 而跳过 fast_pgd_switch 重载的根；同时按 L2 GPA 处理 EPT02/NPT02 的远程刷新。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>嵌套 Windows VBS/HVCI 虚机在 unmap、迁移或写保护后可能看到陈旧映射，修复针对该正确性问题。</p>      </article>      <article class="dyn" id="item-13a419ff78ca4ac35397" data-category="other" data-architectures="">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/kvm/DM5PR20MB213465BE22E7311A0E6F8305D2512%40DM5PR20MB2134.namprd20.prod.outlook.com/" target="_blank" rel="noopener noreferrer">vhost-vdpa 补丁拟在修改 vq 前检查 DRIVER_OK</a></div><div class="d-actions"><span class="tag kind-other">其他</span></div></div>
+<p class="d-original-title">[PATCH] vhost-vdpa: check DRIVER_OK before mutating vq state</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag">vDPA</span><span class="tag">补丁已提交</span><a class="tag topic-link" href="../topics/virtio/">虚拟 I/O</a><span>KVM 邮件列表</span><span>· 2026-12-13</span></div>
+<p class="d-sum">补丁把 DRIVER_OK 与 suspended 检查移到 vhost_vring_ioctl() 前，使 SET_VRING_ADDR/BASE 失败时不再改写 vhost_virtqueue，并删除重复检查。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>避免 vhost 与 vDPA 设备队列状态失配，提升热配置/恢复路径的一致性。</p>      </article>      <article class="dyn focus-arch" id="item-c774f991f356d8a8b478" data-category="other" data-architectures="x86">
+<div class="d-heading"><div class="d-title"><a href="https://lore.kernel.org/kvm/20261213-kvm-xen-use-soft-hrtimer-mode-v1-1-365020da8258%40yandex.ru/" target="_blank" rel="noopener noreferrer">KVM 补丁拟将 Xen timer 改为 HRTIMER_MODE_ABS</a></div><div class="d-actions"><span class="tag kind-other">其他</span></div></div>
+<p class="d-original-title">[PATCH] KVM: x86/xen: Use HRTIMER_MODE_ABS for Xen timer</p>        <div class="d-meta"><span class="tag priority">首次出现</span><span class="tag arch focus">x86</span><span class="tag">定时器</span><span class="tag">补丁已提交</span><span>KVM 邮件列表</span><span>· 2026-12-13</span></div>
+<p class="d-sum">补丁将 Xen timer 改为 HRTIMER_MODE_ABS，使 PREEMPT_RT 下回调在 softirq 执行，避免硬中断获取可睡眠的 gpc-&gt;lock；非 RT 内核仍走硬中断。</p><p class="d-sum" style="margin-top:5px"><strong style="color:var(--brand-2)">影响：</strong>PREEMPT_RT 上运行 Xen guest 时不再因定时器投递触发 sleeping function BUG。</p>      </article>    </div></section>    <div class="sources"><strong>数据源</strong>　各条目链接指向原始邮件或 GitLab 讨论；<a href="../about.html">采集来源与项目分类</a>可查看当前接入范围。</div>
+  </article>
+</div>
+<a class="report-history-link" id="revision-b4157fbb9f1a9a93032b5b433b514e556e1201c49a7ac3e49434bf304f4883d1" href="history/2026-12-13.html#revision-b4157fbb9f1a9a93032b5b433b514e556e1201c49a7ac3e49434bf304f4883d1">打开此链接对应的历史内容</a></div></main>
+  <footer class="site-foot"><div class="wrap foot-row">
+    <div class="foot-brand">
+      <span class="foot-copyright">© 2026 <a href="https://taifua.com/" target="_blank" rel="noopener noreferrer"><strong>virt-report</strong></a> - 虚拟化动态</span>
+      <a class="foot-github" href="https://github.com/taifuer/virt_report" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库" title="GitHub 仓库"><img src="../assets/github-mark.svg?v=d1d482e5d80b" width="18" height="18" alt=""></a>
+    </div>
+  </div></footer>
+  <button class="back-to-top" type="button" data-back-to-top aria-label="返回顶部" title="返回顶部"><span aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M4.75 9 10 3.75 15.25 9M10 4v12.25" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+  <script defer src="../assets/site.js?v=d1d482e5d80b"></script>
+<script defer src="../assets/report-history.js"></script></body>
+</html>

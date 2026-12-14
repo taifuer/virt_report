@@ -93,6 +93,17 @@ def test_invalid_structure_does_not_become_success(conn, monkeypatch, bad):
     assert db.get_report(conn, "daily", "2026-10-11") is None
 
 
+@pytest.mark.parametrize("project,ref,accepted", [
+    ("QEMU", "T001", True), ("KVM", "T001", False), ("QEMU", "T999", False)])
+def test_daily_overview_must_match_current_project_evidence(conn, monkeypatch, project, ref, accepted):
+    mail(conn, "root")
+    value = payload()
+    value["overview"] = [dict(project=project, summary="当天讨论了迁移兼容性。", refs=[ref])]
+    result = generate(conn, monkeypatch, Provider(value), publish_fallback=False)
+    assert result["published"]
+    assert result["overview"] == (value["overview"] if accepted else [])
+
+
 def test_mixed_invalid_and_duplicate_refs_keep_the_valid_content(conn, monkeypatch):
     mail(conn, "root")
     value = payload()

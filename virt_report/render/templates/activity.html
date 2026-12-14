@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}社区活动趋势 - virt-report{% endblock %}
+{% block description %}按日查看 QEMU、KVM 与 Libvirt 的邮件、GitLab 和活跃线程统计。{% endblock %}
+{% block nav_home %}{% endblock %}
+{% block nav_reports %}on{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="assets/activity.css?v={{ activity_version }}">{% endblock %}
+{% block content %}
+<article class="activity-page">
+  <header><h1 class="title">社区活动趋势</h1><a class="activity-link" href="daily/index.html">社区日报</a></header>
+  <p>按日报统计 QEMU、KVM 和 Libvirt 的上游活动。活动量反映讨论和提交的频率，不代表精选数量或合入进度。</p>
+  {% if days %}
+  <section class="activity-panel" aria-label="每日变化" hidden>
+    <div class="activity-controls">
+      <label>指标 <select id="activity-metric">{% for key, label in metrics.items() %}
+        <option value="{{ loop.index0 }}">{{ label }}{% if key in ('qemu', 'kvm', 'libvirt') %} 活动{% endif %}</option>
+      {% endfor %}</select></label>
+      <div role="group" aria-label="时间范围">{% for n in (7, 30, 90) %}
+        <button type="button" data-range="{{ n }}" aria-pressed="{{ 'true' if n == 30 else 'false' }}">近 {{ n }} 天</button>
+      {% endfor %}</div>
+    </div>
+    <div class="activity-reading" aria-live="polite"></div>
+    <div class="activity-plot"><div class="activity-axis" aria-hidden="true"></div>
+      <div class="activity-scroll"><div class="activity-bars" role="group" aria-label="选取日期"></div></div>
+    </div>
+    <p class="activity-key"><span>完整</span><span>部分覆盖</span><span>未核验</span>虚线表示缺报或缺少该项统计</p>
+  </section>
+  <h2>每日明细</h2>
+  <div class="activity-table" tabindex="0" role="region" aria-label="每日明细">
+    <table><thead><tr><th scope="col">日期</th>{% for label in metrics.values() %}<th scope="col">{{ label }}</th>{% endfor %}<th scope="col">采集覆盖</th></tr></thead>
+    <tbody>{% for d in days %}
+      <tr data-day="{{ d.day }}" data-coverage="{{ d.coverage }}">
+        <th scope="row">{% if d.available %}<a href="daily/{{ d.day }}.html">{{ d.day }}</a>{% else %}{{ d.day }}{% endif %} 周{{ d.weekday }}</th>
+        {% for v in d['values'] %}<td>{{ v if v is not none else '—' }}</td>{% endfor %}<td>{{ coverage_labels[d.coverage] }}</td>
+      </tr>
+    {% endfor %}</tbody></table>
+  </div>
+  <p>项目列按采集来源合计邮件和 GitLab 活动，同一讨论可以包含多封邮件。活跃已合并 MR 指当日有活动且记录为已合并的请求，并非当日合并数量。历史日报缺少覆盖记录时标为“未核验”。</p>
+  {% else %}<p>暂无已发布的日报统计。</p>{% endif %}
+</article>
+{% endblock %}
+{% block scripts %}<script defer src="assets/activity.js?v={{ activity_version }}"></script>{% endblock %}

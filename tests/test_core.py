@@ -79,7 +79,8 @@ def test_period_analysis_prompt_is_only_requested_for_weekly_and_monthly():
 
     assert '"period_analysis": [' not in daily
     assert "日报不得输出 period_analysis 字段" in daily
-    assert '"watchlist":' not in daily and '"overview":' not in daily
+    assert '"watchlist":' not in daily and '"overview":' in daily
+    assert "本项目的依据 ref" in daily
     assert "对应条目的 summary" in daily
     assert '"period_analysis": [' in weekly and "周报最多 3 条" in weekly
     assert '"watchlist": [' not in weekly
@@ -455,6 +456,7 @@ def test_about_page_and_architecture_badge_render():
     assert [(a.text(), a.attrs["href"]) for a in navs["about-actions"].find("a")] == [
         ("虚拟化原理文章", "mechanisms.html"),
         ("虚拟化论文清单", "conference-papers.html"),
+        ("社区活动趋势", "activity.html"),
     ]
     assert {"专题", "KVM Forum", "学术研究", "版本演进"} <= {a.text() for a in navs["main-nav"].find("a")}
     assert about.index('class="about-contact"') < about.index('class="about-actions"') < about.index('class="about-sections"')

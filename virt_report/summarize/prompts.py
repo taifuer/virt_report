@@ -114,6 +114,9 @@ def system_prompt(period: str, period_key: str,
     groups = [(key, name) for key, name, _members in eligible if key in present]
     overview = [{"project": name, "summary": "1-2句归纳议题与当前阶段"}
                 for key, name in groups if key in {"qemu","kvm","libvirt"}]
+    if period == "daily":
+        for row in overview:
+            row["refs"] = ["本项目的依据 ref"]
     sections = [{"key": key, "name": name, "items": [{
         "ref": "输入中的ref", "title": "准确简洁的标题", "summary": "改了什么及背景",
         "impact": "对研发/用户的具体意义", "tag": "子系统或架构",
@@ -122,9 +125,10 @@ def system_prompt(period: str, period_key: str,
             .replace("{period}", _PERIOD[period])
             .replace("{item_count}", str(ITEM_LIMIT[period]))
             .replace("{period_analysis_schema}", _PERIOD_ANALYSIS_SCHEMA[period])
-            .replace("{overview_field}", "" if period == "daily" else
-                     '  "overview": ' + json.dumps(overview, ensure_ascii=False) + ',\n')
-            .replace("{overview_rule}", "日报不输出 overview 或 watchlist；重点链接直接指向正文。"
+            .replace("{overview_field}", '  "overview": ' + json.dumps(overview, ensure_ascii=False) + ',\n')
+            .replace("{overview_rule}", "日报不输出 watchlist。overview 按输入项目各写一至两句当日综述，"
+                     "用具体技术对象说明讨论焦点及当前阶段，不罗列标题或复述统计。每行 refs 列出本项目的 1–3 个依据，"
+                     "优先引用本日精选。只有普通讨论的项目也可简述主题，不必为此增加精选。"
                      if period == "daily" else "overview 按项目顺序归纳 QEMU、KVM、Libvirt 的议题与当前阶段，"
                      "不重复 Virtio 正文。有条目时不得写“未观察到显著动态”。")
             .replace("{sections_schema}", json.dumps(sections, ensure_ascii=False))

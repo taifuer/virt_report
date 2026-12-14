@@ -199,7 +199,7 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
             ".svg": "image/svg+xml",
         }[Path(name).suffix]) for name in (
             render.MECHANISM_ASSET_NAMES + render.SEARCH_ASSET_NAMES + render.FORUM_ASSET_NAMES
-            + render.INDUSTRY_ASSET_NAMES
+            + render.INDUSTRY_ASSET_NAMES + render.ACTIVITY_ASSET_NAMES
         )},
     }
 
@@ -456,6 +456,11 @@ def make_handler(config: Config, *, _database_initialized: bool = False):
                 return
             if path in ("/about", "/about/", "/about.html"):
                 self._send(200, render.render_about_html(config), head_only)
+                return
+            if path in ("/activity", "/activity/", "/activity.html"):
+                with closing(open_database()) as conn:
+                    html = render.render_activity_html(config, conn)
+                self._send(200, html, head_only)
                 return
             if path == "/industry":
                 self._send(308, "", head_only, extra_headers={"Location": "/industry/"})

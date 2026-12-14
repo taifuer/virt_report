@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-LANDINGS = {"about", "versions", "conferences", "conference-papers", "academic-conferences",
+LANDINGS = {"about", "activity", "versions", "conferences", "conference-papers", "academic-conferences",
             "mechanisms", "topics", "kvm-forum"}
 ARCHIVES = {"daily", "weekly", "monthly", "industry"}
 _LEGACY_STATUS = re.compile(r'<span class="foot-note"><a href="(?:[^"]*/)?metrics\.html">运行状态</a></span>')

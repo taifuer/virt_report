@@ -542,6 +542,9 @@ def _sanitize(overview: list, sections: list,
             project = o.get("project", "") or ""
             ov_map[project.lower()] = {"project": project,
                                        "summary": o.get("summary", "") or ""}
+            refs = o.get("refs")
+            if isinstance(refs, list) and 1 <= len(refs) <= 3 and all(isinstance(r, str) for r in refs):
+                ov_map[project.lower()]["refs"] = list(dict.fromkeys(refs))
             if o.get("summary_source") == "items":
                 ov_map[project.lower()]["summary_source"] = "items"
     ov: list[dict] = []
@@ -1157,9 +1160,18 @@ def generate(conn: sqlite3.Connection, config: Config, period: str,
         headline = f"{period_key} 虚拟化社区活跃动态（模板摘要）"
     overview, sections = _sanitize(overview, sections, threads_data if parsed else None)
     sections = _limit_sections(sections, ITEM_LIMIT[period])
-    overview = [] if period == "daily" else reconcile_overview(overview, sections, threads_data)
+    overview = reconcile_overview(overview, sections, threads_data)
     if no_highlights:
         overview, sections = [], []
+    elif period == "daily":
+        # An optional overview must never promote an unverified claim. The
+        # renderer can always derive missing rows from final items and counts.
+        sources = {t["ref"]: t for t in threads_data}
+        overview = [o for o in overview if o.get("refs") and not o.get("summary_source")
+                    and 0 < len(o["summary"].strip()) <= 180
+                    and all(ref in sources and _project_of(sources[ref])[1] == o["project"]
+                            and not evidence_rules.consistency_error(o, sources[ref])
+                            for ref in o["refs"])]
     elif not no_activity and not fallback:
         included = {s["name"] for s in sections if s["items"]}
         overview = [o for o in overview if o["project"] in included]

@@ -145,6 +145,7 @@ def _render_index(config: Config, conn) -> None:
     for stale in config.output_dir.glob("index-????-??.html"):
         stale.unlink()
     render.render_about(config)
+    render.render_activity(config, conn)
     render.render_mechanisms(config)
     render.render_industry(config)
     from virt_report import versions
